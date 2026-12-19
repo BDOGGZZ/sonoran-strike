@@ -1,11 +1,13 @@
 // Rifle viewmodel, enemy drones, pickups, laser bolts.
 import * as THREE from 'three';
+import { makePerson } from './neighborhood.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const metal = new THREE.MeshStandardMaterial({ color: 0x24262a, metalness: 0.75, roughness: 0.38 });
 const polymer = new THREE.MeshStandardMaterial({ color: 0x8a7352, metalness: 0.05, roughness: 0.72 });
 const rubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0, roughness: 0.9 });
 
-function box(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; }
+function box(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.22), mat); m.position.set(x, y, z); return m; }
 function cylZ(r1, r2, len, mat, x, y, z, seg = 12, open = false) {
   const g = new THREE.CylinderGeometry(r1, r2, len, seg, 1, open); g.rotateX(Math.PI / 2);
   const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); return m;
@@ -29,7 +31,7 @@ export function buildRifle(glow) {
   g.add(tube);
   const lens = cylZ(0.022, 0.022, 0.002, new THREE.MeshBasicMaterial({ color: 0x88ccff, transparent: true, opacity: 0.12, depthWrite: false }), 0, 0.095, -0.065, 16);
   g.add(lens);
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020, toneMapped: false }));
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2020).multiplyScalar(5), toneMapped: false }));
   dot.position.set(0, 0.095, -0.07); g.add(dot);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.004, -0.66); g.add(muzzle);
   const flashMat = new THREE.SpriteMaterial({ map: glow, color: 0xffb060, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
@@ -60,7 +62,7 @@ function droneGeos() {
 }
 const accentMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, metalness: 0.3, roughness: 0.45, emissive: 0xff5a00, emissiveIntensity: 0.4 });
 const rotorMat = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.35, depthWrite: false });
-const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3020, toneMapped: false });
+const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3020).multiplyScalar(4), toneMapped: false });
 
 export class Drone {
   constructor(type, glow, wave) {
@@ -148,14 +150,15 @@ export class Drone {
 
 // ---------- laser bolts ----------
 const boltGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.4, 6); boltGeo.rotateX(Math.PI / 2);
-const boltMat = new THREE.MeshBasicMaterial({ color: 0xff4a30, toneMapped: false });
+const boltMats = {};
+const boltMat = (c) => boltMats[c] || (boltMats[c] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(4), toneMapped: false }));
 const segTmp = new THREE.Vector3(), segTmp2 = new THREE.Vector3();
 export class Bolt {
-  constructor(glow, from, dir, dmg) {
-    this.mesh = new THREE.Mesh(boltGeo, boltMat); this.mesh.position.copy(from); this.mesh.lookAt(segTmp.copy(from).add(dir));
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff3020, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    s.scale.set(0.9, 0.9, 1); this.mesh.add(s); this.sprite = s;
-    this.dir = dir.clone(); this.speed = 55; this.dmg = dmg; this.life = 4;
+  constructor(glow, from, dir, dmg, color = 0xff4a30, speed = 55) {
+    this.mesh = new THREE.Mesh(boltGeo, boltMat(color)); this.mesh.position.copy(from); this.mesh.lookAt(segTmp.copy(from).add(dir));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    s.scale.set(0.6, 0.6, 1); this.mesh.add(s); this.sprite = s;
+    this.dir = dir.clone(); this.speed = speed; this.dmg = dmg; this.life = 4;
   }
   update(dt, target, w) {
     const p = this.mesh.position; const a = segTmp.copy(p);
@@ -187,5 +190,95 @@ export class Pickup {
     this.inner = g; this.group = new THREE.Group(); this.group.add(g);
   }
   update(dt) { this.t += dt; this.life -= dt; this.inner.rotation.y += dt * 1.5; this.inner.position.y = Math.sin(this.t * 3) * 0.12; }
+  dispose() { this.mats.forEach(m => m.dispose()); }
+}
+
+// ---------- human enemies (armed raiders) ----------
+const RAIDER = {
+  scout: { H: 1.8, skin: 0xb98d6c, hair: 0x2a2a2a, hairStyle: 'cap', cap: 0x6b6a4a, shirt: 0x9c8a66, pants: 0x8a7a58, shoes: 0x3a3226, noLabel: true },
+  hunter: { H: 1.9, skin: 0xa77c5c, hair: 0x1e1e1e, hairStyle: 'cap', cap: 0x22241f, shirt: 0x3c3f36, pants: 0x34362f, shoes: 0x1e1e1e, noLabel: true },
+};
+const gunMat = new THREE.MeshStandardMaterial({ color: 0x1d1e20, metalness: 0.7, roughness: 0.4 });
+const tmpC = new THREE.Vector3();
+export class Soldier {
+  constructor(type, glow, wave) {
+    this.type = type; this.human = true; const heavy = type === 'hunter', def = RAIDER[type];
+    Object.assign(this, makePerson(def)); this.H = def.H;
+    this.group.rotation.order = 'YXZ';
+    this.maxHp = this.hp = heavy ? 170 + wave * 8 : 55 + wave * 3;
+    this.radius = 0.5; this.speed = heavy ? 2.6 : 3.9;
+    const H = def.H, vestM = new THREE.MeshStandardMaterial({ color: heavy ? 0x23251f : 0x5a5a3c, roughness: 0.9 });
+    this.mats.push(vestM);
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(H * 0.27, H * 0.22, H * 0.17), vestM); vest.position.y = H * 0.62; vest.castShadow = true; this.group.add(vest);
+    if (heavy) { const pad = new THREE.Mesh(new THREE.BoxGeometry(H * 0.36, H * 0.06, H * 0.16), vestM); pad.position.y = H * 0.75; this.group.add(pad); }
+    const gun = new THREE.Group(); gun.position.set(0.12, H * 0.6, 0.28); this.group.add(gun);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.62), gunMat); gun.add(body);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.07), gunMat); mag.position.set(0, -0.1, 0.05); gun.add(mag);
+    const brl = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 6).rotateX(Math.PI / 2), gunMat); brl.position.z = 0.45; gun.add(brl);
+    gun.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    this.muzzleLocal = new THREE.Vector3(0.12, H * 0.6, 0.9);
+    this.arms[0].rotation.set(-1.35, 0, 0.35); this.arms[1].rotation.set(-1.2, 0, -0.1);
+    this.vel = new THREE.Vector3();
+    this.orbit = Math.random() * Math.PI * 2; this.orbitDir = Math.random() < 0.5 ? 1 : -1;
+    this.dist = heavy ? 28 + Math.random() * 14 : 14 + Math.random() * 24;
+    this.fireT = 1.5 + Math.random() * 2; this.burst = 0; this.hitT = 0; this.t = Math.random() * 10; this.walkT = 0;
+    this.dead = false; this.deathT = 0;
+  }
+  center() { const p = this.group.position; return tmpC.set(p.x, p.y + this.H * 0.6, p.z); }
+  hitSpheres() {
+    const p = this.group.position, H = this.H;
+    return [
+      { x: p.x, y: p.y + H * 0.92, z: p.z, r: 0.2, mult: 2.5 },  // head
+      { x: p.x, y: p.y + H * 0.62, z: p.z, r: 0.38, mult: 1 },   // torso
+      { x: p.x, y: p.y + H * 0.28, z: p.z, r: 0.32, mult: 0.75 }, // legs
+    ];
+  }
+  hit(dmg) { this.hp -= dmg; this.hitT = 0.1; }
+  update(dt, G, w, target, shoot) {
+    this.t += dt; const p = this.group.position;
+    if (this.dead) {
+      this.deathT += dt;
+      this.group.rotation.x = -Math.min(Math.PI / 2, this.deathT * this.deathT * 6);
+      if (this.deathT > 4) p.y -= dt * 0.4;
+      return this.deathT > 6;
+    }
+    for (const m of this.mats) { if (m.emissive) { m.emissive.setRGB(1, 0.3, 0.2); m.emissiveIntensity = this.hitT > 0 ? 0.6 : 0; } }
+    if (this.hitT > 0) this.hitT -= dt;
+    // move around the player on the ground
+    this.orbit += dt * this.orbitDir * (this.type === 'hunter' ? 0.08 : 0.16);
+    if (Math.random() < dt * 0.2) this.orbitDir *= -1;
+    const tx = target.x + Math.cos(this.orbit) * this.dist, tz = target.z + Math.sin(this.orbit) * this.dist;
+    const dx = tx - p.x, dz = tz - p.z, dl = Math.hypot(dx, dz);
+    let moving = false;
+    if (dl > 0.8) {
+      const sp = Math.min(this.speed, dl) * dt; const ox = p.x, oz = p.z;
+      p.x += dx / dl * sp; p.z += dz / dl * sp;
+      const climb = w.heightAt(p.x, p.z) - w.heightAt(ox, oz);
+      if (climb / sp > 1.2) { p.x = ox; p.z = oz; this.orbitDir *= -1; } else moving = true;
+    }
+    if (w.nb) w.nb.pushOut(p, 0.4);
+    w.clampToMap(p);
+    p.y = w.heightAt(p.x, p.z);
+    const fx = target.x - p.x, fz = target.z - p.z;
+    this.group.rotation.y = Math.atan2(fx, fz);
+    if (moving) this.walkT += dt * 8; else this.walkT *= 0.8;
+    const sw = Math.sin(this.walkT) * (moving ? 0.55 : 0);
+    this.legs[0].rotation.x = sw; this.legs[1].rotation.x = -sw;
+    this.group.position.y += Math.abs(Math.sin(this.walkT)) * 0.04;
+    // shoot
+    const dist = Math.hypot(fx, target.y - p.y, fz);
+    this.fireT -= dt;
+    if (this.fireT <= 0 && dist < 90) {
+      this.group.updateMatrixWorld();
+      const from = this.group.localToWorld(this.muzzleLocal.clone());
+      const travel = dist / 75;
+      const aim = new THREE.Vector3(target.x + G.vel.x * travel * 0.5, target.y, target.z + G.vel.z * travel * 0.5);
+      const spread = 0.03 + dist * 0.0004 + (moving ? 0.02 : 0);
+      const dir = aim.sub(from).normalize(); dir.x += (Math.random() - 0.5) * spread; dir.y += (Math.random() - 0.5) * spread; dir.z += (Math.random() - 0.5) * spread; dir.normalize();
+      if (this.type === 'hunter') { shoot(from, dir, 11); this.burst++; if (this.burst >= 3) { this.burst = 0; this.fireT = 2.2 + Math.random(); } else this.fireT = 0.14; }
+      else { shoot(from, dir, 7); this.fireT = 1.3 + Math.random() * 1.1; }
+    }
+    return false;
+  }
   dispose() { this.mats.forEach(m => m.dispose()); }
 }

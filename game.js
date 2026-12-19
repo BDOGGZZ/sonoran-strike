@@ -1,9 +1,14 @@
 // Sonoran Strike: main game.
 import * as THREE from 'three';
 import { World, loadMapList, mapPreview } from './world.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Sfx } from './audio.js';
 import { Particles, Tracers, makeGlowTexture } from './fx.js';
-import { buildRifle, Drone, Pickup, Bolt } from './entities.js';
+import { buildRifle, Drone, Soldier, Pickup, Bolt } from './entities.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -36,9 +41,34 @@ function makeRenderer() {
 addEventListener('resize', () => {
   if (!renderer) return;
   renderer.setSize(innerWidth, innerHeight);
+  if (composer) composer.setSize(innerWidth, innerHeight);
   if (G) { G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix(); }
   checkOrientation();
 });
+
+// ---------------- post-processing (color grade, vignette, antialiasing) ----------------
+let composer = null;
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.32 }, uSat: { value: 1.12 }, uContrast: { value: 1.07 }, uWarm: { value: 0.03 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVignette, uSat, uContrast, uWarm; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
+      float l = dot(col, vec3(0.299, 0.587, 0.114)); col = mix(vec3(l), col, uSat);
+      col = (col - 0.5) * uContrast + 0.5;
+      col += vec3(uWarm, uWarm * 0.4, -uWarm);
+      vec2 d = vUv - 0.5; col *= 1.0 - uVignette * dot(d, d) * 2.2;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a); }`,
+};
+function makeComposer(scene, camera) {
+  composer = null;
+  if (settings.quality === 'low') return;
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+
+  composer.addPass(new OutputPass());
+  composer.addPass(new ShaderPass(GradeShader));
+  if (settings.quality === 'high') composer.addPass(new SMAAPass());
+}
 
 // ---------------- menu ----------------
 let MAPS = [];
@@ -102,6 +132,7 @@ async function startGame() {
   const poi = world.pois[0];
   if (poi) G.yaw = Math.atan2(-(poi.x - sp.x), -(poi.z - sp.z));
   G.rifle = buildRifle(glow); camera.add(G.rifle.group);
+  makeComposer(scene, camera);
   G.flashLight = new THREE.PointLight(0xffb060, 0, 12, 2); scene.add(G.flashLight);
   buildColliderGrid();
   buildCompass();
@@ -318,11 +349,24 @@ function fire(dt) {
   let tHit = terrainHit(ray.o, ray.d, 900), hitDrone = null;
   if (G.world.nb) tHit = G.world.nb.rayBoxes(ray.o, ray.d, tHit);
   const assist = isTouch ? 0.9 : 0.35;
+  let hitMult = 1;
   for (const dr of G.drones) {
     if (dr.dead) continue;
-    tmpV.subVectors(dr.group.position, ray.o); const t = tmpV.dot(ray.d); if (t < 0 || t > tHit) continue;
-    const d2 = tmpV.lengthSq() - t * t, r = dr.radius + assist * Math.min(1, t / 40);
-    if (d2 < r * r) { tHit = t; hitDrone = dr; }
+    const spheres = dr.hitSpheres ? dr.hitSpheres() : [{ x: dr.group.position.x, y: dr.group.position.y, z: dr.group.position.z, r: dr.radius, mult: 1 }];
+    for (const s of spheres) {
+      tmpV.set(s.x - ray.o.x, s.y - ray.o.y, s.z - ray.o.z); const t = tmpV.dot(ray.d); if (t < 0 || t > tHit) continue;
+      const d2 = tmpV.lengthSq() - t * t, r = s.r + assist * 0.5 * Math.min(1, t / 40);
+      if (d2 < r * r) { tHit = t; hitDrone = dr; hitMult = s.mult; }
+    }
+  }
+  // friendly fire: the family can be hit (and it hurts you too)
+  let hitNPC = null;
+  if (G.world.nb) for (const npc of G.world.nb.npcs) {
+    if (npc.down) continue;
+    for (const s of npc.hitSpheres()) {
+      tmpV.set(s.x - ray.o.x, s.y - ray.o.y, s.z - ray.o.z); const t = tmpV.dot(ray.d); if (t < 0 || t > tHit) continue;
+      if (tmpV.lengthSq() - t * t < s.r * s.r) { tHit = t; hitNPC = npc; hitDrone = null; hitMult = s.mult; }
+    }
   }
   // effects
   const muzzle = G.rifle.muzzle.getWorldPosition(tmpV2);
@@ -331,9 +375,15 @@ function fire(dt) {
   G.rifle.flash(); G.flashLight.position.copy(muzzle); G.flashLight.intensity = 25;
   G.rifle.kick = 0.06; G.recoil += 0.012 * (1 - G.ads * 0.5);
   sfx.shot();
-  if (hitDrone) {
-    const dmg = 26;
-    hitDrone.hit(dmg); G.particles.sparks(end, 10);
+  if (hitNPC) {
+    const downed = hitNPC.hurt(26 * hitMult);
+    G.particles.dust(end, tmpV2.copy(ray.d).negate(), 6, 0xb0a080);
+    if (downed) { banner('', `You took down ${hitNPC.name}. -40 HEALTH`, 2.5); damagePlayer(40, null); }
+    else { banner('', `You hit ${hitNPC.name}! -10 HEALTH`, 1.5); damagePlayer(10, null); }
+  } else if (hitDrone) {
+    const dmg = 26 * hitMult;
+    hitDrone.hit(dmg);
+    if (hitDrone.human) G.particles.dust(end, tmpV2.copy(ray.d).negate(), 5, 0x7a2a1e); else G.particles.sparks(end, 10);
     hitmarker(hitDrone.hp <= 0); sfx.hit();
     if (hitDrone.hp <= 0) killDrone(hitDrone);
   } else if (tHit < 900) {
@@ -351,22 +401,26 @@ function startWave() {
   for (let i = 0; i < n; i++) G.toSpawn.push(i < hunters ? 'hunter' : 'scout');
   G.toSpawn.sort(() => Math.random() - 0.5);
   G.spawnTimer = 0.5;
-  banner('WAVE ' + G.wave, `${n} drones incoming`);
+  banner('WAVE ' + G.wave, `${n} raiders incoming`);
   sfx.alarm();
 }
 function spawnDrone(type) {
   const w = G.world;
-  const a = Math.random() * Math.PI * 2, r = w.nb ? 90 + Math.random() * 60 : 140 + Math.random() * 120;
-  const p = new THREE.Vector3(G.pos.x + Math.cos(a) * r, 0, G.pos.z + Math.sin(a) * r); w.clampToMap(p, 60);
-  p.y = Math.max(w.heightAt(p.x, p.z), G.pos.y) + 30;
-  const d = new Drone(type, G.glow, G.wave); d.group.position.copy(p);
+  let p = new THREE.Vector3();
+  for (let tries = 0; tries < 12; tries++) {
+    const a = Math.random() * Math.PI * 2, r = w.nb ? 45 + Math.random() * 45 : 60 + Math.random() * 60;
+    p.set(G.pos.x + Math.cos(a) * r, 0, G.pos.z + Math.sin(a) * r); w.clampToMap(p, w.nb ? 0 : 60);
+    p.y = w.heightAt(p.x, p.z);
+    if (!(w.nb && w.nb.pointInBox(tmpV.set(p.x, p.y + 1, p.z)))) break;
+  }
+  const d = new Soldier(type, G.glow, G.wave); d.group.position.copy(p);
   G.scene.add(d.group); G.drones.push(d);
 }
 function killDrone(d) {
   d.dead = true; d.deathT = 0; G.kills++;
   G.score += d.type === 'hunter' ? 300 : 100;
-  G.particles.explosion(d.group.position, d.type === 'hunter' ? 1.6 : 1);
-  sfx.explode(G.camera.position.distanceTo(d.group.position));
+  if (d.human) { G.particles.dust(d.group.position, tmpV.set(0, 1, 0), 10, 0xa08a6a); sfx.thud(); }
+  else { G.particles.explosion(d.group.position, d.type === 'hunter' ? 1.6 : 1); sfx.explode(G.camera.position.distanceTo(d.group.position)); }
   if (Math.random() < (d.type === 'hunter' ? 0.8 : 0.3)) {
     const kind = G.hp < 60 && Math.random() < 0.6 ? 'health' : (Math.random() < 0.5 ? 'ammo' : 'health');
     const pk = new Pickup(kind); const gp = d.group.position;
@@ -394,11 +448,12 @@ function updateEnemies(dt) {
     const d = G.drones[i];
     const remove = d.update(dt, G, w, playerCenter, (from, dir, dmg) => {
       if (!hasLOS(from, playerCenter)) return;
-      const b = new Bolt(G.glow, from, dir, dmg); G.scene.add(b.mesh); G.bolts.push(b); sfx.laser(from.distanceTo(playerCenter));
+      const b = d.human ? new Bolt(G.glow, from, dir, dmg, 0xffd27a, 75) : new Bolt(G.glow, from, dir, dmg); G.scene.add(b.mesh); G.bolts.push(b);
+      if (d.human) sfx.enemyShot(from.distanceTo(playerCenter)); else sfx.laser(from.distanceTo(playerCenter));
     });
     if (remove) { G.scene.remove(d.group); d.dispose(); G.drones.splice(i, 1); continue; }
-    if (d.dead && Math.random() < 0.6) G.particles.smoke(d.group.position);
-    if (!d.dead) hum += 1 / Math.max(8, d.group.position.distanceTo(playerCenter));
+    if (d.dead && !d.human && Math.random() < 0.6) G.particles.smoke(d.group.position);
+    if (!d.dead && !d.human) hum += 1 / Math.max(8, d.group.position.distanceTo(playerCenter));
   }
   sfx.setHum(Math.min(0.12, hum * 1.2));
   // bolts
@@ -483,7 +538,7 @@ function updateHud(force) {
     if (best) { const brg = (Math.atan2(best.x - G.pos.x, -(best.z - G.pos.z)) * 180 / Math.PI + 360) % 360; $('loc-near').textContent = `${best.name}: ${bd < 1000 ? Math.round(bd) + ' m' : (bd / 1000).toFixed(1) + ' km'} ${DIRS[Math.round(brg / 45) % 8]}`; }
     $('wave').textContent = 'WAVE ' + Math.max(1, G.wave);
     $('score').textContent = G.score.toLocaleString();
-    $('enemies').textContent = 'DRONES ' + (G.drones.filter(d => !d.dead).length + G.toSpawn.length);
+    $('enemies').textContent = 'ENEMIES ' + (G.drones.filter(d => !d.dead).length + G.toSpawn.length);
     drawMinimap();
   }
   $('hp-fill').style.width = G.hp + '%';
@@ -546,7 +601,7 @@ function frame() {
   if (hmTimer > 0) { hmTimer -= dt; if (hmTimer <= 0) $('hitmarker').style.opacity = 0; }
   if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('banner').style.opacity = 0; }
   updateHud();
-  renderer.render(G.scene, G.camera);
+  if (composer && !window.__nopost) composer.render(); else renderer.render(G.scene, G.camera);
 }
 frame();
 
@@ -557,4 +612,4 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPro
 $('install').onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $('install-row').classList.add('hidden'); };
 
 // debug hook for automated testing
-window.__ss = { get G() { return G; }, startGame, settings };
+window.__ss = { get G() { return G; }, startGame, settings, input };

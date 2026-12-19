@@ -29,6 +29,8 @@ export class Sfx {
   hit() { if (!this.ok) return; this.tone({ freq: 1800, to: 1200, dur: 0.06, type: 'square', gain: 0.08 }); }
   explode(dist = 30) { if (!this.ok) return; const g = Math.min(1, 40 / (dist + 10)); this.noiseBurst({ dur: 1.4, freq: 900, sweep: 60, gain: g, attack: 0.005 }); this.tone({ freq: 70, to: 25, dur: 0.8, type: 'sine', gain: g * 0.8 }); }
   laser(dist = 30) { if (!this.ok) return; const g = Math.min(0.25, 8 / (dist + 10)); this.tone({ freq: 1400, to: 180, dur: 0.22, type: 'sawtooth', gain: g }); }
+  enemyShot(dist = 30) { if (!this.ok) return; const g = Math.min(0.5, 14 / (dist + 10)); this.noiseBurst({ dur: 0.18, freq: 1600, sweep: 300, gain: g }); this.tone({ freq: 110, to: 50, dur: 0.1, type: 'triangle', gain: g * 0.5 }); }
+  thud() { if (!this.ok) return; this.noiseBurst({ dur: 0.25, freq: 300, gain: 0.35 }); }
   reload() { if (!this.ok) return; const c = this.ctx; [0, 0.55, 1.35].forEach((d, i) => setTimeout(() => { this.noiseBurst({ dur: 0.07, freq: 3000 + i * 500, type: 'bandpass', q: 3, gain: 0.5 }); this.tone({ freq: 500 + i * 200, dur: 0.05, type: 'square', gain: 0.05 }); }, d * 1000)); }
   click() { if (!this.ok) return; this.tone({ freq: 2500, dur: 0.03, type: 'square', gain: 0.06 }); }
   jump() { if (!this.ok) return; this.noiseBurst({ dur: 0.12, freq: 500, gain: 0.15 }); }

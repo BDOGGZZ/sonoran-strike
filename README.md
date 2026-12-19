@@ -1,6 +1,6 @@
 # Sonoran Strike
 
-A first person shooter set on **real Arizona terrain**. Fight waves of rogue security drones across four real places, built from real elevation data:
+A first person shooter set on **real Arizona terrain**. Fight waves of armed raiders across four real places, built from real elevation data:
 
 | Map | Area | Elevation |
 | --- | --- | --- |

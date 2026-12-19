@@ -2,6 +2,7 @@
 // House and arterial road positions come from geocoded coordinates; local streets follow the
 // Phoenix address grid; individual neighbor houses are generated to match typical lots there.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const HOME = { lat: 33.5946864, lon: -112.1299348, address: '3301 W Paradise Dr', city: 'Phoenix, AZ 85029' };
 
@@ -18,6 +19,45 @@ const PARADISE_LAT = 33.59453; // street centerline just south of the house
 
 function rnd(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function pick(r, arr) { return arr[Math.floor(r() * arr.length)]; }
+
+let NOISE = null;
+function noiseTex() {
+  if (NOISE) return NOISE;
+  const s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s; const ctx = cv.getContext('2d'), img = ctx.createImageData(s, s);
+  const h = (x, y) => { let k = (x % s) * 374761393 + (y % s) * 668265263; k = (k ^ (k >>> 13)) * 1274126177; return ((k ^ (k >>> 16)) >>> 0) / 4294967295; };
+  const vn = (x, y, f) => { const fx = x / s * f, fy = y / s * f, xi = Math.floor(fx), yi = Math.floor(fy), u = fx - xi, v = fy - yi;
+    const H = (a, b) => h(((a % f) + f) % f * 7, ((b % f) + f) % f * 13); const a = H(xi, yi), b = H(xi + 1, yi), c = H(xi, yi + 1), d = H(xi + 1, yi + 1);
+    const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v); return a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv; };
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const v = 0.45 * vn(x, y, 8) + 0.3 * vn(x, y, 32) + 0.25 * Math.random();
+    const i = (y * s + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.floor(v * 255); img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  NOISE = new THREE.CanvasTexture(cv); NOISE.wrapS = NOISE.wrapT = THREE.RepeatWrapping;
+  return NOISE;
+}
+// Adds world-space (triplanar) grain and optional roof tile rows to a material, so stretched boxes still look textured.
+function surface(mat, { scale = 0.5, strength = 0.35, tiles = false } = {}) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNoise = { value: noiseTex() }; sh.uniforms.uScale = { value: scale }; sh.uniforms.uStr = { value: strength };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 wp4 = vec4(transformed, 1.0); vec3 wn = objectNormal;
+        #ifdef USE_INSTANCING
+          wp4 = instanceMatrix * wp4; wn = mat3(instanceMatrix) * wn;
+        #endif
+        vWP = (modelMatrix * wp4).xyz; vWN = normalize(mat3(modelMatrix) * wn);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform float uScale, uStr;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 bw = abs(vWN); bw /= (bw.x + bw.y + bw.z + 1e-4);
+        float nz = texture2D(uNoise, vWP.zy * uScale).r * bw.x + texture2D(uNoise, vWP.xz * uScale).r * bw.y + texture2D(uNoise, vWP.xy * uScale).r * bw.z;
+        float nz2 = texture2D(uNoise, vWP.xz * uScale * 0.13 + vWP.y * 0.05).r;
+        diffuseColor.rgb *= mix(1.0, (nz * 0.7 + nz2 * 0.6) * 1.25, uStr);
+        ${tiles ? 'float row = fract(vWP.y * 3.2 + floor(vWP.x * 0.9 + vWP.z * 0.9) * 0.0); diffuseColor.rgb *= 0.78 + 0.22 * smoothstep(0.0, 0.18, row); float col2 = fract((vWP.x + vWP.z) * 2.2 + floor(vWP.y * 3.2) * 0.5); diffuseColor.rgb *= 0.92 + 0.08 * smoothstep(0.0, 0.1, col2);' : ''}
+      `);
+  };
+  return mat;
+}
 
 export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,.55)', scale = 1 } = {}) {
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
@@ -54,21 +94,21 @@ class Batch {
 // ---------------- people ----------------
 const PEOPLE = [
   { name: 'Justin', H: 1.82, skin: 0xe6b494, hair: 0x5b3b22, hairStyle: 'short', beard: true, shirt: 0x2c3e66, pants: 0xb39a6c, shoes: 0x55585c, shorts: true, spot: 'garage',
-    lines: ['Hey! Glad you made it. Those drones have been buzzing the whole block.', 'Stay off Cactus Road when a wave hits, it is wide open out there.', 'Here, grab some ammo from the garage. Go get them.'], reward: 'ammo' },
+    lines: ['Hey! Glad you made it. Raiders have been creeping around the whole block.', 'Stay off Cactus Road when a wave hits, it is wide open out there.', 'Here, grab some ammo from the garage. Go get them.'], reward: 'ammo' },
   { name: 'Meg', H: 1.67, skin: 0xeec2a2, hair: 0x8a5a2e, hairStyle: 'long', shirt: 0x3a8f8a, pants: 0x3b4f75, shoes: 0xe8e8e8, spot: 'porch',
     lines: ['Oh good, you are okay! Come here, let me patch you up.', 'Remember to drink water out there, it is Phoenix.', 'Dinner is at six. Try not to get shot before then.'], reward: 'health' },
   { name: 'Judah', H: 1.76, skin: 0xe9bb9a, hair: 0x4a3220, hairStyle: 'messy', shirt: 0x8c2a2a, pants: 0x1e1e22, shoes: 0xf2f2f2, hoodie: true, spot: 'hoop',
-    lines: ['Yo. Want to play HORSE after this wave?', 'Tip: the big red Hunter drones fire in bursts of three. Duck behind a house.', 'Walls and houses block their lasers. Use the block walls for cover.'], reward: 'tip' },
+    lines: ['Yo. Want to play HORSE after this wave?', 'Tip: the heavies in the dark armor fire in bursts of three. Duck behind a house.', 'Walls and houses stop their bullets. Use the block walls for cover. Aim for the head.'], reward: 'tip' },
   { name: 'Cohen', H: 1.40, skin: 0xefc6a6, hair: 0x8a6236, hairStyle: 'cap', cap: 0x2b6cc4, shirt: 0xe07b2a, pants: 0x6f737a, shoes: 0x2a2a2a, shorts: true, spot: 'yard',
-    lines: ['Did you see that drone explode?! That was SO cool!', 'I found a secret: if you sprint and jump you go way farther.', 'I am going to be a drone pilot when I grow up. A good one though.'], reward: 'points' },
+    lines: ['Did you see that? You got him from like a mile away!', 'I found a secret: if you sprint and jump you go way farther.', 'When I grow up I am going to be a park ranger at the Grand Canyon.'], reward: 'points' },
 ];
 
-function makePerson(p) {
+export function makePerson(p) {
   const g = new THREE.Group(), H = p.H;
   const M = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
   const skin = M(p.skin, 0.6), shirt = M(p.shirt), pants = M(p.pants), shoes = M(p.shoes, 0.6), hair = M(p.hair, 0.9);
   const legH = H * 0.46, torsoH = H * 0.3, headR = H * 0.068, w = H * 0.24;
-  const box = (sx, sy, sz, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); m.castShadow = true; return m; };
+  const box = (sx, sy, sz, mat) => { const m = new THREE.Mesh(new RoundedBoxGeometry(sx, sy, sz, 3, Math.min(sx, sy, sz) * 0.42), mat); m.castShadow = true; return m; };
   const legs = [];
   for (const s of [-1, 1]) {
     const pivot = new THREE.Group(); pivot.position.set(s * w * 0.24, legH, 0); g.add(pivot);
@@ -99,18 +139,37 @@ function makePerson(p) {
   if (p.hairStyle === 'long') { const back = box(headR * 1.9, headR * 2.4, headR * 0.6, hair); back.position.set(0, -headR * 0.6, -headR * 0.7); headG.add(back); }
   if (p.hairStyle === 'messy') { for (let i = 0; i < 6; i++) { const tuft = box(headR * 0.5, headR * 0.35, headR * 0.5, hair); tuft.position.set((i % 3 - 1) * headR * 0.5, headR * 0.95, (Math.floor(i / 3) - 0.5) * headR * 0.6); tuft.rotation.set(Math.random() * 0.5, Math.random(), 0); headG.add(tuft); } }
   if (p.beard) { const beard = box(headR * 1.5, headR * 0.7, headR * 0.5, M(0x4a3020, 1)); beard.position.set(0, -headR * 0.62, headR * 0.6); headG.add(beard); }
-  const label = textSprite(p.name, { size: 44, scale: 0.55 }); label.position.y = H + 0.3; g.add(label);
-  return { group: g, legs, arms, headG, label };
+  let label = null;
+  if (!p.noLabel) { label = textSprite(p.name, { size: 44, scale: 0.55 }); label.position.y = H + 0.3; g.add(label); }
+  const mats = [skin, shirt, pants, shoes, hair];
+  return { group: g, legs, arms, headG, label, mats };
 }
 
 class NPC {
   constructor(def, home) {
     Object.assign(this, makePerson(def)); this.def = def; this.name = def.name;
     this.home = home.clone(); this.target = home.clone(); this.walkT = 0; this.line = 0; this.rewardWave = -1; this.talkT = 0; this.t = Math.random() * 10;
-    this.group.position.copy(home);
+    this.group.position.copy(home); this.group.rotation.order = 'YXZ';
+    this.hp = 100; this.down = false; this.downT = 0;
   }
+  hitSpheres() {
+    const p = this.group.position, H = this.def.H;
+    return [
+      { x: p.x, y: p.y + H * 0.92, z: p.z, r: 0.18, mult: 2.5 },
+      { x: p.x, y: p.y + H * 0.62, z: p.z, r: 0.34, mult: 1 },
+      { x: p.x, y: p.y + H * 0.28, z: p.z, r: 0.28, mult: 0.75 },
+    ];
+  }
+  hurt(dmg) { if (this.down) return false; this.hp -= dmg; this.talkT = 0; if (this.hp <= 0) { this.down = true; this.downT = 0; this.hp = 0; return true; } return false; }
   update(dt, world, player) {
     this.t += dt; const p = this.group.position;
+    if (this.down) {
+      this.downT += dt;
+      this.group.rotation.x = -Math.min(Math.PI / 2, this.downT * this.downT * 6);
+      if (this.label) this.label.visible = false; if (this.ball) this.ball.visible = false;
+      if (this.downT > 20) { this.down = false; this.hp = 100; this.group.rotation.x = 0; this.group.position.copy(this.home); }
+      return;
+    }
     const dx = player.x - p.x, dz = player.z - p.z, d = Math.hypot(dx, dz);
     this.talkT = Math.max(0, this.talkT - dt);
     let moving = false;
@@ -155,14 +214,15 @@ export class Neighborhood {
     const roofGeo = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1); roofGeo.rotateY(Math.PI / 4); roofGeo.translate(0, 0.5, 0);
     const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
     const B = {
-      wall: new Batch(unit, std({})), roof: new Batch(roofGeo, std({ roughness: 0.75, flatShading: true })),
-      trim: new Batch(unit, std({ roughness: 0.6 })), glass: new Batch(unit, std({ color: 0x223040, roughness: 0.15, metalness: 0.4 })),
-      concrete: new Batch(unit, std({ roughness: 0.95 })), block: new Batch(unit, std({ roughness: 1 })),
+      wall: new Batch(unit, surface(std({}), { scale: 0.6, strength: 0.4 })), roof: new Batch(roofGeo, surface(std({ roughness: 0.75, flatShading: true }), { scale: 0.8, strength: 0.3, tiles: true })),
+      trim: new Batch(unit, std({ roughness: 0.6 })), glass: new Batch(unit, std({ color: 0x223040, roughness: 0.35, metalness: 0.2 })),
+      concrete: new Batch(unit, surface(std({ roughness: 0.95 }), { scale: 0.7, strength: 0.35 })), block: new Batch(unit, surface(std({ roughness: 1 }), { scale: 1.6, strength: 0.5 })),
+      yard: new Batch(unit, surface(std({ roughness: 1 }), { scale: 1.2, strength: 0.6 })),
       water: new Batch(unit, new THREE.MeshStandardMaterial({ color: 0x3fb6d8, roughness: 0.08, metalness: 0.1, emissive: 0x0a3a50, emissiveIntensity: 0.4 })),
       trunk: new Batch(new THREE.CylinderGeometry(0.22, 0.32, 1, 6).translate(0, 0.5, 0), std({ color: 0x7a644a })),
       frond: new Batch(new THREE.ConeGeometry(1, 1, 7, 1, true).rotateX(Math.PI).translate(0, 0.5, 0), std({ side: THREE.DoubleSide, flatShading: true })),
       blob: new Batch(new THREE.IcosahedronGeometry(1, 1), std({ flatShading: true })),
-      car: new Batch(unit, new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.6 })),
+      car: new Batch(unit, new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.45 })),
     };
     this.B = B;
     const asphalt = this.asphaltMat();
@@ -222,6 +282,9 @@ export class Neighborhood {
         this.boxes.push({ minx: x - 10.5, maxx: x + 10.5, minz: Math.min(back, back) - 0.15, maxz: back + 0.15, h: 1.8 });
         for (const sx of [lx0, lx1]) { const z0 = cz + side * hd / 2; this.boxes.push({ minx: sx - 0.15, maxx: sx + 0.15, minz: Math.min(z0, back), maxz: Math.max(z0, back), h: 1.8 }); }
         if (isHome || r() < 0.4) { const pz = (cz + side * hd / 2 + back) / 2; add(B.concrete, x, pz, 9, 0.1, 6.5, 0, 0xd8d2c4, -0.02); add(B.water, x, pz, 7, 0.12, 4.5, 0, 0xffffff, 0); }
+        { const yz0 = front, yz1 = cz - side * hd / 2, yc = isHome ? 0x7a9a3e : (r() < 0.3 ? pick(r, [0x6f8f3a, 0x7a9a42]) : pick(r, [0xb9a57f, 0xa8946e, 0xc2ae88, 0x9c8a6a]));
+          add(B.yard, x, (yz0 + yz1) / 2, 21, 0.06, Math.abs(yz1 - yz0), 0, yc, 0.02);
+          const by0 = cz + side * hd / 2, by1 = back; add(B.yard, x, (by0 + by1) / 2, 20.6, 0.05, Math.abs(by1 - by0), 0, pick(r, [0xb9a57f, 0x7a9a42, 0xa8946e]), 0.02); }
         // front yard plants
         if (r() < 0.6) this.palm(x + (r() - 0.5) * 12, front - side * 2.5, 7 + r() * 6, r);
         for (let k = 0; k < 3; k++) add(B.blob, x + (r() - 0.5) * 16, front - side * (1 + r() * 3), 0.6 + r() * 0.5, 0.5 + r() * 0.4, 0.6 + r() * 0.5, r() * 6, pick(r, [0x6c7a3a, 0x5a6a30, 0x8a8a4a]), 0.3);
@@ -398,7 +461,7 @@ export class Neighborhood {
   }
   nearestNPC(pos, maxD = 3.2) {
     let best = null, bd = maxD;
-    for (const n of this.npcs) { const d = Math.hypot(n.group.position.x - pos.x, n.group.position.z - pos.z); if (d < bd) { bd = d; best = n; } }
+    for (const n of this.npcs) { if (n.down) continue; const d = Math.hypot(n.group.position.x - pos.x, n.group.position.z - pos.z); if (d < bd) { bd = d; best = n; } }
     return best;
   }
   // returns { name, text, reward } and applies the reward once per wave

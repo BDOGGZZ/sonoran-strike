@@ -159,7 +159,7 @@ export class World {
     const L = this.look, scene = this.scene;
     const sky = new Sky(); sky.scale.setScalar(45000);
     const u = sky.material.uniforms;
-    u.turbidity.value = L.turbidity; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.86;
+    u.turbidity.value = L.turbidity; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.0035; u.mieDirectionalG.value = 0.8;
     const phi = THREE.MathUtils.degToRad(90 - L.sunElev), theta = THREE.MathUtils.degToRad(L.sunAz);
     this.sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
     u.sunPosition.value.copy(this.sunDir);
@@ -258,6 +258,22 @@ export class World {
     t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     return t;
   }
+  makeNormalTexture() {
+    const s = 256, hgt = new Float32Array(s * s);
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) hgt[y * s + x] = 0.5 * this.tileNoise(x, y, s, 24) + 0.3 * this.tileNoise(x, y, s, 64) + 0.2 * this.tileNoise(x, y, s, 128);
+    // scatter pebbles
+    for (let i = 0; i < 900; i++) { const cx = Math.random() * s, cy = Math.random() * s, r = 1 + Math.random() * 2.5;
+      for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { const d = Math.hypot(x, y); if (d < r) { const xx = ((Math.floor(cx) + x) % s + s) % s, yy = ((Math.floor(cy) + y) % s + s) % s; hgt[yy * s + xx] += 0.25 * Math.sqrt(1 - d / r); } } }
+    const cv = document.createElement('canvas'); cv.width = cv.height = s; const ctx = cv.getContext('2d'), img = ctx.createImageData(s, s);
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const l = hgt[y * s + (x + s - 1) % s], r = hgt[y * s + (x + 1) % s], u = hgt[((y + s - 1) % s) * s + x], d = hgt[((y + 1) % s) * s + x];
+      const nx = (l - r) * 3, ny = (u - d) * 3, nz = 1, len = Math.hypot(nx, ny, nz), i = (y * s + x) * 4;
+      img.data[i] = (nx / len * 0.5 + 0.5) * 255; img.data[i + 1] = (ny / len * 0.5 + 0.5) * 255; img.data[i + 2] = (nz / len * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    return t;
+  }
   tileNoise(x, y, s, f) {
     const fx = x / s * f, fy = y / s * f, xi = Math.floor(fx), yi = Math.floor(fy), xf = fx - xi, yf = fy - yi;
     const h = (a, b) => hash(((a % f) + f) % f, ((b % f) + f) % f);
@@ -292,7 +308,8 @@ export class World {
     for (let i = 0; i < cols.length; i++) cols[i] = Math.pow(cols[i], 2.2);
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     const detail = this.makeDetailTexture(); detail.repeat.set(this.size / 9, this.size / 9);
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 0.96, metalness: 0 });
+    const nmap = this.makeNormalTexture(); nmap.repeat.set(this.size / 5, this.size / 5);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, normalMap: nmap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.96, metalness: 0 });
     // second, larger scale of detail to break up tiling
     mat.onBeforeCompile = (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
