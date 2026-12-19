@@ -98,7 +98,7 @@ body.touch #help-desktop, body:not(.touch) #help-touch { display: none; }
 .tbtn.small { width: 56px; height: 56px; font-size: 12px; background: rgba(0,0,0,.3); }
 #btn-jump { right: max(150px, calc(env(safe-area-inset-right) + 140px)); bottom: max(50px, env(safe-area-inset-bottom)); }
 #btn-reload { right: max(150px, calc(env(safe-area-inset-right) + 140px)); bottom: max(120px, calc(env(safe-area-inset-bottom) + 110px)); }
-#btn-scope { right: max(56px, calc(env(safe-area-inset-right) + 50px)); bottom: max(200px, calc(env(safe-area-inset-bottom) + 190px)); }
+#btn-scope { right: max(150px, calc(env(safe-area-inset-right) + 140px)); bottom: max(184px, calc(env(safe-area-inset-bottom) + 174px)); }
 body.touch #ammo { bottom: auto; top: max(150px, calc(env(safe-area-inset-top) + 145px)); right: max(64px, calc(env(safe-area-inset-right) + 60px)); }
 body.touch #ammo-mag { font-size: 30px; }
 body.touch #vitals { left: 50%; transform: translateX(-50%); width: 180px; bottom: max(10px, env(safe-area-inset-bottom)); }
