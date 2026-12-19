@@ -221,7 +221,7 @@ export class World {
       c = c.map(v => v * strat);
       const forest = elev > 2090 ? (1 - steep) * THREE.MathUtils.smoothstep(n2, 0.3, 0.6) : 0;
       c = mix(c, [0.28, 0.31, 0.19], forest * 0.85);
-      if (elev > 2090) c = mix(c, [0.55, 0.50, 0.40], (1 - steep) * (1 - forest) * 0.6);
+      if (elev > 2090) c = mix(c, [0.62, 0.49, 0.35], (1 - steep) * (1 - forest) * 0.6);
     } else if (id === 'sedona') {
       const rock = [0.66, 0.28, 0.15], buff = [0.80, 0.62, 0.45], soil = [0.58, 0.32, 0.19], veg = [0.30, 0.34, 0.20];
       c = mix(soil, rock, steep);
@@ -276,6 +276,17 @@ export class World {
     for (let i = 0; i < pos.count; i++) {
       this.terrainColor(this.meta.id, pos.getX(i), pos.getZ(i), pos.getY(i), nrm.getY(i), c);
       cols[i * 3] = c[0]; cols[i * 3 + 1] = c[1]; cols[i * 3 + 2] = c[2];
+    }
+    // cavity shading: darken gullies and canyon floors, brighten ridges (baked ambient occlusion)
+    const R2 = this.res, hh = this.h, rad = 3;
+    for (let y = 0; y < R2; y++) for (let x = 0; x < R2; x++) {
+      let s = 0, n = 0;
+      for (let j = -rad; j <= rad; j += rad) for (let i = -rad; i <= rad; i += rad) {
+        const xx = Math.min(R2 - 1, Math.max(0, x + i)), yy = Math.min(R2 - 1, Math.max(0, y + j)); s += hh[yy * R2 + xx]; n++;
+      }
+      const d = (s / n - hh[y * R2 + x]) / (this.cell * rad); // >0 = concave
+      const ao = Math.min(1.12, Math.max(0.55, 1 - d * 1.6));
+      const k = (y * R2 + x) * 3; cols[k] *= ao; cols[k + 1] *= ao; cols[k + 2] *= ao;
     }
     // convert sRGB-ish authored colors to linear
     for (let i = 0; i < cols.length; i++) cols[i] = Math.pow(cols[i], 2.2);
