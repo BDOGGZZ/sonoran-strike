@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a0f0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sonoran Strike">
+<meta name="description" content="A first person shooter set on real Arizona terrain: Sedona, the Grand Canyon, Camelback Mountain and Monument Valley.">
+<title>Sonoran Strike</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="crosshair"><span></span><span></span><span></span><span></span></div>
+  <div id="hitmarker"></div>
+  <div id="damage"></div>
+  <div id="topbar">
+    <div id="compass"><div id="compass-strip"></div><div id="compass-needle"></div></div>
+    <div id="locinfo"><b id="loc-name"></b><span id="loc-coords"></span><span id="loc-near"></span></div>
+  </div>
+  <div id="stats">
+    <div id="wave">WAVE 1</div>
+    <div id="score">0</div>
+    <div id="enemies">DRONES 0</div>
+  </div>
+  <canvas id="minimap" width="320" height="320" title="Tap for full map"></canvas>
+  <div id="vitals">
+    <div id="hp-label">HEALTH</div>
+    <div id="hp-bar"><div id="hp-fill"></div></div>
+  </div>
+  <div id="ammo"><span id="ammo-mag">30</span><small>/<span id="ammo-res">180</span></small><div id="reload-msg"></div></div>
+  <div id="banner"></div>
+  <button id="pause-btn" aria-label="Pause">II</button>
+
+  <!-- touch controls -->
+  <div id="touch" class="hidden">
+    <div id="stick-base"><div id="stick-knob"></div></div>
+    <button id="btn-fire" class="tbtn">FIRE</button>
+    <button id="btn-jump" class="tbtn small">JUMP</button>
+    <button id="btn-reload" class="tbtn small">R</button>
+    <button id="btn-scope" class="tbtn small">AIM</button>
+  </div>
+</div>
+
+<!-- Big map -->
+<div id="bigmap" class="hidden"><canvas id="bigmap-canvas" width="1024" height="1024"></canvas><div class="hint">Real elevation, 6 km square. Tap anywhere to close.</div></div>
+
+<!-- Menus -->
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1>SONORAN<span>STRIKE</span></h1>
+    <p class="tag">Rogue security drones have taken over Arizona. Defend four real locations, built from real elevation data.</p>
+    <div id="map-list"></div>
+    <div class="row">
+      <label>Graphics
+        <select id="quality">
+          <option value="low">Low (battery saver)</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </label>
+      <label>Look speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+    </div>
+    <button id="play" class="big">DEPLOY</button>
+    <div id="install-row" class="hidden"><button id="install">Install as app</button></div>
+    <p class="help" id="help-desktop">Click to lock mouse. WASD move, Shift sprint, Space jump, R reload, right click aim, M map, Esc pause.</p>
+    <p class="help" id="help-touch">Left thumb: move (push to edge to sprint). Right thumb: look. Hold FIRE and drag it to aim while shooting.</p>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel small">
+    <h2>PAUSED</h2>
+    <button id="resume" class="big">RESUME</button>
+    <button id="quit">MAIN MENU</button>
+  </div>
+</div>
+
+<div id="gameover" class="screen hidden">
+  <div class="panel small">
+    <h2>DOWN IN THE DESERT</h2>
+    <p id="final"></p>
+    <button id="retry" class="big">TRY AGAIN</button>
+    <button id="quit2">MAIN MENU</button>
+  </div>
+</div>
+
+<div id="loading" class="screen hidden"><div class="loader"></div><p id="loading-text">Loading terrain...</p></div>
+<div id="rotate" class="hidden">Turn your phone sideways for the best experience</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+// Rifle viewmodel, enemy drones, pickups, laser bolts.
+import * as THREE from 'three';
+
+const metal = new THREE.MeshStandardMaterial({ color: 0x24262a, metalness: 0.75, roughness: 0.38 });
+const polymer = new THREE.MeshStandardMaterial({ color: 0x8a7352, metalness: 0.05, roughness: 0.72 });
+const rubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0, roughness: 0.9 });
+
+function box(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; }
+function cylZ(r1, r2, len, mat, x, y, z, seg = 12, open = false) {
+  const g = new THREE.CylinderGeometry(r1, r2, len, seg, 1, open); g.rotateX(Math.PI / 2);
+  const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); return m;
+}
+
+export function buildRifle(glow) {
+  const g = new THREE.Group();
+  g.add(box(0.058, 0.07, 0.30, metal, 0, 0, 0));                 // receiver
+  g.add(box(0.05, 0.012, 0.36, metal, 0, 0.041, -0.04));         // top rail
+  g.add(box(0.07, 0.075, 0.26, polymer, 0, -0.002, -0.27));      // handguard
+  for (let i = 0; i < 5; i++) g.add(box(0.074, 0.012, 0.025, rubber, 0, 0.012, -0.18 - i * 0.045)); // grip ridges
+  g.add(cylZ(0.012, 0.012, 0.22, metal, 0, 0.004, -0.5));        // barrel
+  g.add(cylZ(0.02, 0.02, 0.06, metal, 0, 0.004, -0.62));         // muzzle brake
+  const mag = box(0.034, 0.16, 0.075, polymer, 0, -0.1, -0.03); mag.rotation.x = 0.18; g.add(mag);
+  const grip = box(0.036, 0.11, 0.05, polymer, 0, -0.075, 0.1); grip.rotation.x = -0.3; g.add(grip);
+  g.add(box(0.048, 0.075, 0.2, polymer, 0, -0.012, 0.25));       // stock
+  g.add(box(0.05, 0.1, 0.03, rubber, 0, -0.02, 0.36));           // butt pad
+  // red dot optic
+  g.add(box(0.03, 0.03, 0.05, metal, 0, 0.06, -0.03));
+  const tube = cylZ(0.024, 0.024, 0.075, new THREE.MeshStandardMaterial({ color: 0x1b1c1f, metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide }), 0, 0.095, -0.03, 16, true);
+  g.add(tube);
+  const lens = cylZ(0.022, 0.022, 0.002, new THREE.MeshBasicMaterial({ color: 0x88ccff, transparent: true, opacity: 0.12, depthWrite: false }), 0, 0.095, -0.065, 16);
+  g.add(lens);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020, toneMapped: false }));
+  dot.position.set(0, 0.095, -0.07); g.add(dot);
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.004, -0.66); g.add(muzzle);
+  const flashMat = new THREE.SpriteMaterial({ map: glow, color: 0xffb060, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
+  const flash = new THREE.Sprite(flashMat); flash.scale.setScalar(0.22); flash.visible = false; muzzle.add(flash);
+  const flash2 = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.32), new THREE.MeshBasicMaterial({ map: glow, color: 0xffd090, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide, toneMapped: false }));
+  flash2.rotation.x = Math.PI / 2; flash2.position.z = -0.12; flash2.visible = false; muzzle.add(flash2);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  let ft = 0;
+  return {
+    group: g, muzzle, kick: 0,
+    flash() { ft = 0.045; flash.visible = flash2.visible = true; flash.material.rotation = Math.random() * 6.28; flash.scale.setScalar(0.18 + Math.random() * 0.12); flash2.rotation.y = Math.random() * 6.28; },
+    update(dt) { if (ft > 0) { ft -= dt; if (ft <= 0) flash.visible = flash2.visible = false; } },
+  };
+}
+
+// ---------- drones ----------
+const geoCache = {};
+function droneGeos() {
+  if (geoCache.body) return geoCache;
+  geoCache.body = new THREE.CapsuleGeometry(0.32, 0.5, 4, 12); geoCache.body.rotateZ(Math.PI / 2);
+  geoCache.dome = new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  geoCache.arm = new THREE.BoxGeometry(1.5, 0.06, 0.1);
+  geoCache.motor = new THREE.CylinderGeometry(0.08, 0.08, 0.14, 10);
+  geoCache.rotor = new THREE.CylinderGeometry(0.36, 0.36, 0.01, 20);
+  geoCache.eye = new THREE.SphereGeometry(0.11, 14, 10);
+  geoCache.gun = new THREE.CylinderGeometry(0.035, 0.035, 0.5, 8); geoCache.gun.rotateX(Math.PI / 2);
+  return geoCache;
+}
+const accentMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, metalness: 0.3, roughness: 0.45, emissive: 0xff5a00, emissiveIntensity: 0.4 });
+const rotorMat = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.35, depthWrite: false });
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3020, toneMapped: false });
+
+export class Drone {
+  constructor(type, glow, wave) {
+    this.type = type; const G = droneGeos();
+    const hunter = type === 'hunter';
+    this.maxHp = this.hp = hunter ? 200 + wave * 8 : 70 + wave * 2;
+    this.radius = hunter ? 1.5 : 0.95;
+    this.speed = hunter ? 8 : 11;
+    this.bodyMat = new THREE.MeshStandardMaterial({ color: hunter ? 0x4a2420 : 0x30343a, metalness: 0.7, roughness: 0.32, emissive: 0xffffff, emissiveIntensity: 0 });
+    const g = new THREE.Group(); const m = new THREE.Group(); g.add(m); this.model = m;
+    const body = new THREE.Mesh(G.body, this.bodyMat); m.add(body);
+    const dome = new THREE.Mesh(G.dome, this.bodyMat); dome.position.y = 0.12; dome.scale.set(1.3, 0.6, 1); m.add(dome);
+    this.rotors = [];
+    for (let i = 0; i < 2; i++) {
+      const arm = new THREE.Mesh(G.arm, accentMat); arm.rotation.y = Math.PI / 4 + i * Math.PI / 2; arm.position.y = 0.1; m.add(arm);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + i * Math.PI / 2, x = Math.cos(a) * 0.72, z = Math.sin(a) * 0.72;
+      const mo = new THREE.Mesh(G.motor, this.bodyMat); mo.position.set(x, 0.16, z); m.add(mo);
+      const ro = new THREE.Mesh(G.rotor, rotorMat); ro.position.set(x, 0.25, z); m.add(ro); this.rotors.push(ro);
+    }
+    const eye = new THREE.Mesh(G.eye, eyeMat); eye.position.set(0, -0.05, 0.42); m.add(eye);
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff3020, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    gl.scale.setScalar(0.9); gl.position.copy(eye.position); m.add(gl); this.eyeGlow = gl;
+    const gun = new THREE.Mesh(G.gun, this.bodyMat); gun.position.set(0, -0.28, 0.2); m.add(gun);
+    this.muzzleLocal = new THREE.Vector3(0, -0.28, 0.5);
+    if (hunter) { m.scale.setScalar(1.7); this.muzzleLocal.multiplyScalar(1.7); }
+    m.traverse(o => { if (o.isMesh && o.material !== rotorMat) o.castShadow = true; });
+    this.group = g;
+    this.vel = new THREE.Vector3();
+    this.orbit = Math.random() * Math.PI * 2; this.orbitDir = Math.random() < 0.5 ? 1 : -1;
+    this.dist = hunter ? 45 + Math.random() * 25 : 28 + Math.random() * 30;
+    this.hover = 5 + Math.random() * 9;
+    this.fireT = 2 + Math.random() * 2; this.burst = 0; this.hitT = 0; this.t = Math.random() * 10;
+    this.dead = false; this.deathT = 0;
+  }
+  hit(dmg) { this.hp -= dmg; this.hitT = 0.08; this.vel.y += 1.5; }
+  update(dt, G, w, target, shoot) {
+    this.t += dt; const p = this.group.position;
+    for (const r of this.rotors) r.rotation.y += dt * 60;
+    if (this.dead) {
+      this.deathT += dt; this.vel.y -= 18 * dt; p.addScaledVector(this.vel, dt);
+      this.model.rotation.x += dt * 4; this.model.rotation.z += dt * 6; this.eyeGlow.visible = false;
+      return p.y < w.heightAt(p.x, p.z) || this.deathT > 4;
+    }
+    // hit flash
+    if (this.hitT > 0) { this.hitT -= dt; this.bodyMat.emissiveIntensity = 0.8; } else this.bodyMat.emissiveIntensity = 0;
+    // steering: orbit the player at a preferred distance, hover above the ground
+    this.orbit += dt * this.orbitDir * (this.type === 'hunter' ? 0.12 : 0.25);
+    if (Math.random() < dt * 0.15) this.orbitDir *= -1;
+    const tx = target.x + Math.cos(this.orbit) * this.dist, tz = target.z + Math.sin(this.orbit) * this.dist;
+    let ty = Math.max(w.heightAt(tx, tz) + this.hover, target.y + 3);
+    const dx = tx - p.x, dy = ty - p.y + Math.sin(this.t * 1.7) * 1.2, dz = tz - p.z, dl = Math.hypot(dx, dy, dz) || 1;
+    const sp = Math.min(this.speed, dl * 0.8);
+    this.vel.x += (dx / dl * sp - this.vel.x) * Math.min(1, dt * 1.6);
+    this.vel.y += (dy / dl * sp - this.vel.y) * Math.min(1, dt * 1.6);
+    this.vel.z += (dz / dl * sp - this.vel.z) * Math.min(1, dt * 1.6);
+    p.addScaledVector(this.vel, dt);
+    const ground = w.heightAt(p.x, p.z) + 2.5; if (p.y < ground) { p.y = ground; this.vel.y = Math.max(0, this.vel.y); }
+    // face the player, bank with velocity
+    const fx = target.x - p.x, fz = target.z - p.z;
+    this.group.rotation.y = Math.atan2(fx, fz);
+    const cos = Math.cos(-this.group.rotation.y), sin = Math.sin(-this.group.rotation.y);
+    const lx = this.vel.x * cos - this.vel.z * sin, lz = this.vel.x * sin + this.vel.z * cos;
+    this.model.rotation.z = -lx * 0.04; this.model.rotation.x = lz * 0.04;
+    this.eyeGlow.material.opacity = 0.7 + Math.sin(this.t * 10) * 0.3;
+    // weapons
+    const dist = Math.hypot(fx, target.y - p.y, fz);
+    this.fireT -= dt;
+    if (this.fireT <= 0 && dist < 150) {
+      const from = this.model.localToWorld(this.muzzleLocal.clone());
+      const travel = dist / 55;
+      const aim = new THREE.Vector3(target.x + G.vel.x * travel * 0.7, target.y + G.vel.y * travel * 0.3, target.z + G.vel.z * travel * 0.7);
+      const spread = 0.025 + dist * 0.00025;
+      const dir = aim.sub(from).normalize(); dir.x += (Math.random() - 0.5) * spread; dir.y += (Math.random() - 0.5) * spread; dir.z += (Math.random() - 0.5) * spread; dir.normalize();
+      if (this.type === 'hunter') {
+        shoot(from, dir, 12);
+        this.burst++; if (this.burst >= 3) { this.burst = 0; this.fireT = 2.4 + Math.random(); } else this.fireT = 0.16;
+      } else { shoot(from, dir, 8); this.fireT = 1.5 + Math.random() * 1.3; }
+    }
+    return false;
+  }
+  dispose() { this.bodyMat.dispose(); this.eyeGlow.material.dispose(); }
+}
+
+// ---------- laser bolts ----------
+const boltGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.4, 6); boltGeo.rotateX(Math.PI / 2);
+const boltMat = new THREE.MeshBasicMaterial({ color: 0xff4a30, toneMapped: false });
+const segTmp = new THREE.Vector3(), segTmp2 = new THREE.Vector3();
+export class Bolt {
+  constructor(glow, from, dir, dmg) {
+    this.mesh = new THREE.Mesh(boltGeo, boltMat); this.mesh.position.copy(from); this.mesh.lookAt(segTmp.copy(from).add(dir));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff3020, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    s.scale.set(0.9, 0.9, 1); this.mesh.add(s); this.sprite = s;
+    this.dir = dir.clone(); this.speed = 55; this.dmg = dmg; this.life = 4;
+  }
+  update(dt, target, w) {
+    const p = this.mesh.position; const a = segTmp.copy(p);
+    p.addScaledVector(this.dir, this.speed * dt); this.life -= dt;
+    // distance from target to segment a->p
+    const ab = segTmp2.subVectors(p, a), t = Math.max(0, Math.min(1, ab.dot(new THREE.Vector3().subVectors(target, a)) / ab.lengthSq()));
+    const closest = a.addScaledVector(ab, t);
+    const dxz = Math.hypot(closest.x - target.x, closest.z - target.z), dy = Math.abs(closest.y - target.y);
+    if (dxz < 0.55 && dy < 1.0) return 'player';
+    if (p.y < w.heightAt(p.x, p.z)) return 'ground';
+    return this.life <= 0 ? 'expire' : null;
+  }
+  dispose() { this.sprite.material.dispose(); }
+}
+
+// ---------- pickups ----------
+export class Pickup {
+  constructor(kind) {
+    this.kind = kind; this.life = 30; this.t = 0;
+    const g = new THREE.Group(), health = kind === 'health';
+    this.mats = [
+      new THREE.MeshStandardMaterial({ color: health ? 0xf2f2f2 : 0x56603a, roughness: 0.5, metalness: 0.1 }),
+      new THREE.MeshStandardMaterial({ color: health ? 0xff2a2a : 0xffc020, emissive: health ? 0xff2020 : 0xffb000, emissiveIntensity: 1.2 }),
+    ];
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.45), this.mats[0]));
+    if (health) { g.add(box(0.36, 0.1, 0.47, this.mats[1], 0, 0, 0)); g.add(box(0.1, 0.36, 0.47, this.mats[1], 0, 0, 0)); }
+    else g.add(box(0.62, 0.08, 0.47, this.mats[1], 0, 0.08, 0));
+    g.children.forEach(c => c.castShadow = true);
+    this.inner = g; this.group = new THREE.Group(); this.group.add(g);
+  }
+  update(dt) { this.t += dt; this.life -= dt; this.inner.rotation.y += dt * 1.5; this.inner.position.y = Math.sin(this.t * 3) * 0.12; }
+  dispose() { this.mats.forEach(m => m.dispose()); }
+}
