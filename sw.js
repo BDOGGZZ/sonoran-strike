@@ -1,5 +1,5 @@
 // Offline cache so the installed app works without a connection.
-const VERSION = 'ss-v1';
+const VERSION = 'ss-v2';
 const ASSETS = ['./', 'index.html', 'style.css', 'game.js', 'world.js', 'entities.js', 'fx.js', 'audio.js', 'manifest.webmanifest',
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/Sky.js', 'vendor/BufferGeometryUtils.js',
   'maps/maps.json', 'maps/sedona.bin', 'maps/grandcanyon.bin', 'maps/phoenix.bin', 'maps/monument.bin',
