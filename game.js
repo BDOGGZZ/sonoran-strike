@@ -110,7 +110,8 @@ async function startGame() {
   running = true; paused = false; clock.getDelta();
   if (!isTouch) canvas.requestPointerLock?.();
   checkOrientation();
-  banner(meta.name.toUpperCase(), 'Real terrain. Hold the ground.');
+  banner(meta.name.toUpperCase(), world.nb ? 'Protect the house. Talk to the family for supplies.' : 'Real terrain. Hold the ground.');
+  $('talk').classList.add('hidden'); $('dialog').classList.add('hidden'); $('btn-talk').classList.add('hidden');
   sfx.startHum();
   updateHud(true);
 }
@@ -154,6 +155,7 @@ addEventListener('keydown', (e) => {
   if (!running) return;
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyM') toggleBigMap();
+  if (e.code === 'KeyE') talk();
   if (e.code === 'Escape' || e.code === 'KeyP') { if (paused) resume(); else pause(); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -174,6 +176,7 @@ function onTouchStart(e) {
     if (el.id === 'btn-fire') { touch.fireId = t.identifier; touch.fx = t.clientX; touch.fy = t.clientY; input.fire = true; el.classList.add('active'); e.preventDefault(); continue; }
     if (el.id === 'btn-jump') { input.jump = true; e.preventDefault(); continue; }
     if (el.id === 'btn-reload') { reload(); e.preventDefault(); continue; }
+    if (el.id === 'btn-talk') { talk(); e.preventDefault(); continue; }
     if (el.id === 'btn-scope') { input.ads = !input.ads; el.classList.toggle('active', input.ads); e.preventDefault(); continue; }
     if (el.id === 'minimap') { toggleBigMap(); e.preventDefault(); continue; }
     if (el.id === 'pause-btn') continue;
@@ -249,6 +252,7 @@ function updatePlayer(dt) {
     const dx = G.pos.x - c.x, dz = G.pos.z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35;
     if (d < r && d > 1e-4) { G.pos.x = c.x + dx / d * r; G.pos.z = c.z + dz / d * r; }
   }
+  if (w.nb) w.nb.pushOut(G.pos);
   w.clampToMap(G.pos);
   G.pos.y += G.vel.y * dt;
   const gy = w.heightAt(G.pos.x, G.pos.z);
@@ -312,6 +316,7 @@ function fire(dt) {
   cam.getWorldPosition(ray.o); cam.getWorldDirection(ray.d);
   ray.d.x += (Math.random() - 0.5) * spread; ray.d.y += (Math.random() - 0.5) * spread; ray.d.z += (Math.random() - 0.5) * spread; ray.d.normalize();
   let tHit = terrainHit(ray.o, ray.d, 900), hitDrone = null;
+  if (G.world.nb) tHit = G.world.nb.rayBoxes(ray.o, ray.d, tHit);
   const assist = isTouch ? 0.9 : 0.35;
   for (const dr of G.drones) {
     if (dr.dead) continue;
@@ -351,7 +356,7 @@ function startWave() {
 }
 function spawnDrone(type) {
   const w = G.world;
-  const a = Math.random() * Math.PI * 2, r = 140 + Math.random() * 120;
+  const a = Math.random() * Math.PI * 2, r = w.nb ? 90 + Math.random() * 60 : 140 + Math.random() * 120;
   const p = new THREE.Vector3(G.pos.x + Math.cos(a) * r, 0, G.pos.z + Math.sin(a) * r); w.clampToMap(p, 60);
   p.y = Math.max(w.heightAt(p.x, p.z), G.pos.y) + 30;
   const d = new Drone(type, G.glow, G.wave); d.group.position.copy(p);
@@ -370,6 +375,7 @@ function killDrone(d) {
 }
 function hasLOS(a, b) {
   const d = tmpV.subVectors(b, a); const len = d.length(); d.divideScalar(len);
+  if (G.world.nb && G.world.nb.rayBoxes(a, d, len) < len) return false;
   return terrainHit(a, d, len) === Infinity;
 }
 const playerCenter = new THREE.Vector3();
@@ -397,7 +403,8 @@ function updateEnemies(dt) {
   sfx.setHum(Math.min(0.12, hum * 1.2));
   // bolts
   for (let i = G.bolts.length - 1; i >= 0; i--) {
-    const b = G.bolts[i]; const res = b.update(dt, playerCenter, w);
+    const b = G.bolts[i]; let res = b.update(dt, playerCenter, w);
+    if (!res && w.nb && w.nb.pointInBox(b.mesh.position)) res = 'ground';
     if (res === 'player') { damagePlayer(b.dmg, b.mesh.position); }
     if (res === 'ground') G.particles.sparks(b.mesh.position, 6, 0xff4030);
     if (res) { G.scene.remove(b.mesh); b.dispose(); G.bolts.splice(i, 1); }
@@ -428,6 +435,25 @@ function gameOver() {
     $('final').innerHTML = `Score <b>${G.score}</b>, wave ${G.wave}, ${G.kills} drones down.<br>Best on ${G.meta.name}: ${best}`;
     showScreen('gameover');
   }, 1200);
+}
+
+// ---------------- talking to people ----------------
+let dialogTimer = 0, nearNPC = null;
+function talk() {
+  if (!G || !G.world.nb || !nearNPC || G.dead) return;
+  const res = G.world.nb.talk(nearNPC, G);
+  $('dialog').innerHTML = `<b>${res.name}</b>${res.text}${res.reward ? `<em>${res.reward}</em>` : ''}`;
+  $('dialog').classList.remove('hidden'); dialogTimer = 5;
+  if (res.reward) sfx.pickup(); else sfx.click();
+}
+function updateTalk(dt) {
+  const nb = G.world.nb; if (!nb) return;
+  nb.update(dt, G);
+  nearNPC = G.dead ? null : nb.nearestNPC(G.pos);
+  $('talk').classList.toggle('hidden', !nearNPC);
+  $('btn-talk').classList.toggle('hidden', !nearNPC || !isTouch);
+  if (nearNPC) $('talk').textContent = isTouch ? `Talk to ${nearNPC.name}` : `Press E to talk to ${nearNPC.name}`;
+  if (dialogTimer > 0) { dialogTimer -= dt; if (dialogTimer <= 0 || !nearNPC) { $('dialog').classList.add('hidden'); dialogTimer = 0; } }
 }
 
 // ---------------- HUD ----------------
@@ -465,11 +491,11 @@ function updateHud(force) {
 }
 function drawMinimap() {
   const cv = $('minimap'), ctx = cv.getContext('2d'), W = cv.width, w = G.world, img = w.mapImage;
-  const viewR = 450, scale = (W / 2) / viewR, ppm = img.width / w.size;
+  const rect = w.mapRect, viewR = w.nb ? 120 : 450, scale = (W / 2) / viewR, ppm = img.width / rect.size;
   ctx.save(); ctx.clearRect(0, 0, W, W);
   ctx.beginPath(); ctx.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2); ctx.clip();
   ctx.fillStyle = '#2a1a10'; ctx.fillRect(0, 0, W, W);
-  const sx = (G.pos.x + w.half - viewR) * ppm, sz = (G.pos.z + w.half - viewR) * ppm;
+  const sx = (G.pos.x - rect.x - viewR) * ppm, sz = (G.pos.z - rect.z - viewR) * ppm;
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(img, sx, sz, viewR * 2 * ppm, viewR * 2 * ppm, 0, 0, W, W);
   const toMM = (x, z) => [W / 2 + (x - G.pos.x) * scale, W / 2 + (z - G.pos.z) * scale];
@@ -488,9 +514,10 @@ function toggleBigMap(force) {
   if (!show || !G) return;
   const cv = $('bigmap-canvas'), ctx = cv.getContext('2d'), W = cv.width, w = G.world;
   ctx.imageSmoothingEnabled = true; ctx.drawImage(w.mapImage, 0, 0, W, W);
-  const k = W / w.size, toB = (x, z) => [(x + w.half) * k, (z + w.half) * k];
+  const rect = w.mapRect, k = W / rect.size, toB = (x, z) => [(x - rect.x) * k, (z - rect.z) * k];
   ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
-  for (let m = 0; m <= w.size; m += 1000) { ctx.beginPath(); ctx.moveTo(m * k, 0); ctx.lineTo(m * k, W); ctx.moveTo(0, m * k); ctx.lineTo(W, m * k); ctx.stroke(); }
+  const gridStep = w.nb ? 100 : 1000;
+  for (let m = 0; m <= rect.size; m += gridStep) { ctx.beginPath(); ctx.moveTo(m * k, 0); ctx.lineTo(m * k, W); ctx.moveTo(0, m * k); ctx.lineTo(W, m * k); ctx.stroke(); }
   ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center';
   for (const p of w.pois) { const [x, y] = toB(p.x, p.z); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 4; ctx.strokeText(p.name, x, y - 12); ctx.fillText(p.name, x, y - 12); }
   for (const d of G.drones) if (!d.dead) { const [x, y] = toB(d.group.position.x, d.group.position.z); ctx.fillStyle = '#ff3b2f'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }
@@ -498,7 +525,7 @@ function toggleBigMap(force) {
   ctx.save(); ctx.translate(px, py); ctx.rotate(-G.yaw); ctx.fillStyle = '#ffd27a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(12, 13); ctx.lineTo(0, 7); ctx.lineTo(-12, 13); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   const b = G.meta.bounds; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, W - 34, W, 34); ctx.fillStyle = '#fff'; ctx.font = '16px system-ui'; ctx.textAlign = 'left';
-  ctx.fillText(`${G.meta.name}   N ${b.north.toFixed(4)}  S ${b.south.toFixed(4)}  W ${b.west.toFixed(4)}  E ${b.east.toFixed(4)}   grid: 1 km`, 10, W - 11);
+  ctx.fillText(`${G.meta.name}   N ${b.north.toFixed(4)}  S ${b.south.toFixed(4)}  W ${b.west.toFixed(4)}  E ${b.east.toFixed(4)}   grid: ${w.nb ? '100 m' : '1 km'}`, 10, W - 11);
 }
 
 // ---------------- loop ----------------
@@ -511,6 +538,7 @@ function frame() {
   if (!G.dead) { updatePlayer(dt); fire(dt); }
   else { G.camera.position.y += (G.pos.y + 0.4 - G.camera.position.y) * dt * 2; G.camera.rotation.z += dt * 0.3 * (0.6 - G.camera.rotation.z); }
   updateEnemies(dt);
+  updateTalk(dt);
   G.particles.update(dt); G.tracers.update(dt); G.rifle.update(dt);
   G.flashLight.intensity *= Math.pow(0.00001, dt);
   G.world.updateSun(G.pos);

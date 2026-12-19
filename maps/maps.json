@@ -1,5 +1,24 @@
 [
  {
+  "id": "home",
+  "name": "Phoenix: 3301 W Paradise Dr",
+  "lat": 33.5946864,
+  "lon": -112.1299348,
+  "neighborhood": true,
+  "file": "home.bin",
+  "size": 384,
+  "sizeMeters": 6112.314913915701,
+  "minElev": 361.25390625,
+  "maxElev": 398.05859375,
+  "scale": 20,
+  "bounds": {
+   "west": -112.17041015625,
+   "east": -112.1044921875,
+   "north": 33.61461929233377,
+   "south": 33.559706648411975
+  }
+ },
+ {
   "id": "sedona",
   "name": "Sedona: Cathedral Rock",
   "lat": 34.8255,

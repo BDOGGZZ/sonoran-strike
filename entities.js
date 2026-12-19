@@ -112,14 +112,14 @@ export class Drone {
     this.orbit += dt * this.orbitDir * (this.type === 'hunter' ? 0.12 : 0.25);
     if (Math.random() < dt * 0.15) this.orbitDir *= -1;
     const tx = target.x + Math.cos(this.orbit) * this.dist, tz = target.z + Math.sin(this.orbit) * this.dist;
-    let ty = Math.max(w.heightAt(tx, tz) + this.hover, target.y + 3);
+    let ty = Math.max(w.heightAt(tx, tz) + this.hover + (w.minClear ? 4 : 0), target.y + 3);
     const dx = tx - p.x, dy = ty - p.y + Math.sin(this.t * 1.7) * 1.2, dz = tz - p.z, dl = Math.hypot(dx, dy, dz) || 1;
     const sp = Math.min(this.speed, dl * 0.8);
     this.vel.x += (dx / dl * sp - this.vel.x) * Math.min(1, dt * 1.6);
     this.vel.y += (dy / dl * sp - this.vel.y) * Math.min(1, dt * 1.6);
     this.vel.z += (dz / dl * sp - this.vel.z) * Math.min(1, dt * 1.6);
     p.addScaledVector(this.vel, dt);
-    const ground = w.heightAt(p.x, p.z) + 2.5; if (p.y < ground) { p.y = ground; this.vel.y = Math.max(0, this.vel.y); }
+    const ground = w.heightAt(p.x, p.z) + (w.minClear || 2.5); if (p.y < ground) { p.y = ground; this.vel.y = Math.max(0, this.vel.y); }
     // face the player, bank with velocity
     const fx = target.x - p.x, fz = target.z - p.z;
     this.group.rotation.y = Math.atan2(fx, fz);

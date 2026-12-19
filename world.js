@@ -2,9 +2,14 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/Sky.js';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { Neighborhood, HOME } from './neighborhood.js';
 
 // Points of interest with real coordinates (approximate to within ~100 m).
 export const POIS = {
+  home: [
+    { name: '3301 W Paradise Dr', lat: 33.5946864, lon: -112.1299348 },
+    { name: 'N 35th Ave & W Cactus Rd', lat: 33.5963803, lon: -112.1339765 },
+  ],
   sedona: [
     { name: 'Cathedral Rock', lat: 34.8202, lon: -111.7929 },
     { name: 'Red Rock Crossing', lat: 34.8290, lon: -111.8045 },
@@ -32,12 +37,14 @@ export const POIS = {
 };
 // Where the player starts (real coordinates), snapped to flat ground nearby.
 const SPAWNS = {
+  home: { lat: 33.5946864, lon: -112.1299348 },
   sedona: { lat: 34.8255, lon: -111.7990 },
   grandcanyon: { lat: 36.0585, lon: -112.1100 },
   phoenix: { lat: 33.5207, lon: -111.9748 },
   monument: { lat: 36.9830, lon: -110.1115 },
 };
 const LOOK = {
+  home: { sunElev: 19, sunAz: 252, turbidity: 7, fog: 0xdcc3a2, fogDensity: 0.00042, ground: [0.70, 0.60, 0.46] },
   sedona: { sunElev: 14, sunAz: 250, turbidity: 6, fog: 0xd9a582, fogDensity: 0.00022, ground: [0.62, 0.30, 0.17] },
   grandcanyon: { sunElev: 22, sunAz: 225, turbidity: 4, fog: 0xbcc8d8, fogDensity: 0.00016, ground: [0.55, 0.45, 0.35] },
   phoenix: { sunElev: 30, sunAz: 200, turbidity: 8, fog: 0xd8c3a5, fogDensity: 0.00020, ground: [0.70, 0.60, 0.46] },
@@ -105,8 +112,15 @@ export class World {
     this.base = this.meta.minElev; // real elevation offset
     this.buildSky();
     this.buildTerrain();
-    this.buildVegetation();
+    this.mapRect = { x: -this.half, z: -this.half, size: this.size };
     this.buildMapImage();
+    if (this.meta.neighborhood) {
+      this.nb = new Neighborhood(this, this.scene, this.quality);
+      this.nb.build();
+      this.colliders = [];
+      this.minClear = 7;
+      this.mapImage = this.nb.mapImage; this.mapRect = this.nb.mapRect;
+    } else this.buildVegetation();
   }
 
   heightAt(x, z) {
@@ -124,9 +138,11 @@ export class World {
     return out.set(this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e, this.heightAt(x, z - e) - this.heightAt(x, z + e)).normalize();
   }
   elevationFeet(x, z) { return (this.heightAt(x, z) + this.base) * 3.28084; }
-  clampToMap(v, margin = 40) { const m = this.half - margin; v.x = Math.max(-m, Math.min(m, v.x)); v.z = Math.max(-m, Math.min(m, v.z)); return v; }
+  clampToMap(v, margin = 40) {
+    if (this.nb && margin < 50) { const p = this.nb.play; v.x = Math.max(p.minx, Math.min(p.maxx, v.x)); v.z = Math.max(p.minz, Math.min(p.maxz, v.z)); return v; } const m = this.half - margin; v.x = Math.max(-m, Math.min(m, v.x)); v.z = Math.max(-m, Math.min(m, v.z)); return v; }
 
   spawnPoint() {
+    if (this.nb && this.nb.spawn) return this.nb.spawn;
     const s = SPAWNS[this.meta.id], p = this.latLonToWorld(s.lat, s.lon);
     let best = null, bestScore = Infinity; const n = new THREE.Vector3();
     for (let i = 0; i < 300; i++) {
@@ -212,7 +228,7 @@ export class World {
       const band = 0.5 + 0.5 * Math.sin(elev * 0.35 + n1 * 4);
       c = mix(c, buff, steep * THREE.MathUtils.smoothstep(elev, 1480, 1620) * band * 0.7);
       c = mix(c, veg, (1 - steep) * THREE.MathUtils.smoothstep(n2, 0.35, 0.7) * 0.75);
-    } else if (id === 'phoenix') {
+    } else if (id === 'phoenix' || id === 'home') {
       const sand = [0.74, 0.64, 0.50], rock = [0.50, 0.36, 0.28], red = [0.62, 0.38, 0.27], veg = [0.42, 0.43, 0.30];
       c = mix(sand, rock, steep);
       c = mix(c, red, THREE.MathUtils.smoothstep(elev, 450, 600) * steep * n1);

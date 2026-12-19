@@ -116,3 +116,9 @@ body.touch #vitals { left: 50%; transform: translateX(-50%); width: 180px; botto
   #pause-btn { top: max(118px, calc(env(safe-area-inset-top) + 114px)); }
   body.touch #ammo { top: max(118px, calc(env(safe-area-inset-top) + 114px)); }
 }
+
+#talk { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,210,150,.5); font-weight: 700; font-size: 14px; }
+#dialog { position: absolute; left: 50%; bottom: max(70px, calc(env(safe-area-inset-bottom) + 60px)); transform: translateX(-50%); width: min(560px, 70vw); padding: 12px 16px; border-radius: 14px; background: rgba(20,12,8,.85); border: 1px solid rgba(255,190,120,.4); font-size: 15px; line-height: 1.35; }
+#dialog b { display: block; color: #ffc68a; margin-bottom: 3px; }
+#dialog em { display: block; margin-top: 6px; color: #8dff8d; font-style: normal; font-weight: 800; letter-spacing: .1em; }
+#btn-talk { width: 76px; height: 76px; right: max(250px, calc(env(safe-area-inset-right) + 240px)); bottom: max(60px, calc(env(safe-area-inset-bottom) + 50px)); background: rgba(60,160,90,.45); }
