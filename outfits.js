@@ -85,22 +85,28 @@ export function markSeen(w) { try { localStorage.setItem(SEEN_KEY, JSON.stringif
 
 // ---------- the wallet ----------
 const KEY = 'pp_wallet';
-function fresh() { return { coins: START_COINS, owned: [], eq: { ...DEFAULT }, v: 1 }; }
+const ZERO_ST = { m: 0, w: 0, t: 0, best: 0 }; // your record: matches, wins, total tags, most tags in one match
+function cleanSt(st) { const o = { ...ZERO_ST }; if (st && typeof st === 'object') for (const k in o) o[k] = Math.max(0, Math.min(1e7, Math.floor(+st[k] || 0))); return o; }
+function fresh() { return { coins: START_COINS, owned: [], eq: { ...DEFAULT }, st: { ...ZERO_ST }, v: 1 }; }
 function clean(w) {
   const out = fresh();
   if (w && typeof w === 'object') {
     out.coins = Math.max(0, Math.min(1e6, Math.floor(+w.coins || 0)));
     if (Array.isArray(w.owned)) out.owned = [...new Set(w.owned.filter(k => typeof k === 'string' && valid(...k.split(':'))))].slice(0, 100);
     if (w.eq) out.eq = decode(encode({ ...DEFAULT, ...w.eq }));
+    out.st = cleanSt(w.st || w.stats);
   }
   for (const s of SLOTS) if (!owns(out, s.key, out.eq[s.key])) out.eq[s.key] = DEFAULT[s.key]; // can only wear what you own
   return out;
 }
+function maxSt(a, b) { const o = {}; for (const k in ZERO_ST) o[k] = Math.max(a[k] || 0, b[k] || 0); return o; }
 export function owns(w, slot, id) { return itemOf(slot, id).price === 0 || w.owned.includes(slot + ':' + id); }
 export class Wallet {
   constructor() {
     let w = null; try { w = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* first time */ }
-    this.w = w ? clean(w) : fresh(); this.onChange = null; this.save();
+    this.w = w ? clean(w) : fresh(); this.onChange = null;
+    try { const old = JSON.parse(localStorage.getItem('pp_stats')); if (old) { this.w.st = maxSt(this.w.st, cleanSt(old)); localStorage.removeItem('pp_stats'); } } catch (e) { /* none */ } // from before the record lived here
+    this.save();
   }
   get coins() { return this.w.coins; }
   get eq() { return this.w.eq; }
@@ -114,10 +120,17 @@ export class Wallet {
   equip(slot, id) { if (!this.owns(slot, id)) return false; this.w.eq[slot] = id; this.save(); return true; }
   // signing in: what you own here and in your account are combined, and you keep the bigger coin balance
   merge(cloud) {
-    const c = clean(cloud), m = { coins: Math.max(c.coins, this.w.coins), owned: [...new Set([...c.owned, ...this.w.owned])], eq: cloud ? c.eq : this.w.eq, v: 1 };
+    const c = clean(cloud), m = { coins: Math.max(c.coins, this.w.coins), owned: [...new Set([...c.owned, ...this.w.owned])], eq: cloud ? c.eq : this.w.eq, st: maxSt(c.st, this.w.st), v: 1 };
     this.w = clean(m); this.save(); return this.w;
   }
-  data() { return { coins: this.w.coins, owned: [...this.w.owned], eq: { ...this.w.eq } }; }
+  data() { return { coins: this.w.coins, owned: [...this.w.owned], eq: { ...this.w.eq }, st: { ...this.w.st } }; }
+  get record() { return this.w.st; }
+  // a match finished: count it, and say whether it set a new best for tags
+  addMatch(won, tags) {
+    const st = this.w.st; st.m++; if (won) st.w++; st.t += tags;
+    const best = tags > st.best && (st.m > 1 || tags >= 2); if (tags > st.best) st.best = tags;
+    this.save(); return best;
+  }
   // signed out: this device starts fresh, so the next person to sign in here never gets your outfits
   reset() { this.w = fresh(); this.save(); }
 }

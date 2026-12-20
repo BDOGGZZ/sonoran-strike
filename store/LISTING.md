@@ -70,8 +70,8 @@ These match what the game does today. Answer the Play Console's questions yourse
 
 **Data safety:**
 
-* Without Google sign in (how the app ships now): the app collects no personal data. Coins, outfits and settings stay on the phone.
-* With Google sign in turned on: the app stores a Google account ID together with coins and outfits in Firebase, to keep them across devices. It is not shared with anyone, it is sent encrypted, and players can delete it from the menu with "Delete my data".
+* Without Google sign in (how the app ships now): the app collects no personal data. Coins, outfits, the match record and settings stay on the phone.
+* With Google sign in turned on: the app stores a Google account ID together with coins, outfits and the player's match record in Firebase, to keep them across devices. It is not shared with anyone, it is sent encrypted, and players can delete it from the menu with "Delete my data".
 * Online games connect phones directly to each other. A free public server (PeerJS) introduces them, and like any server it sees IP addresses while connecting. The game does not store them.
 
 ## Things Google asks of new accounts

@@ -209,18 +209,11 @@ function matchEndLocal(w) {
   $('endShopBtn').classList.toggle('hidden', S.online); // spend what you just won (solo games; online, the host's lobby comes next)
   $('feed').textContent = ''; show('end'); $('sub').textContent = ''; setSpec('');
 }
-// your record across matches, kept on this device
+// your record across matches: kept with your coins, so it follows your Google account when sign in is on
 function showRecord(won) {
-  let r = {}; try { r = JSON.parse(localStorage.getItem('pp_stats')) || {}; } catch (e) { /* fresh */ }
-  const n = (k) => Math.max(0, Math.floor(+r[k] || 0)), me = S.me;
-  const rec = { m: n('m'), w: n('w'), t: n('t'), best: n('best') };
   let best = false;
-  if (me && !S.statsDone) {
-    S.statsDone = true; rec.m++; if (won) rec.w++; rec.t += me.tags || 0;
-    if ((me.tags || 0) > rec.best) { best = rec.m > 1 || me.tags >= 2; rec.best = me.tags; }
-    try { localStorage.setItem('pp_stats', JSON.stringify(rec)); } catch (e) { /* private mode */ }
-  }
-  const el = $('endRec'); el.textContent = '';
+  if (S.me && !S.statsDone) { S.statsDone = true; best = wallet.addMatch(won, S.me.tags || 0); }
+  const rec = wallet.record, el = $('endRec'); el.textContent = '';
   if (best) { const b = document.createElement('b'); b.textContent = 'New best: ' + rec.best + ' tags. '; el.appendChild(b); }
   el.append('Record: ' + rec.w + (rec.w === 1 ? ' win' : ' wins') + ' in ' + rec.m + (rec.m === 1 ? ' match' : ' matches') + ', ' + rec.t + (rec.t === 1 ? ' tag' : ' tags') + ' total.');
 }
