@@ -19,12 +19,12 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 
 ## Controls
 
-**Phone:** left thumb moves, right thumb looks, the big button fires, the small button crouches. Turn the phone sideways.
+**Phone:** left thumb moves (push all the way to sprint), right thumb looks. Hold the paint button to fire and slide it to aim while you shoot. The scope button zooms and the arrows button crouches. Turn the phone sideways.
 
-**Computer:** WASD to move, mouse to aim, click to shoot, C to crouch, Esc to pause.
+**Computer:** WASD to move, Shift to sprint, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.
 
 ## Tech
 
-Plain JavaScript and [three.js](https://threejs.org), no build step and no server to pay for. Online play uses [PeerJS](https://peerjs.com) (WebRTC). Smooth rounded models, real time shadows, a soft sky and synthesized sound. Low, Medium and High graphics settings keep phones running smoothly.
+Plain JavaScript and [three.js](https://threejs.org), no build step and no server to pay for. Online play uses [PeerJS](https://peerjs.com) (WebRTC). The look is a comic book finish on smooth rounded models: ink outlines, printed halftone dots in the shadows, monochrome team colored players and pop up comic words when you tag someone. Real time shadows, a soft sky and synthesized sound. Low, Medium and High graphics settings, plus automatic resolution scaling, keep phones running smoothly.
 
 The Android app is built by GitHub Actions with Capacitor (`.github/workflows/android.yml`).
