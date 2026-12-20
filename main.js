@@ -145,7 +145,7 @@ function roundStartLocal() {
   paint.clear(); puffs.clear(); S.spec = 0; S.firing = false;
   if (S.round <= 1) S.matchCoins = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
-  if (S.round <= 1) for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; }
+  if (S.round <= 1) { S.statsDone = false; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
@@ -205,9 +205,24 @@ function matchEndLocal(w) {
   $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
   $('menuBtn').textContent = S.online ? 'Leave' : 'Main menu';
-  renderBoard($('endBoard'));
+  renderBoard($('endBoard')); showRecord(won);
   $('endShopBtn').classList.toggle('hidden', S.online); // spend what you just won (solo games; online, the host's lobby comes next)
-  show('end'); $('sub').textContent = ''; setSpec('');
+  $('feed').textContent = ''; show('end'); $('sub').textContent = ''; setSpec('');
+}
+// your record across matches, kept on this device
+function showRecord(won) {
+  let r = {}; try { r = JSON.parse(localStorage.getItem('pp_stats')) || {}; } catch (e) { /* fresh */ }
+  const n = (k) => Math.max(0, Math.floor(+r[k] || 0)), me = S.me;
+  const rec = { m: n('m'), w: n('w'), t: n('t'), best: n('best') };
+  let best = false;
+  if (me && !S.statsDone) {
+    S.statsDone = true; rec.m++; if (won) rec.w++; rec.t += me.tags || 0;
+    if ((me.tags || 0) > rec.best) { best = rec.m > 1 || me.tags >= 2; rec.best = me.tags; }
+    try { localStorage.setItem('pp_stats', JSON.stringify(rec)); } catch (e) { /* private mode */ }
+  }
+  const el = $('endRec'); el.textContent = '';
+  if (best) { const b = document.createElement('b'); b.textContent = 'New best: ' + rec.best + ' tags. '; el.appendChild(b); }
+  el.append('Record: ' + rec.w + (rec.w === 1 ? ' win' : ' wins') + ' in ' + rec.m + (rec.m === 1 ? ' match' : ' matches') + ', ' + rec.t + (rec.t === 1 ? ' tag' : ' tags') + ' total.');
 }
 function hostPhases(dt) {
   if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); if (S.phaseT <= 0) { if (S.online) S.net.broadcast({ t: 'go' }); onGo(); } }
@@ -372,7 +387,7 @@ function hostMsg(from, m) {
       const humans = S.players.filter(p => !p.isBot);
       if (humans.length >= MAX_HUMANS * 2) { S.net.send(from, { t: 'full' }); return; }
       const nb = humans.filter(p => p.team === 'blue').length, nr = humans.filter(p => p.team === 'red').length;
-      const name = String(m.name || 'Player').replace(/[^\w .'-]/g, '').slice(0, 14) || 'Player';
+      const name = cleanName(m.name);
       // join the team with fewer people (friends usually end up against the host)
       const N = makePlayer(from, name, nr <= nb ? (nr < MAX_HUMANS ? 'red' : 'blue') : (nb < MAX_HUMANS ? 'blue' : 'red'), false);
       N.outfit = decode(m.o); S.players.push(N);
@@ -435,7 +450,11 @@ function clientMsg(from, m) {
     case 'full': toast('That game is full'); leaveToMenu(); break;
   }
 }
+const cleanName = (n) => String(n || 'Player').replace(/[^\w .'-]/g, '').slice(0, 14) || 'Player';
 function applyRoster(m) {
+  if (!Array.isArray(m.list)) return;
+  m.list = m.list.filter(e => e && typeof e.id === 'string' && (e.team === 'blue' || e.team === 'red')).slice(0, 24); // only what the game can show
+  for (const e of m.list) e.name = cleanName(e.name);
   const ids = new Set(m.list.map(e => e.id));
   for (const P of [...S.players]) if (!ids.has(P.id)) removePlayer(P);
   for (const e of m.list) {
@@ -462,8 +481,8 @@ let bannerT = 0;
 function banner(text, secs) { const b = $('banner'); b.textContent = text; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), secs * 1000); }
 function addFeed(K, P) {
   const f = $('feed'), d = document.createElement('div');
-  const nm = (p) => p ? `<b class="${p.team}">${p.name.replace(/</g, '')}</b>` : '';
-  d.innerHTML = K ? `${nm(K)} tagged ${nm(P)}` : `${nm(P)} is out`;
+  const nm = (p) => { const b = document.createElement('b'); b.className = p.team === 'red' ? 'red' : 'blue'; b.textContent = p.name; return b; };
+  if (K) d.append(nm(K), ' tagged ', nm(P)); else if (P) d.append(nm(P), ' is out');
   f.prepend(d); while (f.children.length > 4) f.lastChild.remove(); setTimeout(() => d.remove(), 5000);
 }
 function goFullscreen() {

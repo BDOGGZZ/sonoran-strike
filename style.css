@@ -117,6 +117,8 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .board .pl { background: rgba(255,255,255,0.06); }
 .board .pl.me { background: rgba(255,255,255,0.16); font-weight: 750; }
 .board .pl.out span { opacity: 0.55; }
+.endRec { margin: 2px 0 0; font-size: 13px; color: rgba(255,255,255,0.6); }
+.endRec b { color: #ffd21f; }
 .board .mvp { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 6px; background: #ffd21f; color: #2a1f00; font-size: 10px; font-weight: 900; letter-spacing: 0.04em; vertical-align: 1px; }
 @media (max-width: 620px) {
   .boardPanel { flex-direction: column; width: min(420px, 100%); }
