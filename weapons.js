@@ -27,14 +27,30 @@ export const ORDER = ['rifle', 'pistol', 'shotgun'];
 
 // ---------- materials ----------
 const M = (o) => new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2, ...o });
+// small canvas textures: desert camo fabric for the sleeves, a fine stipple for polymer and gloves, and wear on the steel
+function canvasTex(size, draw, rep = 1, srgb = true) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = size; const c = cv.getContext('2d'); draw(c, size);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const blob = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i <= 9; i++) { const a = i / 9 * Math.PI * 2, rr = r * (0.6 + Math.random() * 0.6), px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.7; i ? c.lineTo(px, py) : c.moveTo(px, py); } c.fill(); };
+const camoTex = canvasTex(256, (c, s) => {
+  c.fillStyle = '#a2936f'; c.fillRect(0, 0, s, s);
+  for (const [col, n, r] of [['#7d7353', 22, 26], ['#6a5236', 16, 18], ['#c6b892', 18, 16], ['#5c5a40', 10, 10]]) for (let i = 0; i < n; i++) {
+    const x = Math.random() * s, y = Math.random() * s; for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) blob(c, x + ox, y + oy, r, col);
+  }
+  for (let i = 0; i < 9000; i++) { const v = Math.random() < 0.5 ? 0 : 255; c.fillStyle = `rgba(${v},${v},${v},.06)`; c.fillRect(Math.random() * s, Math.random() * s, 1, 1); }
+  c.strokeStyle = 'rgba(0,0,0,.07)'; for (let y = 0; y < s; y += 2) { c.beginPath(); c.moveTo(0, y); c.lineTo(s, y); c.stroke(); } // weave
+}, 1.5);
+const stipple = canvasTex(128, (c, s) => { c.fillStyle = '#808080'; c.fillRect(0, 0, s, s); for (let i = 0; i < 5000; i++) { const v = 90 + Math.random() * 90 | 0; c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(Math.random() * s, Math.random() * s, 1.5, 1.5); } }, 24, false);
+const wear = canvasTex(256, (c, s) => { c.fillStyle = '#5a5a5a'; c.fillRect(0, 0, s, s); for (let i = 0; i < 260; i++) { const v = 30 + Math.random() * 120 | 0; c.strokeStyle = `rgba(${v},${v},${v},.5)`; c.lineWidth = 0.6 + Math.random(); c.beginPath(); const x = Math.random() * s, y = Math.random() * s, a = Math.random() * 6.3, l = 4 + Math.random() * 18; c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); } }, 8, false);
 const mats = {
-  steel: M({ color: 0x2a2c30, metalness: 0.85, roughness: 0.32 }),
+  steel: M({ color: 0x2a2c30, metalness: 0.85, roughness: 0.55, roughnessMap: wear }),
   dark: M({ color: 0x1b1c1e, metalness: 0.5, roughness: 0.45 }),
-  poly: M({ color: 0x8a7352, metalness: 0.05, roughness: 0.7 }),
+  poly: M({ color: 0x8a7352, metalness: 0.05, roughness: 0.7, bumpMap: stipple, bumpScale: 0.6 }),
   black: M({ color: 0x151515, metalness: 0.1, roughness: 0.75 }),
   wood: M({ color: 0x6b4426, metalness: 0, roughness: 0.6 }),
-  glove: M({ color: 0x2b2a27, metalness: 0, roughness: 0.85 }),
-  sleeve: M({ color: 0x5a5242, metalness: 0, roughness: 0.95 }),
+  glove: M({ color: 0x2b2a27, metalness: 0, roughness: 0.85, bumpMap: stipple, bumpScale: 0.8 }),
+  sleeve: M({ map: camoTex, metalness: 0, roughness: 0.95, bumpMap: camoTex, bumpScale: 0.4 }),
   brass: M({ color: 0xc8a050, metalness: 0.9, roughness: 0.3 }),
   red: M({ color: 0xa01c18, metalness: 0.1, roughness: 0.6 }),
 };

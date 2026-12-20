@@ -289,13 +289,20 @@ function canvasTex(size, draw, repeat = true) {
 let WINDOW = null;
 function windowTex() {
   if (WINDOW) return WINDOW;
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
-  const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, '#8a98a6'); g.addColorStop(0.45, '#3c4650'); g.addColorStop(1, '#1e2328'); c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-  for (let y = 4; y < 92; y += 5) { c.fillStyle = 'rgba(226,220,206,.42)'; c.fillRect(0, y, 128, 3); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(0, y + 3, 128, 1); } // mini blinds, raised a little
-  c.fillStyle = 'rgba(240,236,226,.55)'; c.fillRect(0, 0, 128, 4);
-  for (const x of [30, 31, 96, 97]) { c.fillStyle = 'rgba(200,196,186,.6)'; c.fillRect(x, 0, 1, 92); } // blind cords
-  c.globalCompositeOperation = 'screen'; const s = c.createLinearGradient(0, 128, 128, 0); s.addColorStop(0.35, 'rgba(255,255,255,0)'); s.addColorStop(0.5, 'rgba(255,255,255,.22)'); s.addColorStop(0.62, 'rgba(255,255,255,0)'); c.fillStyle = s; c.fillRect(0, 0, 128, 128);
-  WINDOW = new THREE.CanvasTexture(cv); WINDOW.colorSpace = THREE.SRGBColorSpace; WINDOW.anisotropy = 4; return WINDOW;
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, S); g.addColorStop(0, '#8a98a6'); g.addColorStop(0.45, '#3c4650'); g.addColorStop(1, '#1e2328'); c.fillStyle = g; c.fillRect(0, 0, S, S);
+  // mini blinds, raised a little: soft rounded slats so they don't shimmer at a distance
+  for (let y = 8; y < 184; y += 8) { const sg = c.createLinearGradient(0, y, 0, y + 7); sg.addColorStop(0, 'rgba(236,230,216,.34)'); sg.addColorStop(0.6, 'rgba(214,208,194,.3)'); sg.addColorStop(1, 'rgba(60,58,54,.12)'); c.fillStyle = sg; c.fillRect(0, y, S, 7); }
+  c.fillStyle = 'rgba(240,236,226,.5)'; c.fillRect(0, 0, S, 8);
+  for (const x of [60, 196]) { c.fillStyle = 'rgba(200,196,186,.45)'; c.fillRect(x, 0, 2, 184); } // blind cords
+  // a soft broad sky reflection across the top, no hard streaks
+  const r = c.createLinearGradient(0, 0, S, S); r.addColorStop(0, 'rgba(255,255,255,.10)'); r.addColorStop(0.5, 'rgba(255,255,255,.03)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, S, S);
+  WINDOW = new THREE.CanvasTexture(cv); WINDOW.colorSpace = THREE.SRGBColorSpace; WINDOW.anisotropy = 8; return WINDOW;
+}
+// window glass: the room behind it glows on its own instead of taking sunlight and shadow like a wall, so awning shadows don't paint jagged edges on it
+function glassMat(m) {
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.56; diffuseColor.rgb *= 0.18;'); };
+  m.customProgramCacheKey = () => 'glassMat'; return m;
 }
 function netTex() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d');
@@ -334,7 +341,7 @@ export class Neighborhood {
       wall: new Batch(unit, surface(std({}), { scale: 0.6, strength: 0.26, bump: 0.01, grime: 0.8 })),
       trim: new Batch(unit, std({ roughness: 0.6 })),
       frame: new Batch(unit, std({ roughness: 0.5 })),
-      glass: new Batch(unit, std({ map: windowTex(), roughness: 0.08, metalness: 0.3, envMapIntensity: 1.25 })),
+      glass: new Batch(unit, glassMat(std({ map: windowTex(), roughness: 0.08, metalness: 0.3, envMapIntensity: 1.25 }))),
       garage: new Batch(unit, std({ map: garageTex, roughness: 0.55 })),
       block: new Batch(unit, surface(std({ roughness: 1 }), { scale: 1.4, strength: 0.4, blocks: true, bump: 0.006, grime: 0.7 })),
       ac: new Batch(unit, std({ color: 0xb9bcbf, roughness: 0.45, metalness: 0.5 })),
@@ -421,7 +428,7 @@ export class Neighborhood {
       const wrap = (fn) => { for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
       c.fillStyle = '#7d7974'; c.fillRect(0, 0, s, s);
       for (let i = 0; i < 26; i++) { const x = Math.random() * s, y = Math.random() * s, r = 30 + Math.random() * 90, l = Math.random() < 0.5 ? '60,58,55' : '160,156,150'; wrap(() => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${l},.16)`); g.addColorStop(1, `rgba(${l},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }); }
-      speckle(c, s, 52000, 124, 58, 1.4); speckle(c, s, 5000, 165, 40, 2.2); speckle(c, s, 4000, 70, 30, 1.8);
+      speckle(c, s, 40000, 120, 24, 1.3); speckle(c, s, 4000, 146, 22, 2.0); speckle(c, s, 3000, 92, 18, 1.7);
       const crack = (x, y, a, len, w, col, depth) => {
         const pts = [[x, y]]; for (let k = 0; k < len; k++) { a += (Math.random() - 0.5) * 0.9; x += Math.cos(a) * 9; y += Math.sin(a) * 9; pts.push([x, y]); }
         wrap(() => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (const [px, py] of pts) c.lineTo(px, py); c.stroke(); });
@@ -432,7 +439,8 @@ export class Neighborhood {
       for (let i = 0; i < 3; i++) { const x = Math.random() * s, y = Math.random() * s, w = 40 + Math.random() * 70, h = 30 + Math.random() * 50; wrap(() => { c.fillStyle = 'rgba(50,50,50,.18)'; c.fillRect(x, y, w, h); c.strokeStyle = 'rgba(30,30,30,.3)'; c.lineWidth = 1.5; c.strokeRect(x, y, w, h); }); }
     });
     const concreteTex = canvasTex(256, (c, s) => {
-      c.fillStyle = '#c4beb2'; c.fillRect(0, 0, s, s); speckle(c, s, 7000, 190, 34, 1.4);
+      c.fillStyle = '#c4beb2'; c.fillRect(0, 0, s, s); speckle(c, s, 7000, 190, 20, 1.3);
+      for (let i = 0; i < 14; i++) { const x = Math.random() * s, y = Math.random() * s, r = 12 + Math.random() * 40, l = Math.random() < 0.6 ? '120,112,100' : '230,226,218'; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${l},.18)`); g.addColorStop(1, `rgba(${l},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
       c.fillStyle = 'rgba(90,85,78,.55)'; c.fillRect(0, 0, s, 2); c.fillRect(0, s / 2, s, 2); c.fillRect(0, 0, 2, s); c.fillRect(s / 2, 0, 2, s);
     });
     const off = (u) => ({ polygonOffset: true, polygonOffsetFactor: -u, polygonOffsetUnits: -u * 2 });
@@ -662,8 +670,8 @@ export class Neighborhood {
             const wide = f === front && r() < 0.45 ? 2.2 : 1.5;
             const h = 0.95 + st2 * 2.7;
             const fp = at(t, h, 0.03); B.frame.add(fp[0], fp[1], fp[2], wide + 0.2, 1.35, 0.12, fry, frameC);
-            const gp = at(t, h + 0.08, 0.06); B.glass.add(gp[0], gp[1], gp[2], wide - 0.05, 1.18, 0.06, fry, WIN_TINT[Math.floor(Math.abs(gp[0] * 7.3 + gp[2] * 3.1)) % WIN_TINT.length]);
-            const mp = at(t, h + 0.08, 0.09); B.frame.add(mp[0], mp[1], mp[2], 0.05, 1.18, 0.03, fry, frameC); // slider split
+            const gp = at(t, h + 0.08, 0.075); B.glass.add(gp[0], gp[1], gp[2], wide - 0.05, 1.18, 0.06, fry, WIN_TINT[Math.floor(Math.abs(gp[0] * 7.3 + gp[2] * 3.1)) % WIN_TINT.length]);
+            const mp = at(t, h + 0.08, 0.1); B.frame.add(mp[0], mp[1], mp[2], 0.05, 1.18, 0.03, fry, frameC); // slider split
             const sp = at(t, h - 0.08, 0.08); B.frame.add(sp[0], sp[1], sp[2], wide + 0.35, 0.08, 0.16, fry, 0xe8e2d6); // sill
             if (st && f === front) {
               if (st.awn) { const ap = at(t, h + 1.55, 0.45); this.detail.awn.push({ x: ap[0], y: ap[1], z: ap[2], w: wide + 0.5, d: 0.95, fry, tilt: 0.55 }); }
@@ -707,10 +715,10 @@ export class Neighborhood {
     const cluster = mk(256, 256, (c, w) => {
       c.strokeStyle = 'rgba(90,70,50,.9)'; c.lineWidth = 2;
       for (let i = 0; i < 7; i++) { const a = Math.random() * 6.28; c.beginPath(); c.moveTo(w / 2, w / 2); c.lineTo(w / 2 + Math.cos(a) * w * 0.42, w / 2 + Math.sin(a) * w * 0.42); c.stroke(); }
-      for (let i = 0; i < 520; i++) {
+      for (let i = 0; i < 900; i++) {
         const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * w * 0.46, x = w / 2 + Math.cos(a) * rr, y = w / 2 + Math.sin(a) * rr;
         const l = 150 + Math.random() * 105, g = Math.floor(l), rC = Math.floor(l * (0.78 + Math.random() * 0.12)), bC = Math.floor(l * (0.55 + Math.random() * 0.1));
-        c.fillStyle = `rgb(${rC},${g},${bC})`; c.beginPath(); c.ellipse(x, y, 3 + Math.random() * 4, 1.6 + Math.random() * 1.6, Math.random() * 3.14, 0, 6.28); c.fill();
+        c.fillStyle = `rgb(${rC},${g},${bC})`; c.beginPath(); c.ellipse(x, y, 3.5 + Math.random() * 4.5, 2 + Math.random() * 1.8, Math.random() * 3.14, 0, 6.28); c.fill();
       }
     });
     const frond = mk(64, 256, (c, w, h) => {
@@ -794,7 +802,7 @@ export class Neighborhood {
     const a2c = this.q !== 'low';
     const dark = (hex) => new THREE.Color(hex).multiplyScalar(0.55).getHex();
     const leaf = std({ map: T.frond, side: THREE.DoubleSide, roughness: 0.75, alphaTest: 0.45, alphaToCoverage: a2c });
-    const foliage = std({ map: T.cluster, side: THREE.DoubleSide, roughness: 0.85, alphaTest: 0.45, alphaToCoverage: a2c });
+    const foliage = std({ map: T.cluster, side: THREE.DoubleSide, roughness: 0.85, alphaTest: 0.35, alphaToCoverage: a2c });
     // saguaro ribs: vertical grooves from a bump pattern around the stem
     const sagMat = surface(std({ color: 0x5d7a3e, roughness: 0.7 }), { scale: 3, strength: 0.15, bump: 0.004 });
     const P = {
@@ -877,7 +885,7 @@ export class Neighborhood {
       if (kind === 'truck') dark.push(bx(1.95, 0.03, W - 0.36, -hl + 1.15, belt(-hl + 1.15) + 0.005, 0));
       for (const sd of [-1, 1]) {
         head.push(bx(0.08, 0.12, 0.38, hl - 0.1, yb + 0.5, sd * (W / 2 - 0.3))); tail.push(bx(0.08, 0.15, 0.36, -hl + 0.08, yb + 0.52, sd * (W / 2 - 0.27)));
-        paintBits.push(bx(0.18, 0.13, 0.22, xf - 0.2, belt(xf - 0.2) + 0.1, sd * (W / 2 + 0.09))); // mirrors
+        { const mg = new THREE.SphereGeometry(1, lod === 'lo' ? 6 : 10, lod === 'lo' ? 4 : 7).toNonIndexed(); mg.scale(0.07, 0.07, 0.12); mg.translate(xf - 0.22, belt(xf - 0.2) + 0.12, sd * (W / 2 + 0.12)); paintBits.push(mg); paintBits.push(bx(0.06, 0.04, 0.12, xf - 0.18, belt(xf - 0.2) + 0.05, sd * (W / 2 + 0.03))); } // mirrors on short stalks
         dark.push(bx(0.02, 0.012, 0.16, 0.15, belt(0.15) - 0.12, sd * (W / 2 + 0.005)), bx(0.02, 0.012, 0.16, -0.85, belt(-0.85) - 0.12, sd * (W / 2 + 0.005))); // door handles
       }
       return { body: mergeGeometries([body, ...paintBits]), cab, trim: mergeGeometries([mergeGeometries(dark), mergeGeometries(head), mergeGeometries(tail)], true), wb: S.wb, mask: S.mask };

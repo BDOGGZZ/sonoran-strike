@@ -44,7 +44,7 @@ const SPAWNS = {
   monument: { lat: 36.9830, lon: -110.1115 },
 };
 const LOOK = {
-  home: { sunElev: 54, sunAz: 340, turbidity: 2.6, fog: 0xc9d5e2, fogDensity: 0.00034, ground: [0.70, 0.60, 0.46], clouds: [0.36, 0.75], rayleigh: 2.0, mie: 0.0022, skyGain: 0.42, hemi: 0.95, env: 1.0 }, // a bright March midday, like the street video
+  home: { sunElev: 54, sunAz: 340, turbidity: 2.0, fog: 0xc9d5e2, fogDensity: 0.00034, ground: [0.70, 0.60, 0.46], clouds: [0.36, 0.75], rayleigh: 2.4, mie: 0.0016, skyGain: 0.38, hemi: 0.78, env: 0.9, sun: 3.6 }, // a bright March midday, like the street video
   sedona: { sunElev: 14, sunAz: 250, turbidity: 6, fog: 0xd9a582, fogDensity: 0.00022, ground: [0.62, 0.30, 0.17] },
   grandcanyon: { sunElev: 22, sunAz: 225, turbidity: 4, fog: 0xbcc8d8, fogDensity: 0.00016, ground: [0.55, 0.45, 0.35] },
   phoenix: { sunElev: 30, sunAz: 200, turbidity: 8, fog: 0xd8c3a5, fogDensity: 0.00020, ground: [0.70, 0.60, 0.46] },
@@ -185,7 +185,7 @@ export class World {
 
     scene.fog = new THREE.FogExp2(L.fog, L.fogDensity);
     const warm = new THREE.Color().setHSL(0.08, 0.6, L.sunElev < 18 ? 0.72 : 0.9);
-    const sun = new THREE.DirectionalLight(warm, L.sunElev < 18 ? 2.6 : 3.0);
+    const sun = new THREE.DirectionalLight(warm, L.sun || (L.sunElev < 18 ? 2.6 : 3.0));
     sun.position.copy(this.sunDir).multiplyScalar(400);
     if (this.quality !== 'low') {
       sun.castShadow = true;
