@@ -91,6 +91,21 @@ export class Park {
       for (const o of list) this.scene.remove(o);
       this.scene.add(mesh); removed += list.length - 1;
     }
+    // bunkers keep their own shape space (the printed stripes and dots are laid out in it), so the same
+    // bunker shape in the same color is drawn as one instanced batch instead of being merged
+    const inst = new Map();
+    for (const o of this.scene.children) {
+      if (!o.isMesh || o.isInstancedMesh || o.children.length || !o.material.userData || !o.material.userData.objectSpace) continue;
+      const key = o.geometry.uuid + '|' + o.material.uuid + '|' + o.castShadow + '|' + o.receiveShadow;
+      if (!inst.has(key)) inst.set(key, []); inst.get(key).push(o);
+    }
+    for (const list of inst.values()) {
+      if (list.length < 2) continue;
+      const a = list[0], im = new THREE.InstancedMesh(a.geometry, a.material, list.length);
+      list.forEach((o, i) => { im.setMatrixAt(i, o.matrixWorld); this.scene.remove(o); });
+      im.castShadow = a.castShadow; im.receiveShadow = a.receiveShadow; im.computeBoundingSphere();
+      this.scene.add(im); removed += list.length - 1;
+    }
     this.merged = removed;
   }
 
