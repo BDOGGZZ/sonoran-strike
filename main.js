@@ -556,6 +556,9 @@ async function copyText(t) {
 $('inviteBtn').onclick = async () => {
   if (!S.net || !S.net.code) return; const code = S.net.code.toUpperCase(), url = inviteUrl(code);
   const text = 'Play paintball with me in Paintball Park. Room code ' + code + '.';
+  const cap = window.Capacitor; let NativeShare = null; // the Android app uses the phone's own share sheet
+  try { if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.isPluginAvailable('Share')) NativeShare = cap.registerPlugin('Share'); } catch (e) { /* not in the app */ }
+  if (NativeShare) { try { await NativeShare.share({ title: 'Paintball Park', text, url, dialogTitle: 'Invite friends' }); return; } catch (e) { if (/cancel/i.test(String(e && e.message))) return; } }
   if (navigator.share) { try { await navigator.share({ title: 'Paintball Park', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   toast(await copyText(url) ? 'Invite link copied. Send it to your friends.' : 'Room code ' + code + ': friends type it and tap Join.');
 };

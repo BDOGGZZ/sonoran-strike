@@ -29,7 +29,7 @@ jobs:
           cp -r index.html privacy.html style.css *.js manifest.webmanifest vendor icons app/www/
           cd app
           npm init -y >/dev/null
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7 @capacitor/share@7
           # Google sign in goes in once the app has its own signing key and the Firebase file (see SIGNIN-SETUP.md)
           if [ "$HAS_SIGNING" = "true" ] && [ -f ../google-services.json ]; then
             SIGNIN=1; echo "Google sign in: on"
