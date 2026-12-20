@@ -630,25 +630,37 @@ function updateAvatars(dt) {
     let dy = P.yaw - P.ryaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.ryaw += dy * Math.min(1, dt * 12);
     const sp = Math.hypot(P.rx - ox, P.rz - oz) / Math.max(dt, 1e-4);
     P.avatar.update(dt, { x: P.rx, z: P.rz, yaw: P.ryaw, pitch: P.pitch, crouch: P.crouch, speed: sp });
-    updateTag(P, dt);
+    placeTag(P);
   }
+  declutterTags();
+  for (const P of S.players) if (P.avatar) { const L = P.avatar.label, w = P.tagWant; const o = L.material.opacity + (w - L.material.opacity) * Math.min(1, dt * (w ? 8 : 14)); L.material.opacity = o; L.visible = o > 0.02; }
 }
 const tagA = new THREE.Vector3(), tagB = new THREE.Vector3();
-function updateTag(P, dt) {
+function placeTag(P) {
   const L = P.avatar.label; L.position.copy(P.avatar.group.position);
-  const k = THREE.MathUtils.clamp(L.position.distanceTo(camera.position) / 7, 1, 2.4); // keep it readable out to mid range
-  L.scale.set(0.95 * k, 0.24 * k, 1); L.position.y += 1.94 + 0.12 * k;
+  const d = L.position.distanceTo(camera.position), k = THREE.MathUtils.clamp(d / 7, 1, 2.4); // keep it readable out to mid range
+  L.scale.set(0.95 * k, 0.24 * k, 1); L.position.y += 1.94 + 0.12 * k; P.tagD = d;
   // teammates always show their name; an enemy's name only shows while you can actually see them,
   // so a tag floating over a bunker never gives away someone hiding behind it
   let want = P.alive && P !== S.specT ? 1 : 0;
   const mine = S.me ? S.me.team : null;
   if (want && S.mode === 'game' && mine && P.team !== mine) {
     tagA.copy(camera.position); tagB.set(P.rx, eyeY(P), P.rz);
-    const d = tagA.distanceTo(tagB);
-    want = d < 34 && !park.blocked(tagA, tagB) ? 1 : 0;
+    want = tagA.distanceTo(tagB) < 34 && !park.blocked(tagA, tagB) ? 1 : 0;
   }
-  const o = L.material.opacity + (want - L.material.opacity) * Math.min(1, dt * (want ? 8 : 14));
-  L.material.opacity = o; L.visible = o > 0.02;
+  P.tagWant = want;
+}
+// two players standing close together would stack their names into a jumble: the nearer name wins, the other fades
+const tagBoxes = [];
+function declutterTags() {
+  const list = S.players.filter(P => P.avatar && P.tagWant).sort((a, b) => a.tagD - b.tagD);
+  const th = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2); tagBoxes.length = 0;
+  for (const P of list) {
+    const L = P.avatar.label; tagB.copy(L.position).project(camera); if (tagB.z > 1) continue;
+    const hw = L.scale.x / 2 / (P.tagD * th * camera.aspect), hh = L.scale.y * 0.4 / (P.tagD * th);
+    if (tagBoxes.some(b => Math.abs(b[0] - tagB.x) < b[2] + hw && Math.abs(b[1] - tagB.y) < b[3] + hh)) { P.tagWant = 0; continue; }
+    tagBoxes.push([tagB.x, tagB.y, hw, hh]);
+  }
 }
 function updateHud(force) {
   S.hudT -= 1; if (!force && S.hudT > 0) return; S.hudT = 6;

@@ -240,7 +240,13 @@ export class Park {
     pts.forEach(([x, z], i) => { mm.makeTranslation(x, 0, z); im.setMatrixAt(i, mm); });
     im.castShadow = true; this.scene.add(im);
     const rope = new THREE.MeshStandardMaterial({ color: 0x222628, roughness: 0.8 });
-    for (const [x, z, w, ry] of walls) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w, 8).rotateZ(Math.PI / 2), rope); r.position.set(x, H, z); r.rotation.y = ry; this.scene.add(r); }
+    // a thin line traced along the rope keeps it one unbroken line far away, where the rope itself is thinner than a pixel
+    const ropeLine = new THREE.LineBasicMaterial({ color: 0x1c2024, transparent: true, depthWrite: false });
+    for (const [x, z, w, ry] of walls) {
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w, 8).rotateZ(Math.PI / 2), rope); r.position.set(x, H, z); r.rotation.y = ry; this.scene.add(r);
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-w / 2, 0, 0), new THREE.Vector3(w / 2, 0, 0)]), ropeLine);
+      l.position.copy(r.position); l.rotation.y = ry; l.renderOrder = 3; this.scene.add(l);
+    }
   }
 
   // ---------- bunkers: inflatable shapes laid out the same for both teams (mirrored through the middle) ----------
