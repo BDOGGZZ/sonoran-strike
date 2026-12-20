@@ -36,3 +36,5 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 Plain JavaScript and [three.js](https://threejs.org), no build step and no server to pay for. Online play uses [PeerJS](https://peerjs.com) (WebRTC). The look is a comic book finish on smooth rounded models: ink outlines, printed halftone dots in the shadows, monochrome team colored players and pop up comic words when you tag someone. Real time shadows, a soft sky and synthesized sound. Low, Medium and High graphics settings, plus automatic resolution scaling, keep phones running smoothly.
 
 The Android app is built by GitHub Actions with Capacitor (`.github/workflows/android.yml`).
+
+A ready to use Play Store listing (text, feature graphic and screenshots) is in [store/LISTING.md](store/LISTING.md), for if you ever publish the app on Google Play.
