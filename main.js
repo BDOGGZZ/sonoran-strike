@@ -9,6 +9,8 @@ import { Sfx } from './audio.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
+let specText = '';
+function setSpec(t) { if (t === specText) return; specText = t; const e = $('spec'); e.textContent = t; e.classList.toggle('hidden', !t); }
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const settings = {
   quality: localStorage.getItem('pp_quality') || (isTouch ? 'medium' : 'high'),
@@ -108,7 +110,7 @@ function roundStartLocal() {
   paint.clear(); S.spec = 0; S.firing = false;
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
-  $('sub').textContent = ''; banner('Round ' + S.round, 1.4); updateHud(true);
+  $('sub').textContent = ''; S.specNote = ''; setSpec(''); banner('Round ' + S.round, 1.4); updateHud(true);
 }
 function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); }
 function endRound(w) {
@@ -135,7 +137,7 @@ function matchEndLocal(w) {
   $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
   $('menuBtn').textContent = S.online ? 'Leave' : 'Main menu';
-  show('end'); $('sub').textContent = '';
+  show('end'); $('sub').textContent = ''; setSpec('');
 }
 function hostPhases(dt) {
   if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); if (S.phaseT <= 0) { if (S.online) S.net.broadcast({ t: 'go' }); onGo(); } }
@@ -195,7 +197,7 @@ function outLocal(P, K, point) {
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
-  if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); $('sub').textContent = isTouch ? 'Watching your team. Tap the screen to switch.' : 'Watching your team. Click to switch.'; S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
   else if (K && K === S.me) { sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
@@ -321,7 +323,7 @@ function applyRoster(m) {
     if (S.mode !== 'game') P.alive = !!e.alive;
   }
   S.fill = !!m.fill; if (m.sc) S.scores = m.sc;
-  if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; $('sub').textContent = 'You will join at the start of the next round.'; } }
+  if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; S.specNote = 'You will join at the start of the next round.'; } }
   if (S.mode === 'lobby') { placeTeams(); renderLobby(); }
   if (S.mode !== 'menu') for (const p of S.players) ensureAvatar(p);
 }
@@ -376,7 +378,7 @@ function leaveToMenu() {
   if (S.net) { S.net.close(); S.net = null; }
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
-  paint.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; show('menu');
+  paint.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu');
 }
 function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false; show('pause'); }
 function resume() { hideScreens(); S.paused = false; lockPointer(); }
@@ -529,6 +531,7 @@ function updateCamera(dt) {
     if (P.speed > 0.5) S.bobT += dt * P.speed * 1.9;
     const bob = P.speed > 0.5 ? Math.sin(S.bobT) * 0.018 * Math.min(1, P.speed / 5) : 0;
     camera.position.set(P.x, S.eye + bob, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
+    setSpec('');
     return;
   }
   if (S.mode === 'game' && P) { // out: follow a teammate (or anyone still in)
@@ -538,7 +541,7 @@ function updateCamera(dt) {
       tmpV.set(T.rx - f.x * 3.4, 2.2, T.rz - f.z * 3.4);
       camera.position.lerp(tmpV, Math.min(1, dt * 5));
       camera.lookAt(T.rx + f.x * 4, 1.1, T.rz + f.z * 4);
-      $('sub').textContent = 'Watching ' + T.name + (isTouch ? '. Tap to switch.' : '. Click to switch.');
+      setSpec((S.specNote ? S.specNote + ' ' : '') + 'Watching ' + T.name + (isTouch ? '. Tap to switch.' : '. Click to switch.'));
     } else { camera.position.lerp(tmpV.set(0, 26, 34), Math.min(1, dt * 2)); camera.lookAt(0, 0, 0); }
     return;
   }

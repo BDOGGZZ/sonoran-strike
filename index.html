@@ -32,6 +32,7 @@
   <div id="cross"><i></i></div>
   <div id="banner"></div>
   <div id="sub"></div>
+    <div id="spec" class="hidden"></div>
   <button id="pauseBtn" class="glass round" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="7" y="6" width="3.2" height="12" rx="1.6"/><rect x="13.8" y="6" width="3.2" height="12" rx="1.6"/></svg></button>
   <div id="touch" class="hidden">
     <div id="stick"><div id="knob"></div></div>
@@ -41,20 +42,24 @@
 </div>
 
 <div id="menu" class="screen">
-  <div class="panel">
-    <h1>Paintball <span>Park</span></h1>
-    <p class="tag">Grab your buddies, pick a team, and play in the park. One hit and you're out.</p>
-    <label class="field"><span>Your name</span><input id="name" maxlength="14" placeholder="Player" autocomplete="off" spellcheck="false"></label>
-    <button id="soloBtn" class="btn primary">Play with bots</button>
-    <div class="two">
-      <button id="hostBtn" class="btn">Host online game</button>
-      <div class="join"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="joinBtn" class="btn">Join</button></div>
+  <div class="panel menuPanel">
+    <div class="col">
+      <h1>Paintball <span>Park</span></h1>
+      <p class="tag">Grab your buddies, pick a team, and play in the park. One hit and you're out.</p>
+      <label class="field"><span>Your name</span><input id="name" maxlength="14" placeholder="Player" autocomplete="off" spellcheck="false"></label>
+      <button id="soloBtn" class="btn primary">Play with bots</button>
     </div>
-    <div class="settings">
-      <div class="seg" id="quality"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
-      <label class="slider"><span>Look speed</span><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+    <div class="col">
+      <div class="two">
+        <button id="hostBtn" class="btn">Host online game</button>
+        <div class="join"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="joinBtn" class="btn">Join</button></div>
+      </div>
+      <div class="settings">
+        <div class="seg" id="quality"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+        <label class="slider"><span>Look speed</span><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+      </div>
+      <p class="help" id="help"></p>
     </div>
-    <p class="help" id="help"></p>
   </div>
 </div>
 

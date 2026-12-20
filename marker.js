@@ -53,9 +53,9 @@ export class Viewmodel {
     const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, metalness: 0, roughness: 0.85 });
     const silver = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.9, roughness: 0.22 });
     const tankM = new THREE.MeshStandardMaterial({ color: 0x2a2d31, metalness: 0.35, roughness: 0.38 });
-    const smoke = new THREE.MeshStandardMaterial({ color: 0x30363d, metalness: 0.1, roughness: 0.12, transparent: true, opacity: 0.5, depthWrite: false });
+    const smoke = new THREE.MeshPhysicalMaterial({ color: 0x8d99a6, metalness: 0, roughness: 0.06, transparent: true, opacity: 0.3, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 });
     const lid = new THREE.MeshStandardMaterial({ color: 0x1d2024, metalness: 0.2, roughness: 0.4 });
-    const paint = new THREE.MeshStandardMaterial({ color: team.paint, roughness: 0.25 });
+    const paint = new THREE.MeshStandardMaterial({ color: team.paint, roughness: 0.18, emissive: team.paint, emissiveIntensity: 0.12 });
     const glove = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.9 });
     const sleeve = new THREE.MeshStandardMaterial({ color: team.color, roughness: 0.85 });
     const cuff = new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.8 });
@@ -113,7 +113,7 @@ export class Viewmodel {
     const amp = moving > 0.1 ? 0.006 * moving : 0.0012;
     this.swayX += (Math.max(-0.02, Math.min(0.02, -lookDX * 0.0006)) - this.swayX) * Math.min(1, dt * 8);
     this.swayY += (Math.max(-0.02, Math.min(0.02, lookDY * 0.0006)) - this.swayY) * Math.min(1, dt * 8);
-    this.gun.position.set(0.175 + Math.sin(this.bobT) * amp + this.swayX, -0.215 - Math.abs(Math.cos(this.bobT)) * amp * 0.8 + this.swayY - crouch * 0.008, -0.43 + this.kickZ);
+    this.gun.position.set(0.19 + Math.sin(this.bobT) * amp + this.swayX, -0.235 - Math.abs(Math.cos(this.bobT)) * amp * 0.8 + this.swayY - crouch * 0.008, -0.5 + this.kickZ);
     this.gun.rotation.set(0.04 + this.kickR, -0.05 + this.swayX * 0.6, Math.sin(this.bobT) * amp * 1.5);
     // light and reflections follow the world as you turn
     const inv = mainCam.quaternion.clone().invert();
