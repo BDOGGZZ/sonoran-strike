@@ -87,6 +87,15 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 #cross.hit { box-shadow: inset 0 0 0 2px #ffd21f, 0 0 2px rgba(0,0,0,0.35); }
 #banner { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 50px; font-weight: 900; letter-spacing: 0; -webkit-text-stroke: 7px #0b0d14; paint-order: stroke fill; text-shadow: 4px 5px 0 #0b0d14; opacity: 0; transform: scale(0.85) rotate(-2deg); transition: opacity 0.2s, transform 0.25s cubic-bezier(0.2, 1.6, 0.4, 1); }
 #banner.show { opacity: 1; transform: scale(1) rotate(-2deg); }
+/* comic word that pops off a player you tag */
+.pop { position: absolute; left: 0; top: 0; font-size: 30px; font-weight: 900; color: #ffd21f; white-space: nowrap; -webkit-text-stroke: 5px #0b0d14; paint-order: stroke fill; text-shadow: 3px 4px 0 #0b0d14; opacity: 0; will-change: transform, opacity; animation: pop 0.95s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+@keyframes pop {
+  0% { opacity: 0; transform: translate(-50%, -100%) rotate(var(--r, -7deg)) scale(0.3); }
+  16% { opacity: 1; transform: translate(-50%, -115%) rotate(var(--r, -7deg)) scale(1.18); }
+  30% { opacity: 1; transform: translate(-50%, -120%) rotate(var(--r, -7deg)) scale(1); }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -175%) rotate(var(--r, -7deg)) scale(0.96); }
+}
 #spec { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 8px 16px; border-radius: 14px; background: rgba(12,16,22,0.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 14px; font-weight: 600; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
 #sub { position: absolute; left: 0; right: 0; top: calc(30% + 58px); text-align: center; font-size: 16px; font-weight: 600; color: rgba(255,255,255,0.85); text-shadow: 0 1px 10px rgba(0,0,0,0.4); }
 .glass { background: rgba(255,255,255,0.16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }

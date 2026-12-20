@@ -177,7 +177,8 @@ function hitPlayer(ball, p0, p1) {
   for (const P of S.players) {
     if (!P.alive || P.id === ball.owner) continue;
     const x = ball.auth ? P.x : P.rx, z = ball.auth ? P.z : P.rz;
-    if (Math.abs(x - p1.x) > 3 || Math.abs(z - p1.z) > 3) continue;
+    // quick reject against the whole step, not just where it ends: on a slow frame one step can be several meters long
+    if (x < Math.min(p0.x, p1.x) - 1 || x > Math.max(p0.x, p1.x) + 1 || z < Math.min(p0.z, p1.z) - 1 || z > Math.max(p0.z, p1.z) + 1) continue;
     qa.set(x, 0.25, z); qb.set(x, (P.crouch ? 1.32 : 1.8) - 0.22, z);
     const r = segSeg(p0, p1, qa, qb);
     if (r.d2 < R * R && (!best || r.s * len < best.dist)) { const pt = p0.clone().lerp(p1, r.s); best = { player: P, dist: r.s * len, point: pt, normal: new THREE.Vector3(pt.x - x, 0, pt.z - z).normalize() }; }
@@ -203,9 +204,19 @@ function outLocal(P, K, point) {
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
   if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); }
+  else if (K && K === S.me) { sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
+}
+const POPS = ['SPLAT!', 'TAGGED!', 'GOTCHA!', 'SPLAT!', 'BAM!'];
+function comicPop(point, team) {
+  const v = point.clone(); v.y += 0.35; v.project(camera); if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return;
+  const el = document.createElement('div'); el.className = 'pop'; el.style.color = TEAM[team].paintCss; // the word is your paint color
+  el.textContent = POPS[Math.random() * POPS.length | 0];
+  el.style.left = ((v.x + 1) / 2 * innerWidth).toFixed(1) + 'px'; el.style.top = ((1 - v.y) / 2 * innerHeight).toFixed(1) + 'px';
+  el.style.setProperty('--r', (Math.random() * 14 - 10).toFixed(1) + 'deg');
+  if (isTouch) el.style.fontSize = '24px';
+  el.addEventListener('animationend', () => el.remove()); $('hud').appendChild(el);
 }
 function flashTag(col) {
   const c = new THREE.Color(col), el = $('vignette');
