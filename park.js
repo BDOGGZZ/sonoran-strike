@@ -324,7 +324,7 @@ export class Park {
   // ---------- trees: smooth rounded canopies and clean trunks, instanced ----------
   buildTrees() {
     const r = rng(7), q = this.q, det = q === 'high' ? 5 : q === 'medium' ? 4 : 3;
-    const canopyGeo = (seed, kind) => {
+    const canopyGeo = (seed, kind, det) => {
       const rr = rng(seed), parts = [];
       const n = kind === 'round' ? 6 : 4;
       for (let i = 0; i < n; i++) {
@@ -370,7 +370,9 @@ export class Park {
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.06, 0.82), smoothstep(0.7, 0.95, c2) * 0.4 * fade); }`);
     };
     const barkMat = new THREE.MeshStandardMaterial({ color: 0x6e5440, roughness: 0.9 });
-    const kinds = [canopyGeo(11, 'round'), canopyGeo(23, 'round'), canopyGeo(37, 'oval'), pineGeo];
+    const kinds = [canopyGeo(11, 'round', det), canopyGeo(23, 'round', det), canopyGeo(37, 'oval', det), pineGeo];
+    // trees far from the field: lighter crowns and no shadows (their shadows would fall outside the shadow area anyway)
+    const kindsFar = [canopyGeo(11, 'round', Math.max(2, det - 2)), canopyGeo(23, 'round', Math.max(2, det - 2)), canopyGeo(37, 'oval', Math.max(2, det - 2)), pineGeo];
     const spots = [];
     const F = FIELD, clear = (x, z) => Math.abs(x) < F.hx + 16 && Math.abs(z) < F.hz + 16; // keep the field, net, path and pads open
     const count = q === 'high' ? 110 : q === 'medium' ? 80 : 50;
@@ -387,15 +389,18 @@ export class Park {
     const mm = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), cc = new THREE.Color();
     const greens = [0x557f36, 0x5e8a3c, 0x48732f, 0x67893f, 0x4f7a34];
     kinds.forEach((geo, ki) => {
-      const list = byKind[ki]; if (!list.length) return;
-      const crown = new THREE.InstancedMesh(geo, leafMat, list.length), trunk = new THREE.InstancedMesh(trunkGeo, barkMat, list.length);
-      list.forEach(([x, z], i) => {
-        const s = 0.85 + r() * 0.5; e.set(0, r() * 6.28, 0); q4.setFromEuler(e); sv.set(s, s * (0.9 + r() * 0.25), s); pv.set(x, 0, z); mm.compose(pv, q4, sv);
-        crown.setMatrixAt(i, mm); trunk.setMatrixAt(i, mm);
-        cc.set(ki === 3 ? 0x36623a : greens[Math.floor(r() * greens.length)]); crown.setColorAt(i, cc);
-        this.colliders.push({ kind: 'c', x, z, r: 0.35 * s, h: 4, tree: true });
-      });
-      for (const im of [crown, trunk]) { im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
+      const all = byKind[ki]; if (!all.length) return;
+      for (const far of [false, true]) {
+        const list = all.filter(([x, z]) => (Math.hypot(x, z * 0.75) > 46) === far); if (!list.length) continue;
+        const crown = new THREE.InstancedMesh(far ? kindsFar[ki] : geo, leafMat, list.length), trunk = new THREE.InstancedMesh(trunkGeo, barkMat, list.length);
+        list.forEach(([x, z], i) => {
+          const s = 0.85 + r() * 0.5; e.set(0, r() * 6.28, 0); q4.setFromEuler(e); sv.set(s, s * (0.9 + r() * 0.25), s); pv.set(x, 0, z); mm.compose(pv, q4, sv);
+          crown.setMatrixAt(i, mm); trunk.setMatrixAt(i, mm);
+          cc.set(ki === 3 ? 0x36623a : greens[Math.floor(r() * greens.length)]); crown.setColorAt(i, cc);
+          this.colliders.push({ kind: 'c', x, z, r: 0.35 * s, h: 4, tree: true });
+        });
+        for (const im of [crown, trunk]) { im.castShadow = !far; im.receiveShadow = true; this.scene.add(im); }
+      }
     });
   }
 

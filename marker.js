@@ -76,7 +76,7 @@ export class Viewmodel {
     const shell = add(hop, smoke); shell.renderOrder = 3;
     const lidG = new THREE.SphereGeometry(1, 64, 20, 0, Math.PI * 2, 0, Math.PI * 0.36); lidG.scale(0.0595, 0.0635, 0.1065); lidG.translate(0, 0.148, -0.005); add(lidG, lid);
     const balls = []; let seed = 3; const rr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 16; i++) { const a = rr() * 6.28, d = Math.sqrt(rr()) * 0.035, y = 0.105 + (i % 4) * 0.012; balls.push(new THREE.SphereGeometry(0.0115, 20, 14).translate(Math.cos(a) * d * 0.9, y, -0.005 + Math.sin(a) * d * 1.6)); }
+    for (let i = 0; i < 16; i++) { const a = rr() * 6.28, d = Math.sqrt(rr()) * 0.035, y = 0.105 + (i % 4) * 0.012; balls.push(new THREE.SphereGeometry(0.0115, 16, 10).translate(Math.cos(a) * d * 0.9, y, -0.005 + Math.sin(a) * d * 1.6)); }
     add(merge(balls), paint);
     // barrel: wider back, long front with porting and a crowned tip
     add(alongZ(new THREE.CylinderGeometry(0.0148, 0.0148, 0.085, 48)).translate(0, 0.024, -0.205), black);
@@ -108,7 +108,7 @@ export class Viewmodel {
     // comic ink outline: a slightly larger black copy of each part, drawn from the inside
     const ink = new THREE.MeshBasicMaterial({ color: 0x020305, side: THREE.BackSide });
     ink.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * 0.0014;'); };
-    for (const m of [...this.gun.children]) { if (m.material === smoke) continue; const o = new THREE.Mesh(m.geometry, ink); o.renderOrder = m.renderOrder - 1; this.gun.add(o); }
+    for (const m of [...this.gun.children]) { if (m.material === smoke || m.material === paint) continue; const o = new THREE.Mesh(m.geometry, ink); o.renderOrder = m.renderOrder - 1; this.gun.add(o); }
     this.gun.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
     this.muzzleLocal = new THREE.Vector3(0, 0.024, -0.5);
   }

@@ -73,7 +73,7 @@ export class Avatar {
   constructor(opts, quality = 'high') {
     const { name, team, seed = 1 } = opts;
     this.team = team; this.name = name;
-    const seg = quality === 'high' ? 1 : quality === 'medium' ? 0.75 : 0.55, S = (n) => Math.max(10, Math.round(n * seg));
+    const seg = quality === 'high' ? 1 : quality === 'medium' ? 0.62 : 0.45, S = (n) => Math.max(10, Math.round(n * seg));
     const pick = (arr, k) => arr[(seed * 7 + k * 13) % arr.length];
     const skin = pick(SKINS, 1), wrap = pick(WRAPS, 2), pants = pick(PANTS, 3), maskC = seed % 2 ? 0x1a1c1f : 0xf1f2f4;
     // real jersey colors: a deeper team color with charcoal side panels and pads, not a bright toy color
