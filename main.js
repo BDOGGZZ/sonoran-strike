@@ -1,13 +1,15 @@
 // Paintball Park: rounds, players, controls, online play and the HUD.
 import * as THREE from 'three';
 import { Park, FIELD, TEAM } from './park.js';
-import { Avatar } from './people.js';
+import { Avatar, tickFlames, puffColor } from './people.js';
 import { Bot, eyeY, chestY } from './bots.js';
 import { Viewmodel, Paint, BALL } from './marker.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
 import { Comic } from './comic.js';
 import { Puffs } from './fx.js';
+import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf } from './outfits.js';
+import { Account } from './account.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
@@ -61,16 +63,28 @@ const S = {
   fill: true, paused: false, spec: 0, eye: 1.62, bobT: 0, lastFire: 0, firing: false, sendT: 0, snapT: 0, hudT: 0, pending: null, botN: 1, orbit: 0, ended: false,
 };
 const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir) };
+
+// ---------------- coins, outfits and the Google account ----------------
+const wallet = new Wallet(), account = new Account(wallet);
+function showCoins() { const c = String(wallet.coins); $('coinsMenu').textContent = c; $('coinsShop').textContent = c; }
+wallet.onChange = () => { showCoins(); account.save(); };
+let coinT = 0, coinAdd = 0;
+function earn(n) {
+  if (!n) return; wallet.earn(n); S.matchCoins = (S.matchCoins || 0) + n;
+  coinAdd += n; const pop = $('coinPop'); pop.querySelector('em').textContent = '+' + coinAdd; pop.classList.add('show');
+  clearTimeout(coinT); coinT = setTimeout(() => { pop.classList.remove('show'); coinAdd = 0; }, 1600);
+}
 const hashSeed = (s) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 997 + 1; };
 function makePlayer(id, name, team, isBot) {
   return { id, name, team, isBot, x: 0, z: 0, rx: 0, rz: 0, yaw: 0, ryaw: 0, pitch: 0, crouch: false, alive: true, speed: 0, vx: 0, vz: 0, avatar: null, brain: null, seed: hashSeed(name + id), lastSt: 0,
-    y: 0, ry: 0, vy: 0, fuel: 1, fuelT: 0, grounded: true, jet: false, jetWant: false }; // y: feet above the grass (jetpack)
+    y: 0, ry: 0, vy: 0, fuel: 1, fuelT: 0, grounded: true, jet: false, jetWant: false, // y: feet above the grass (jetpack)
+    outfit: { ...DEFAULT } };
 }
 function ensureAvatar(P) {
   if (P === S.me) { if (P.avatar) { P.avatar.dispose(); P.avatar = null; } return; }
-  if (P.avatar && P.avatar.team === TEAM[P.team] && P.avatar.name === P.name) return;
+  if (P.avatar && P.avatar.team === TEAM[P.team] && P.avatar.name === P.name && P.avatar.outfitKey === encode(P.outfit)) return;
   P.avatar?.dispose();
-  P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed }, settings.quality);
+  P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed, outfit: P.outfit }, settings.quality);
   P.avatar.setOut(!P.alive); if (!P.alive) P.avatar.group.visible = false;
   P.rx = P.x; P.rz = P.z; P.ryaw = P.yaw; scene.add(P.avatar.group); tagScene.add(P.avatar.label);
 }
@@ -88,7 +102,7 @@ function hostRoster() {
     const used = new Set(S.players.map(p => p.name));
     while (mine.length < want) {
       const nm = BOTNAMES[team].find(n => !used.has(n)) || 'Bot ' + S.botN; used.add(nm);
-      const b = makePlayer('b' + S.botN++, nm, team, true); b.brain = new Bot(b, game, 0.72 + Math.random() * 0.2); S.players.push(b); mine.push(b);
+      const b = makePlayer('b' + S.botN++, nm, team, true); b.outfit = botOutfit(b.seed); b.brain = new Bot(b, game, 0.72 + Math.random() * 0.2); S.players.push(b); mine.push(b);
     }
   }
 }
@@ -103,7 +117,7 @@ function placeTeams() {
     });
   }
 }
-const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0 })), fill: S.fill, sc: S.scores });
+const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit) })), fill: S.fill, sc: S.scores });
 function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if (S.mode === 'lobby') { renderLobby(); for (const p of S.players) ensureAvatar(p); } }
 
 // ---------------- rounds (the host runs these; everyone shows them) ----------------
@@ -118,6 +132,7 @@ function startRound() {
 function roundStartLocal() {
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = ROUND_TIME; S.lastCount = 4;
   paint.clear(); puffs.clear(); S.spec = 0; S.firing = false;
+  if (S.round <= 1) S.matchCoins = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
@@ -132,6 +147,7 @@ function endRound(w) {
 function roundEndLocal(w) {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
   const mine = S.me && w === S.me.team;
+  if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); }
   banner(!w ? 'Draw' : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
   $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name; updateHud(true);
 }
@@ -143,7 +159,9 @@ function endMatch() {
 function matchEndLocal(w) {
   S.phase = 'matchEnd'; S.ended = true; S.firing = false; document.exitPointerLock?.();
   const won = S.me && S.me.team === w;
+  if (won) earn(PAY.match);
   $('endTitle').textContent = won ? 'Victory' : 'Defeat';
+  $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins';
   $('endSub').textContent = 'Blue ' + S.scores.blue + '  :  ' + S.scores.red + ' Red';
   $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
@@ -210,7 +228,7 @@ function outLocal(P, K, point) {
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
   if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
+  else if (K && K === S.me) { earn(PAY.tag); sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
 }
@@ -313,7 +331,7 @@ function hostMsg(from, m) {
       const name = String(m.name || 'Player').replace(/[^\w .'-]/g, '').slice(0, 14) || 'Player';
       // join the team with fewer people (friends usually end up against the host)
       const N = makePlayer(from, name, nr <= nb ? (nr < MAX_HUMANS ? 'red' : 'blue') : (nb < MAX_HUMANS ? 'blue' : 'red'), false);
-      S.players.push(N);
+      N.outfit = decode(m.o); S.players.push(N);
       if (S.mode === 'game') { N.alive = false; ensureAvatar(N); } else { hostRoster(); placeTeams(); }
       S.net.send(from, { t: 'welcome', id: from, mode: S.mode, ph: S.phase, r: S.round, sc: S.scores, tm: S.time });
       sendRoster(); toast(name + ' joined');
@@ -380,7 +398,7 @@ function applyRoster(m) {
     let P = byId(e.id);
     if (!P) { P = makePlayer(e.id, e.name, e.team, !!e.bot); P.seed = e.seed; S.players.push(P); }
     if (e.id === S.myId) S.me = P;
-    P.name = e.name; if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team]); }
+    P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team]); }
     if (S.mode !== 'game') P.alive = !!e.alive;
   }
   S.fill = !!m.fill; if (m.sc) S.scores = m.sc;
@@ -391,8 +409,9 @@ function applyRoster(m) {
 function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0, +p.y.toFixed(2), p.jet ? 1 : 0]) }); }
 
 // ---------------- screens ----------------
-function show(id) { for (const s of ['menu', 'lobby', 'pause', 'end']) $(s).classList.toggle('hidden', s !== id); }
-function hideScreens() { for (const s of ['menu', 'lobby', 'pause', 'end']) $(s).classList.add('hidden'); }
+const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end'];
+function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
+function hideScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); }
 let toastT = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
 let bannerT = 0;
@@ -458,7 +477,7 @@ $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toU
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
   S.online = false; S.host = true; S.myId = 'h'; S.players = []; S.fill = true;
-  S.me = makePlayer('h', myName(), 'blue', false); S.players.push(S.me);
+  S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.players.push(S.me);
   hostRoster(); enterGame(); lockPointer(); startMatch();
 };
 $('hostBtn').onclick = async () => {
@@ -468,7 +487,7 @@ $('hostBtn').onclick = async () => {
   try {
     await net.host();
     S.online = true; S.host = true; S.myId = 'h'; S.players = []; S.fill = true;
-    S.me = makePlayer('h', myName(), 'blue', false); S.players.push(S.me);
+    S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.players.push(S.me);
     showLobby(); $('toast').classList.remove('show');
   } catch (e) { toast(e.message); net.close(); S.net = null; }
   $('hostBtn').disabled = false;
@@ -478,7 +497,7 @@ $('joinBtn').onclick = async () => {
   sfx.unlock(); goFullscreen();
   const net = setupNet(); if (!net.available()) { toast('Online play could not load. Check your connection.'); S.net = null; return; }
   $('joinBtn').disabled = true; toast('Joining ' + code.toUpperCase() + '...');
-  try { S.online = true; S.host = false; S.players = []; await net.join(code); net.toHost({ t: 'hello', name: myName() }); }
+  try { S.online = true; S.host = false; S.players = []; await net.join(code); net.toHost({ t: 'hello', name: myName(), o: encode(wallet.eq) }); }
   catch (e) { toast(e.message); net.close(); S.net = null; S.online = false; S.host = true; }
   $('joinBtn').disabled = false;
 };
@@ -497,6 +516,138 @@ $('resumeBtn').onclick = () => resume();
 $('quitBtn').onclick = () => leaveToMenu();
 $('againBtn').onclick = () => { if (S.online) { if (S.host) { S.net.broadcast({ t: 'lobby' }); showLobby(); } } else { enterGame(); lockPointer(); startMatch(); } };
 $('menuBtn').onclick = () => leaveToMenu();
+// ---------------- the outfit shop ----------------
+// your player stands in the park beside the menu; tap an item to try it on, then wear it or buy it
+const SHOP_AT = { x: 24, z: 6, yaw: Math.PI * 0.65 }; // on the lawn beside the field, facing the sun, with trees and hills behind
+const shop = { at: SHOP_AT, open: false, slot: 'head', sel: null, team: 'blue', avatar: null, key: '', spin: 0.45, vel: 0, drag: null, t: 0 };
+function previewFit() { return { ...wallet.eq, [shop.slot]: shop.sel }; }
+function openShop() {
+  if (S.mode !== 'menu') return;
+  shop.open = true; shop.sel = wallet.eq[shop.slot]; shop.spin = facing(shop.slot); shop.vel = 0; shop.turn = 0;
+  show('shop'); renderShop();
+}
+function closeShop() {
+  shop.open = false; shop.avatar?.dispose(); shop.avatar = null; shop.key = ''; puffs.clear();
+  camera.clearViewOffset(); applyFov(); show('menu');
+}
+function renderShop() {
+  for (const b of $('shopTabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.s === shop.slot);
+  for (const b of $('shopTeam').querySelectorAll('button')) b.classList.toggle('on', b.dataset.t === shop.team);
+  const grid = $('shopGrid'); grid.innerHTML = '';
+  for (const it of ITEMS[shop.slot]) {
+    const c = document.createElement('button'); c.className = 'card' + (it.id === shop.sel ? ' sel' : '');
+    const nm = document.createElement('b'); nm.textContent = it.name; c.appendChild(nm);
+    const tag = document.createElement('span');
+    if (wallet.eq[shop.slot] === it.id) { tag.className = 'wear'; tag.textContent = 'Wearing'; }
+    else if (wallet.owns(shop.slot, it.id)) { tag.className = 'own'; tag.textContent = it.price ? 'Owned' : 'Free'; }
+    else { tag.innerHTML = '<i class="coin"></i>'; tag.append(String(it.price)); }
+    c.appendChild(tag); c.onclick = () => { shop.sel = it.id; sfx.unlock(); renderShop(); };
+    grid.appendChild(c);
+  }
+  const it = itemOf(shop.slot, shop.sel), act = $('shopAct'), owned = wallet.owns(shop.slot, it.id), need = it.price - wallet.coins;
+  act.disabled = false; act.classList.remove('gBuy');
+  if (wallet.eq[shop.slot] === it.id) { act.textContent = 'Wearing'; act.disabled = true; }
+  else if (owned) act.textContent = 'Wear';
+  else if (account.enabled && !account.user) { act.textContent = account.busy ? 'Signing in...' : 'Sign in with Google to buy'; act.classList.add('gBuy'); act.disabled = account.busy; }
+  else if (need > 0) { act.textContent = 'Need ' + need + ' more coins'; act.disabled = true; }
+  else act.textContent = 'Buy for ' + it.price;
+  $('shopNote').textContent = account.enabled && !account.user ? 'Sign in with Google to buy outfits and keep them on every device. Earn coins by playing.'
+    : 'Earn coins by playing: ' + PAY.tag + ' a tag, ' + PAY.round + ' a round win, ' + PAY.match + ' a match win.';
+  showCoins();
+}
+$('shopBtn').onclick = () => { sfx.unlock(); openShop(); };
+$('shopClose').onclick = () => closeShop();
+// on the jetpack tab the player turns around so you can see the pack and its flame
+const facing = (slot) => slot === 'jet' ? Math.PI - 0.55 : 0.45;
+for (const b of $('shopTabs').querySelectorAll('button')) b.onclick = () => {
+  if (b.dataset.s === shop.slot) return;
+  const was = facing(shop.slot); shop.slot = b.dataset.s; shop.sel = wallet.eq[shop.slot];
+  const to = facing(shop.slot); if (to !== was) { const cur = shop.spin % (Math.PI * 2); shop.turn = to - cur + Math.round((cur - to) / (Math.PI * 2)) * Math.PI * 2; shop.vel = 0; }
+  renderShop();
+};
+for (const b of $('shopTeam').querySelectorAll('button')) b.onclick = () => { shop.team = b.dataset.t; renderShop(); };
+$('shopAct').onclick = () => {
+  const it = itemOf(shop.slot, shop.sel);
+  if (wallet.owns(shop.slot, it.id)) { wallet.equip(shop.slot, it.id); sfx.beep(false); }
+  else if (account.enabled && !account.user) { account.signIn(); return; }
+  else if (wallet.buy(shop.slot, it.id)) { sfx.hitConfirm(); toast(it.name + ' unlocked'); }
+  renderShop();
+};
+// drag the player around to see the outfit from every side
+$('shop').addEventListener('pointerdown', (e) => { if (e.target !== $('shop')) return; shop.drag = { x: e.clientX, id: e.pointerId, t: performance.now() }; shop.vel = 0; });
+addEventListener('pointermove', (e) => {
+  const d = shop.drag; if (!d || e.pointerId !== d.id) return;
+  const now = performance.now(), dx = (e.clientX - d.x) * 0.012; shop.spin += dx; shop.vel = dx / Math.max(0.008, (now - d.t) / 1000) * 0.5; d.x = e.clientX; d.t = now;
+});
+addEventListener('pointerup', (e) => { if (shop.drag && e.pointerId === shop.drag.id) shop.drag = null; });
+addEventListener('pointercancel', () => { shop.drag = null; });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); });
+function updateShop(dt) {
+  if (!shop.open) return;
+  const fit = previewFit(), key = encode(fit) + shop.team;
+  if (key !== shop.key) { // dress the preview in what is picked
+    shop.avatar?.dispose(); shop.key = key;
+    shop.avatar = new Avatar({ name: '', team: TEAM[shop.team], seed: 7, outfit: fit }, settings.quality);
+    scene.add(shop.avatar.group);
+  }
+  shop.t += dt;
+  if (!shop.drag) { shop.vel *= Math.exp(-3 * dt); shop.spin += (shop.vel + 0.25) * dt; }
+  if (shop.turn) { const k = shop.turn * Math.min(1, dt * 6); shop.spin += k; shop.turn -= k; if (Math.abs(shop.turn) < 0.002 || shop.drag) shop.turn = 0; } // a quick smooth turn
+  const fly = shop.slot === 'jet', A = shop.avatar;
+  shop.hover = (shop.hover || 0) + ((fly ? 0.55 + Math.sin(shop.t * 2.2) * 0.06 : 0) - (shop.hover || 0)) * Math.min(1, dt * 4);
+  A.update(dt, { x: shop.at.x, y: shop.hover, z: shop.at.z, yaw: shop.at.yaw + shop.spin, pitch: 0, crouch: false, speed: 0, air: shop.hover > 0.08, jet: fly });
+  if (fly && A.group.visible) {
+    shop.puffT = (shop.puffT || 0) - dt;
+    if (shop.puffT <= 0) { shop.puffT = 1 / 14; const n = A.nozzles(nozA)[(shop.puffN = (shop.puffN || 0) + 1) & 1], r = () => (Math.random() - 0.5) * 0.6; puffs.emit(n, r(), -2.6, r(), 0.1, 0.45, puffColor(fit.jet, puffC, T)); }
+  }
+}
+// the camera looks at the player from the front, shifted so they stand in the open space right of the panel
+function shopCamera() {
+  const W = innerWidth, H = innerHeight, panel = $('shop').querySelector('.shopPanel').getBoundingClientRect();
+  const cx = (Math.min(W, panel.right) + W) / 2, off = Math.round(W / 2 - cx);
+  if (shop.off !== off || shop.W !== W || shop.H !== H) { shop.off = off; shop.W = W; shop.H = H; camera.setViewOffset(W, H, off, 0, W, H); }
+  const tall = W / H < 1.2; camera.fov = tall ? 44 : 30; camera.updateProjectionMatrix();
+  const A = shop.at, f = fwdOf(A.yaw), dist = A.dist || 5.4, ly = 1.0 + (shop.hover || 0) * 0.6;
+  camera.position.set(A.x + f.x * dist, ly + 0.3, A.z + f.z * dist); camera.lookAt(A.x, ly, A.z);
+}
+
+// ---------------- Google account ----------------
+function renderAccount() {
+  const on = account.enabled, inn = !!account.user;
+  $('gBtn').classList.toggle('hidden', !on || inn); $('gTxt').textContent = account.busy ? 'Signing in...' : 'Sign in with Google'; $('gBtn').disabled = account.busy;
+  $('acctIn').classList.toggle('hidden', !inn); $('acctName').textContent = inn ? account.name : '';
+  if (inn && !settings.name) { settings.name = account.name.split(' ')[0].replace(/[^\w .'-]/g, '').slice(0, 14); nameIn.value = settings.name; localStorage.setItem('pp_name', settings.name); }
+  if (shop.open) renderShop(); showCoins();
+}
+account.onChange = renderAccount; account.onError = (m) => toast(m);
+$('gBtn').onclick = () => account.signIn();
+$('outBtn').onclick = async () => { await account.signOut(); wallet.reset(); renderAccount(); toast('Signed out. Your outfits are saved in your Google account.'); };
+$('delBtn').onclick = async () => {
+  if (!confirm('Delete your coins, outfits and sign in from Paintball Park? This cannot be undone.')) return;
+  if (await account.deleteData()) { wallet.reset(); renderAccount(); toast('Your account data was deleted'); }
+};
+renderAccount(); account.init();
+// Android app: the back button steps back through the screens (shop, pause, menu) instead of closing the game,
+// and switching to another app pauses a game against bots
+{
+  const cap = window.Capacitor; let App = null;
+  try { if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.isPluginAvailable('App')) App = cap.registerPlugin('App'); } catch (e) { /* not in the app */ }
+  if (App) {
+    App.addListener('backButton', () => {
+      if (shop.open) closeShop();
+      else if (S.mode === 'game') { if (S.ended) leaveToMenu(); else if (S.paused) resume(); else pause(); }
+      else if (S.mode === 'lobby') leaveToMenu();
+      else App.exitApp();
+    });
+    App.addListener('pause', () => { if (S.mode === 'game' && !S.online) pause(); });
+  }
+}
+// install the web version like an app (Chrome and Edge offer this; the Android app does not need it)
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!account.native) $('installBtn').classList.remove('hidden'); });
+addEventListener('appinstalled', () => { installEvt = null; $('installBtn').classList.add('hidden'); });
+$('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) { /* closed */ } installEvt = null; $('installBtn').classList.add('hidden'); };
+
 
 // ---------------- controls ----------------
 const keys = {};
@@ -656,6 +807,7 @@ function updateCamera(dt) {
     } else { camera.position.lerp(tmpV.set(0, 26, 34), Math.min(1, dt * 2)); camera.lookAt(0, 0, 0); }
     return;
   }
+  if (S.mode === 'menu' && shop.open) { shopCamera(dt); return; }
   // menu and lobby: a slow drift around the field
   S.orbit += dt * 0.045;
   const R = S.mode === 'lobby' ? 31 : 40, h = S.mode === 'lobby' ? 7.5 : 11;
@@ -677,12 +829,12 @@ function updateAvatars(dt) {
   for (const P of S.players) if (P.avatar) { const L = P.avatar.label, w = P.tagWant; const o = L.material.opacity + (w - L.material.opacity) * Math.min(1, dt * (w ? 8 : 14)); L.material.opacity = o; L.visible = o > 0.02; }
 }
 // exhaust puffs: about sixteen a second, pushed down out of the nozzle; close to the ground some roll out sideways
-const nozA = [new THREE.Vector3(), new THREE.Vector3()], puffP = new THREE.Vector3();
+const nozA = [new THREE.Vector3(), new THREE.Vector3()], puffP = new THREE.Vector3(), puffC = new THREE.Color();
 function exhaust(P, dt, from, height) {
   P.puffT = (P.puffT || 0) - dt; if (P.puffT > 0) return; P.puffT = 1 / 16;
-  const r = () => (Math.random() - 0.5) * 0.8;
-  puffs.emit(from, (P.vx || 0) * 0.15 + r(), -3.4 + Math.min(0, P.vy || 0) * 0.3, (P.vz || 0) * 0.15 + r(), 0.12, 0.55);
-  if (height < 1.3 && Math.random() < 0.6) { const a = Math.random() * Math.PI * 2; puffP.set(P.rx + Math.cos(a) * 0.3, P.ry - height + 0.08, P.rz + Math.sin(a) * 0.3); puffs.emit(puffP, Math.cos(a) * 3, 0.3, Math.sin(a) * 3, 0.15, 0.7); }
+  const r = () => (Math.random() - 0.5) * 0.8, st = P.outfit ? P.outfit.jet : 'classic';
+  puffs.emit(from, (P.vx || 0) * 0.15 + r(), -3.4 + Math.min(0, P.vy || 0) * 0.3, (P.vz || 0) * 0.15 + r(), 0.12, 0.55, puffColor(st, puffC, T));
+  if (height < 1.3 && Math.random() < 0.6) { const a = Math.random() * Math.PI * 2; puffP.set(P.rx + Math.cos(a) * 0.3, P.ry - height + 0.08, P.rz + Math.sin(a) * 0.3); puffs.emit(puffP, Math.cos(a) * 3, 0.3, Math.sin(a) * 3, 0.15, 0.7, puffColor(st, puffC, T)); }
 }
 const tagA = new THREE.Vector3(), tagB = new THREE.Vector3();
 function placeTag(P) {
@@ -760,7 +912,7 @@ function frame() {
   requestAnimationFrame(frame);
   const now = performance.now(), raw = (now - lastNow) / 1000, dt = Math.min(DTMAX, raw); lastNow = now; T += dt;
   adaptResolution(raw);
-  park.update(T);
+  park.update(T); tickFlames(T);
   if (S.mode === 'game') {
     const live = !(S.paused && !S.online);
     if (live) {
@@ -780,7 +932,7 @@ function frame() {
     updateHud(false);
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   if (S.online && S.net && S.mode !== 'menu') heartbeat();
-  updateAvatars(dt); updateJetFx(dt);
+  updateAvatars(dt); updateShop(dt); updateJetFx(dt);
   { const live = S.mode === 'game' && S.me && S.me.alive, want = live && S.aiming ? 1 : 0, jw = live && S.me.jet ? 1 : 0, z0 = view.zoom, j0 = view.jet;
     view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5);
     if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4) applyFov(); }
@@ -797,4 +949,4 @@ renderer.compile(scene, camera);
 frame();
 requestAnimationFrame(() => $('loading').classList.add('done'));
 if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-window.__pp = { dyn, S, scene, camera, renderer, park, paint, settings, vm, start: () => $('soloBtn').click() };
+window.__pp = { dyn, S, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, eliminate, endRound, start: () => $('soloBtn').click() };

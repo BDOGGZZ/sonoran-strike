@@ -10,6 +10,12 @@ Everyone wears a jetpack. Hold the jet to fly over bunkers, hover for a shot, or
 * **Install on iPhone:** open the link in Safari, tap Share, then **Add to Home Screen**.
 * **Install on Android:** open the link in Chrome and tap **Install app**, or download `PaintballPark.apk` from the **Releases** page.
 
+## Outfits and coins
+
+You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5 for every round you play and 50 for winning the match. Spend them in **Outfits** on the main menu: hats and helmets (a backwards cap, a pom beanie, a spiky mohawk, a cowboy hat, a viking helmet, an astro helmet and a crown), body styles (racing stripes, a hoodie, a tactical vest, a tuxedo and robot armor) and jetpack flames (blue, toxic green, purple and a color cycling rainbow). Your player stands on the lawn next to the menu so you can try things on and spin them around before you buy. Friends see your outfit in online games, and bots dress up too. Outfits are just for looks; they never change how you play. There are no real money purchases.
+
+Coins and outfits are saved on your device. With **Sign in with Google** turned on (free, see [SIGNIN-SETUP.md](SIGNIN-SETUP.md)), buying needs a Google sign in and everything is saved to your Google account, so it follows you to any phone or computer. [Privacy](privacy.html).
+
 ## Play with friends online
 
 1. One person taps **Host online game**. A four letter room code shows up.

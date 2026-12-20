@@ -9,13 +9,40 @@ const mainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 
 const plasticMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0, envMapIntensity: 1.1 }); // mask shell and pods
 const shinyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.6, envMapIntensity: 1.1 });
 // jetpack flame: a smooth teardrop that glows white hot at the nozzle and fades to orange at the tip (no texture, no noise)
+// each jetpack style is the same flame in other colors (core at the nozzle, middle, and the tip)
+export const FLAMES = {
+  classic: [[1.0, 0.96, 0.82], [1.0, 0.62, 0.16], [0.95, 0.3, 0.06]],
+  blue: [[0.9, 0.97, 1.0], [0.35, 0.68, 1.0], [0.12, 0.26, 0.95]],
+  toxic: [[0.95, 1.0, 0.85], [0.55, 1.0, 0.25], [0.12, 0.7, 0.1]],
+  purple: [[1.0, 0.9, 1.0], [0.82, 0.45, 1.0], [0.5, 0.15, 0.9]],
+  rainbow: [[1.0, 1.0, 1.0], [1.0, 0.4, 0.4], [0.4, 0.4, 1.0]],
+};
+const flameMats = {};
+function flameFor(style) {
+  if (flameMats[style]) return flameMats[style];
+  const [a, b, c] = FLAMES[style] || FLAMES.classic, m = flameMat.clone();
+  m.uniforms = { uCore: { value: new THREE.Color(...a) }, uMid: { value: new THREE.Color(...b) }, uEdge: { value: new THREE.Color(...c) } };
+  return (flameMats[style] = m);
+}
+// the rainbow jetpack's colors slowly cycle (called once a frame by the game)
+export function tickFlames(t) {
+  const m = flameMats.rainbow; if (!m) return;
+  m.uniforms.uMid.value.setHSL((t * 0.25) % 1, 1, 0.6); m.uniforms.uEdge.value.setHSL((t * 0.25 + 0.33) % 1, 1, 0.5);
+}
+// exhaust smoke: white, with a light tint of the flame color for the colored jetpacks
+export function puffColor(style, out, t) {
+  if (style === 'rainbow') return out.setHSL((t * 0.6 + Math.random() * 0.15) % 1, 0.85, 0.66);
+  const f = FLAMES[style]; if (!f || style === 'classic') return out.setRGB(1, 1, 1);
+  return out.setRGB(0.55 + 0.45 * f[1][0], 0.55 + 0.45 * f[1][1], 0.55 + 0.45 * f[1][2]);
+}
 const flameMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
   vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
-  fragmentShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-    void main(){ float t = vUv.y; vec3 c = mix(vec3(1.0, 0.96, 0.82), vec3(1.0, 0.62, 0.16), smoothstep(0.05, 0.45, t)); c = mix(c, vec3(0.95, 0.3, 0.06), smoothstep(0.45, 0.9, t));
+  uniforms: { uCore: { value: new THREE.Color(1, 0.96, 0.82) }, uMid: { value: new THREE.Color(1, 0.62, 0.16) }, uEdge: { value: new THREE.Color(0.95, 0.3, 0.06) } },
+  fragmentShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; uniform vec3 uCore; uniform vec3 uMid; uniform vec3 uEdge;
+    void main(){ float t = vUv.y; vec3 c = mix(uCore, uMid, smoothstep(0.02, 0.26, t)); c = mix(c, uEdge, smoothstep(0.36, 0.85, t));
       float f = abs(dot(normalize(vN), normalize(vV))); float a = (1.0 - smoothstep(0.5, 1.0, t)) * mix(0.25, 1.0, f);
-      gl_FragColor = vec4(c * a * 2.2, a); }`,
+      gl_FragColor = vec4(c * a * mix(1.7, 0.95, smoothstep(0.0, 0.3, t)), a); }`,
 });
 const flameGeo = (() => {
   const prof = [[0.034, 0], [0.044, -0.03], [0.046, -0.07], [0.038, -0.15], [0.024, -0.25], [0.01, -0.33], [0.0, -0.37]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -80,20 +107,92 @@ export function makeLabel(text, css) {
   s.scale.set(0.95, 0.24, 1); s.renderOrder = 6; return s;
 }
 
+// ---------- outfits: hats and helmets (built around the head at y 0.69), then body styles ----------
+const top = (r, part) => new THREE.SphereGeometry(r, 40, 16, 0, Math.PI * 2, 0, Math.PI * part); // a dome
+function tapered(points, r0, tub, rad) { // a tube along a curve that narrows to a point (horns)
+  const curve = new THREE.CatmullRomCurve3(points), g = new THREE.TubeGeometry(curve, tub, r0, rad, false), p = g.attributes.position;
+  for (let i = 0; i <= tub; i++) { const c = curve.getPointAt(i / tub), k = 1 - 0.92 * (i / tub); for (let j = 0; j <= rad; j++) { const n = i * (rad + 1) + j; p.setXYZ(n, c.x + (p.getX(n) - c.x) * k, c.y + (p.getY(n) - c.y) * k, c.z + (p.getZ(n) - c.z) * k); } }
+  g.computeVertexNormals(); return g;
+}
+function headwear(id, B, SH, PL, L, S) {
+  const HY = 0.69;
+  if (id === 'cap') { // a baseball cap worn backwards
+    B.add(new THREE.SphereGeometry(0.117, S(40), S(14), 0, Math.PI * 2, 0, Math.PI * 0.46), 0x5a5a5a, T(0, HY + 0.012, -0.004, 0, 0, 0, 1, 1, 1.06));
+    B.add(new THREE.CylinderGeometry(0.088, 0.088, 0.012, S(32), 1, false, Math.PI / 2, Math.PI), 0x2b2e33, T(0, HY + 0.05, -0.098, -0.18, 0, 0, 1, 1, 1.05));
+    B.add(new THREE.SphereGeometry(0.013, 12, 8), 0x2b2e33, T(0, HY + 0.128, -0.004));
+  } else if (id === 'beanie') {
+    B.add(new THREE.SphereGeometry(0.12, S(40), S(16), 0, Math.PI * 2, 0, Math.PI * 0.5), 0x6a6a6a, T(0, HY + 0.012, -0.004, 0, 0, 0, 1, 1.22, 1.06));
+    B.add(new THREE.TorusGeometry(0.118, 0.022, 10, S(48)).rotateX(Math.PI / 2), 0x3a3a3a, T(0, HY + 0.022, -0.004, 0, 0, 0, 1, 1, 1.06));
+    B.add(new THREE.SphereGeometry(0.042, S(20), S(14)), 0xd9d9d6, T(0, HY + 0.172, -0.01));
+  } else if (id === 'mohawk') { // a row of spikes over the top, front to back
+    for (let i = 0; i < 7; i++) {
+      const a = -0.25 + i * 0.3, n = new THREE.Vector3(0, Math.cos(a), -Math.sin(a)), h = 0.13 - Math.abs(i - 2.5) * 0.014;
+      const g = new THREE.ConeGeometry(0.03, h, S(16)).translate(0, h / 2 - 0.01, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n));
+      B.add(g, 0x23272d, T(0, HY + n.y * 0.112, n.z * 0.112));
+    }
+  } else if (id === 'cowboy') {
+    const crown = [[0.0, 0.13], [0.06, 0.142], [0.1, 0.128], [0.116, 0.08], [0.119, 0.0]].map(([r, y]) => new THREE.Vector2(r, y)).reverse();
+    B.add(new THREE.LatheGeometry(crown, S(48)), 0x6b5a4a, T(0, HY + 0.035, 0, 0, 0, 0, 1, 1, 1.1));
+    const brim = [[0.105, 0.012], [0.17, 0.0], [0.21, 0.012], [0.226, 0.032], [0.222, 0.04], [0.205, 0.025], [0.165, 0.014], [0.105, 0.024]].map(([r, y]) => new THREE.Vector2(r, y));
+    B.add(new THREE.LatheGeometry(brim, S(64)), 0x6b5a4a, T(0, HY + 0.03, 0, 0, 0, 0, 1, 1, 1.15));
+    B.add(new THREE.TorusGeometry(0.118, 0.011, 8, S(48)).rotateX(Math.PI / 2), 0x22201e, T(0, HY + 0.05, 0, 0, 0, 0, 1, 1, 1.1));
+  } else if (id === 'viking') {
+    SH.add(top(0.123, 0.5), 0x9a9a9a, T(0, HY + 0.012, -0.002, 0, 0, 0, 1, 1.06, 1.06));
+    SH.add(new THREE.TorusGeometry(0.122, 0.012, 8, S(48)).rotateX(Math.PI / 2), 0x5a5a5a, T(0, HY + 0.014, -0.002, 0, 0, 0, 1, 1, 1.06));
+    for (const sd of [-1, 1]) B.add(tapered([new THREE.Vector3(sd * 0.1, HY + 0.06, 0), new THREE.Vector3(sd * 0.17, HY + 0.1, 0.01), new THREE.Vector3(sd * 0.205, HY + 0.17, 0.02), new THREE.Vector3(sd * 0.2, HY + 0.24, 0.03)], 0.03, 20, S(16)), 0xe8e2d4);
+  } else if (id === 'astro') { // a round space helmet with a big mirrored visor
+    PL.add(new THREE.SphereGeometry(0.165, S(48), S(32)), 0xe2e2e0, T(0, HY + 0.005, -0.008));
+    L.add(new THREE.SphereGeometry(0.1675, S(48), S(16), Math.PI / 2 - 0.95, 1.9, Math.PI * 0.3, Math.PI * 0.3), 0xffffff, T(0, HY + 0.005, -0.008));
+    SH.add(new THREE.TorusGeometry(0.098, 0.026, 12, S(40)).rotateX(Math.PI / 2), 0x8a8a8a, T(0, HY - 0.135, 0));
+  } else if (id === 'crown') {
+    const band = [[0.106, 0], [0.12, 0], [0.122, 0.05], [0.106, 0.05], [0.106, 0]].map(([r, y]) => new THREE.Vector2(r, y));
+    SH.add(new THREE.LatheGeometry(band, S(48)), 0xc0c0c0, T(0, HY + 0.07, 0, 0, 0, 0, 1, 1, 1.06));
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2, x = Math.sin(a) * 0.114, z = Math.cos(a) * 0.114 * 1.06;
+      SH.add(new THREE.ConeGeometry(0.02, 0.06, S(12)), 0xc0c0c0, T(x, HY + 0.145, z));
+      SH.add(new THREE.SphereGeometry(0.012, 12, 8), 0xe0e0e0, T(x, HY + 0.18, z));
+    }
+  }
+}
+function bodywear(id, B, SH, PL, S, prof) {
+  const torso = (pts, phi0, phiL, color, sx = 1.012, sz = 0.668, b = B) => b.add(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), S(10), phi0, phiL), color, T(0, 0, 0, 0, 0, 0, sx, 1, sz));
+  const chest = [[0.156, 0.14], [0.163, 0.2], [0.168, 0.28], [0.18, 0.34], [0.194, 0.4], [0.198, 0.43], [0.18, 0.48], [0.14, 0.515]];
+  if (id === 'stripes') { // two bold stripes down the front and the back
+    for (const c of [0, Math.PI]) for (const o of [-0.25, 0.07]) torso(chest, c + o, 0.18, 0xdedede);
+    for (const sd of [-1, 1]) B.add(new THREE.TorusGeometry(0.061, 0.012, 8, S(24)).rotateX(Math.PI / 2), 0xdedede, T(sd * 0.198, 0.37, 0.018, 0, 0, sd * 0.12)); // a band round each upper arm
+  } else if (id === 'hoodie') {
+    B.add(new THREE.SphereGeometry(0.12, S(32), S(18)), 0x5e5e5e, T(0, 0.585, -0.095, -0.25, 0, 0, 1.2, 0.85, 0.8)); // the hood, down
+    B.add(new THREE.TorusGeometry(0.075, 0.024, 10, S(32)).rotateX(Math.PI / 2), 0x5e5e5e, T(0, 0.535, -0.005, 0.25, 0, 0, 1.05, 1, 0.95)); // its rim around the neck
+    B.add(new RoundedBoxGeometry(0.2, 0.085, 0.03, 3, 0.012), 0x5a5a5a, T(0, 0.2, 0.112, -0.08)); // front pocket
+    for (const sd of [-1, 1]) B.add(capsule(v3(sd * 0.03, 0.52, 0.088), v3(sd * 0.036, 0.42, 0.133), 0.006, 10), 0xdedede); // drawstrings
+  } else if (id === 'vest') {
+    torso([[0.172, 0.19], [0.183, 0.28], [0.2, 0.36], [0.212, 0.42], [0.2, 0.47], [0.165, 0.505]], 0, Math.PI * 2, 0x34372f, 1.04, 0.7);
+    for (const x of [-0.085, 0, 0.085]) B.add(new RoundedBoxGeometry(0.066, 0.075, 0.04, 3, 0.012), 0x2a2c26, T(x, 0.25, 0.128));
+  } else if (id === 'tux') {
+    torso(chest.slice(3), -0.32, 0.64, 0xeeeeee, 1.014, 0.672); // white shirt front
+    for (const sd of [-1, 1]) B.add(new THREE.ConeGeometry(0.024, 0.045, S(14)).rotateZ(sd * Math.PI / 2), 0x151515, T(sd * 0.024, 0.522, 0.09));
+    B.add(new THREE.SphereGeometry(0.013, 12, 8), 0x151515, T(0, 0.522, 0.094));
+  } else if (id === 'armor') {
+    for (const sd of [-1, 1]) SH.add(top(0.098, 0.55), 0xa8a8a8, T(sd * 0.2, 0.455, 0, 0, 0, -sd * 0.35, 1, 0.8, 1));
+    SH.add(new RoundedBoxGeometry(0.26, 0.2, 0.05, 4, 0.02), 0xa0a0a0, T(0, 0.36, 0.118));
+    SH.add(new THREE.TorusGeometry(0.163, 0.018, 10, S(48)).rotateX(Math.PI / 2), 0x6a6a6a, T(0, 0.12, 0, 0, 0, 0, 1, 1, 0.7));
+  }
+}
+
 const SKINS = [0xe7b996, 0xc68e6a, 0x8d5a3b, 0xf1c9a8, 0xa86f4c, 0x6b4430];
 const WRAPS = [0x1d1f22, 0x2b3440, 0x4a4f55, 0x3d4a33, 0x5a2a2a, 0xd9d9d6, 0x23272d];
 const PANTS = [0x1f2226, 0x2a2e34, 0x34383d, 0x26303a, 0x33352f];
 
 export class Avatar {
   constructor(opts, quality = 'high') {
-    const { name, team, seed = 1 } = opts;
-    this.team = team; this.name = name;
+    const { name, team, seed = 1 } = opts, fit = opts.outfit || { head: 'wrap', body: 'jersey', jet: 'classic' };
+    this.team = team; this.name = name; this.fit = fit; this.outfitKey = [fit.head, fit.body, fit.jet].join('.'); this.jetStyle = fit.jet;
     const seg = quality === 'high' ? 1 : quality === 'medium' ? 0.62 : 0.45, S = (n) => Math.max(10, Math.round(n * seg));
     const pick = (arr, k) => arr[(seed * 7 + k * 13) % arr.length];
     const skin = pick(SKINS, 1), wrap = pick(WRAPS, 2), pants = pick(PANTS, 3), maskC = seed % 2 ? 0x1a1c1f : 0xf1f2f4;
     // real jersey colors: a deeper team color with charcoal side panels and pads, not a bright toy color
     const hue = (() => { const h = {}; new THREE.Color(team.color).getHSL(h); return h.h; })();
-    const jersey = 0x8a8a8a, accent = 0x2a2a2a, pad = 0x161616; // shades only: the whole body is drawn in the team's hue
+    const jersey = fit.body === 'hoodie' ? 0x6c6c6c : fit.body === 'tux' ? 0x2c2c2c : 0x8a8a8a, accent = 0x2a2a2a, pad = 0x161616; // shades only: the whole body is drawn in the team's hue
     this.group = new THREE.Group();
     // ----- upper body, in two poses: holding the marker, and hands up (out) -----
     const upper = (handsUp) => {
@@ -117,8 +216,12 @@ export class Avatar {
       // neck, head, head wrap
       B.add(new THREE.CylinderGeometry(0.048, 0.056, 0.09, S(24)), skin, T(0, 0.585, 0));
       B.add(new THREE.SphereGeometry(0.105, S(40), S(28)), skin, T(0, 0.69, 0, 0, 0, 0, 1, 1.08, 1.05));
-      B.add(new THREE.SphereGeometry(0.1115, S(40), S(16), 0, Math.PI * 2, 0, Math.PI * 0.42), wrap, T(0, 0.697, -0.003, 0, 0, 0, 1, 1.08, 1.05));
-      B.add(new THREE.CapsuleGeometry(0.014, 0.06, 4, 12), wrap, T(0.02, 0.69, -0.115, 0.5, 0, 0.3));
+      if (fit.head === 'wrap' || fit.head === 'crown') {
+        B.add(new THREE.SphereGeometry(0.1115, S(40), S(16), 0, Math.PI * 2, 0, Math.PI * 0.42), wrap, T(0, 0.697, -0.003, 0, 0, 0, 1, 1.08, 1.05));
+        B.add(new THREE.CapsuleGeometry(0.014, 0.06, 4, 12), wrap, T(0.02, 0.69, -0.115, 0.5, 0, 0.3));
+      }
+      headwear(fit.head, B, SH, PL, L, S);
+      bodywear(fit.body, B, SH, PL, S, prof);
       // mask: lower shell, goggle frame, visor and strap; the lens is its own glossy mesh
       const front = (r, t0, t1, half) => new THREE.SphereGeometry(r, S(48), S(14), Math.PI / 2 - half, half * 2, Math.PI * t0, Math.PI * (t1 - t0));
       PL.add(front(0.12, 0.45, 0.8, 1.3), maskC, T(0, 0.69, 0.012, 0, 0, 0, 1, 1.08, 1.08));
@@ -150,7 +253,7 @@ export class Avatar {
     this.mMain = new THREE.Mesh(this.poseHold.main, mainMat); this.mShiny = new THREE.Mesh(this.poseHold.shiny, shinyMat); this.mLens = new THREE.Mesh(this.poseHold.lens, lensFor(team)); this.mPlastic = new THREE.Mesh(this.poseHold.plastic, plasticMat);
     for (const m of [this.mMain, this.mShiny, this.mLens, this.mPlastic]) { m.castShadow = true; m.receiveShadow = true; this.upper.add(m); }
     this.mLens.castShadow = false;
-    this.flame = new THREE.Mesh(flameGeo, flameMat); this.flame.visible = false; this.flame.renderOrder = 4; this.upper.add(this.flame);
+    this.flame = new THREE.Mesh(flameGeo, flameFor(fit.jet)); this.flame.visible = false; this.flame.renderOrder = 4; this.upper.add(this.flame);
     this.jetK = 0; this.airK = 0; this.flick = Math.random() * 10;
     // ----- legs: thigh under the hip, shin with knee pad and cleat under the knee -----
     this.legs = [];

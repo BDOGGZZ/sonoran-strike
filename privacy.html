@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paintball Park: Privacy</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0e1218; color: #e9edf2; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 22px 60px; }
+  h1 { font-size: 30px; margin: 0 0 4px; }
+  h1 span { color: #ffd21f; }
+  h2 { font-size: 19px; margin: 30px 0 6px; }
+  p, li { color: #c7cfd9; }
+  ul { padding-left: 20px; }
+  a { color: #7cc4ff; }
+  .muted { color: #8b96a3; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Paintball <span>Park</span>: Privacy</h1>
+  <p class="muted">Last updated December 20, 2026</p>
+
+  <p>Paintball Park is a free game. It has no ads, no analytics and no tracking, and it never sells or shares your information. This page explains the little it does keep.</p>
+
+  <h2>On your device</h2>
+  <p>The game saves your name, your settings (quality and look speed), your coins and the outfits you own in your browser's storage or in the app's storage. This never leaves your device unless you sign in with Google. Clearing the site's data or uninstalling the app removes it.</p>
+
+  <h2>If you sign in with Google</h2>
+  <p>Signing in is optional. It lets your coins and outfits follow you to other phones and computers. It uses Google's Firebase service:</p>
+  <ul>
+    <li><b>Firebase Authentication</b> signs you in with your Google account. Google shares your name, email address, profile picture link and a user ID with the game's Firebase project so it knows who you are.</li>
+    <li><b>Cloud Firestore</b> stores one record for you, under your user ID: your coin balance, the outfits you own, the outfit you are wearing and when it was last saved. Your email address is not stored in that record.</li>
+  </ul>
+  <p>Only you can read or change your record. Firebase is run by Google; see <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase's privacy information</a>.</p>
+
+  <h2>Playing online</h2>
+  <p>Online games connect players directly to each other (peer to peer). To find each other, the game uses the free PeerJS connection server, and Google and Cloudflare STUN servers help the connection get through home routers. As with any online game, the players in your room and these servers can see your IP address while you play. The name you type and your moves in the match are sent to the other players in your room. Nothing about the match is saved after it ends.</p>
+
+  <h2>Deleting your data</h2>
+  <ul>
+    <li>In the main menu, <b>Delete my data</b> removes your saved record and your sign in from the game's Firebase project, and resets the copy on your device.</li>
+    <li><b>Sign out</b> keeps your record in your account but clears it from the device.</li>
+    <li>You can also remove the game's access from your Google account at <a href="https://myaccount.google.com/connections" rel="noopener">myaccount.google.com/connections</a>.</li>
+  </ul>
+
+  <h2>Purchases</h2>
+  <p>Outfits are bought only with coins you earn by playing. There are no real money purchases.</p>
+
+  <h2>Contact</h2>
+  <p>Questions or requests: open an issue at <a href="https://github.com/BDOGGZZ/sonoran-strike/issues" rel="noopener">github.com/BDOGGZZ/sonoran-strike/issues</a>.</p>
+
+  <p class="muted"><a href="index.html">Back to the game</a></p>
+</main>
+</body>
+</html>

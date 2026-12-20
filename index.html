@@ -31,6 +31,7 @@
   <div id="feed"></div>
   <div id="cross"><i></i></div>
   <div id="fuel"><i id="fuelFill"></i></div>
+  <div id="coinPop"><i class="coin"></i><em></em></div>
   <div id="banner"></div>
   <div id="sub"></div>
     <div id="spec" class="hidden"></div>
@@ -51,18 +52,35 @@
       <p class="tag">Grab your buddies, pick a team, and play in the park. One hit and you're out.</p>
       <label class="field"><span>Your name</span><input id="name" maxlength="14" placeholder="Player" autocomplete="off" spellcheck="false"></label>
       <button id="soloBtn" class="btn primary">Play with bots</button>
+      <button id="shopBtn" class="btn shopBtn"><span>Outfits</span><b class="coins"><i class="coin"></i><em id="coinsMenu">0</em></b></button>
     </div>
     <div class="col">
       <div class="two">
         <button id="hostBtn" class="btn">Host online game</button>
         <div class="join"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="joinBtn" class="btn">Join</button></div>
       </div>
+      <div class="acctRow">
+        <button id="gBtn" class="btn gBtn hidden"><svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span id="gTxt">Sign in with Google</span></button>
+        <button id="installBtn" class="btn hidden">Install app</button>
+      </div>
+      <div id="acctIn" class="acctIn hidden"><span id="acctName"></span><button id="outBtn">Sign out</button><button id="delBtn">Delete my data</button></div>
       <div class="settings">
         <div class="seg" id="quality"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
         <label class="slider"><span>Look speed</span><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
       </div>
       <p class="help" id="help"></p>
+      <p class="help"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
     </div>
+  </div>
+</div>
+
+<div id="shop" class="screen hidden">
+  <div class="panel shopPanel">
+    <div class="shopHead"><h2>Outfits</h2><b class="coins"><i class="coin"></i><em id="coinsShop">0</em></b><div class="grow"></div><button id="shopClose" class="glass round x" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+    <div class="seg" id="shopTabs"><button data-s="head">Head</button><button data-s="body">Body</button><button data-s="jet">Jetpack</button></div>
+    <div id="shopGrid" class="grid"></div>
+    <div class="shopFoot"><div class="seg" id="shopTeam"><button data-t="blue">Blue</button><button data-t="red">Red</button></div><button id="shopAct" class="btn primary">Wear</button></div>
+    <p class="help" id="shopNote">Earn coins by playing: tags, round wins and match wins.</p>
   </div>
 </div>
 
@@ -98,6 +116,7 @@
   <div class="panel narrow">
     <h2 id="endTitle">Victory</h2>
     <p class="tag" id="endSub"></p>
+    <p class="coins endCoins hidden" id="endCoins"><i class="coin"></i><em></em></p>
     <button id="againBtn" class="btn primary">Play again</button>
     <button id="menuBtn" class="btn">Main menu</button>
   </div>

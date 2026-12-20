@@ -11,6 +11,9 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      # optional: the app's own signing key (see SIGNIN-SETUP.md). Without it a test build is made instead.
+      SIGNING: ${{ secrets.ANDROID_SIGNING }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,30 +26,81 @@ jobs:
       - name: Wrap the web game in a native Android shell (Capacitor)
         run: |
           mkdir -p app/www
-          cp -r index.html style.css *.js manifest.webmanifest vendor icons app/www/
+          cp -r index.html privacy.html style.css *.js manifest.webmanifest vendor icons app/www/
           cd app
           npm init -y >/dev/null
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7
+          # Google sign in goes in once the app has its own signing key and the Firebase file (see SIGNIN-SETUP.md)
+          if [ -n "$SIGNING" ] && [ -f ../google-services.json ]; then
+            echo "Google sign in: on"; echo "SIGNIN=1" >> "$GITHUB_ENV"
+            npm install @capacitor-firebase/authentication@7 firebase@11
+          else echo "Google sign in: off (needs the ANDROID_SIGNING secret and google-services.json)"; fi
+          # the app runs the web game as is; Capacitor's small runtime lets it reach the back button and sign in
+          cp node_modules/@capacitor/core/dist/capacitor.js www/
+          sed -i 's|<head>|<head><script src="capacitor.js"></script>|' www/index.html
           npx cap init "Paintball Park" com.paintballpark.game --web-dir www
+          test -f capacitor.config.json
+          node -e "
+            const fs = require('fs'), c = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
+            c.backgroundColor = '#0e1218'; c.android = { backgroundColor: '#0e1218' };
+            c.plugins = { FirebaseAuthentication: { skipNativeAuth: true, providers: ['google.com'] } };
+            fs.writeFileSync('capacitor.config.json', JSON.stringify(c, null, 2));"
           npx cap add android
-          # the app's own launcher icon (comic paint splat), replacing the default one
+          # launcher icon (comic paint splat) and a dark launch screen with the icon, replacing Capacitor's
+          find android/app/src/main/res -name 'splash.png' -delete
           cp -r ../android-res/* android/app/src/main/res/
-          # landscape, fullscreen game activity
+          sed -i 's|<item name="android:background">@drawable/splash</item>|<item name="android:background">@drawable/splash</item><item name="windowSplashScreenBackground">#0E1218</item>|' android/app/src/main/res/values/styles.xml
+          # full screen, screen stays on while playing
+          cp ../android-src/MainActivity.java android/app/src/main/java/com/paintballpark/game/MainActivity.java
+          # landscape game activity
           sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+          # every build gets a higher version number, so phones see it as an update
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+          if [ "$SIGNIN" = "1" ]; then
+            cp ../google-services.json android/app/
+            printf '\next {\n    rgcfaIncludeGoogle = true\n}\n' >> android/variables.gradle
+          fi
           npx cap sync android
-      - name: Build APK
+      - name: Build
         run: |
           cd app/android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../../PaintballPark.apk
+          if [ -n "$SIGNING" ]; then
+            # a signed release: the first line of the secret is the password, the rest is the key file
+            printf '%s\n' "$SIGNING" | head -n 1 | tr -d '\r\n' > "$RUNNER_TEMP/pp_pass"
+            printf '%s\n' "$SIGNING" | tail -n +2 | tr -d '\r' | base64 -d -i > "$RUNNER_TEMP/pp_release.p12"
+            export PP_STORE="$RUNNER_TEMP/pp_release.p12" PP_PASS="$(cat "$RUNNER_TEMP/pp_pass")"
+            cat >> app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv('PP_STORE'))
+                      storePassword System.getenv('PP_PASS')
+                      keyAlias 'paintballpark'
+                      keyPassword System.getenv('PP_PASS')
+                      storeType 'pkcs12'
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.release } }
+          }
+          GRADLE
+            ./gradlew assembleRelease bundleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../../PaintballPark.apk
+            cp app/build/outputs/bundle/release/app-release.aab ../../PaintballPark.aab
+            rm -f "$RUNNER_TEMP/pp_release.p12" "$RUNNER_TEMP/pp_pass"
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../../PaintballPark.apk
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: PaintballPark-apk
-          path: PaintballPark.apk
+          name: PaintballPark-android
+          path: PaintballPark.a*
       - name: Publish to Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest PaintballPark.apk --title "Paintball Park (Android)" --notes "Download PaintballPark.apk on your Android phone and open it to install. You may need to allow installs from your browser."
+          gh release create latest PaintballPark.a* --title "Paintball Park (Android)" --notes "Download PaintballPark.apk on your Android phone and open it to install. You may need to allow installs from your browser. PaintballPark.aab (when present) is the bundle the Play Store asks for."

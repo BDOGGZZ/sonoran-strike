@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- launch screen: the game's dark background with the paint splat icon in the middle -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><color android:color="#0E1218" /></item>
+    <item android:width="144dp" android:height="144dp" android:gravity="center" android:drawable="@mipmap/ic_launcher_round" />
+</layer-list>

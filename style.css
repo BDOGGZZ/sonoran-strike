@@ -43,6 +43,47 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .slider input { flex: 1; accent-color: #fff; }
 .help { margin: 0; font-size: 12px; color: rgba(255,255,255,0.5); line-height: 1.4; }
 
+/* ---------- coins, account and the outfit shop ---------- */
+.coin { display: inline-block; width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 38% 34%, #fff3a8 0 18%, #ffd21f 19% 62%, #e2a700 63%); box-shadow: inset 0 0 0 1.5px #b98600; vertical-align: -2px; }
+.coins { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 12px; background: rgba(255,255,255,0.12); font-weight: 800; font-size: 14px; }
+.coins em { font-style: normal; font-variant-numeric: tabular-nums; }
+.shopBtn { display: flex; align-items: center; justify-content: space-between; }
+.shopBtn .coins { background: rgba(0,0,0,0.22); }
+.acctRow { display: flex; gap: 10px; }
+.acctRow .btn { flex: 1; }
+.gBtn { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; font-weight: 600; }
+.gBtn:hover { background: #f2f2f2; }
+.gBtn .g { width: 20px; height: 20px; flex: none; }
+.btn.gBuy { background: #fff; color: #1f1f1f; }
+.acctIn { display: flex; align-items: center; gap: 14px; font-size: 13px; color: rgba(255,255,255,0.75); min-height: 24px; }
+.acctIn span { font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.acctIn button { font-size: 13px; color: rgba(255,255,255,0.6); text-decoration: underline; text-underline-offset: 3px; padding: 0; white-space: nowrap; }
+.help a { color: rgba(255,255,255,0.6); }
+#shop { justify-content: flex-start; background: linear-gradient(90deg, rgba(8,12,18,0.5), rgba(8,12,18,0) 55%); }
+.shopPanel { width: min(420px, 50vw); gap: 10px; }
+.shopHead { display: flex; align-items: center; gap: 12px; }
+.shopHead h2 { margin: 0; }
+.x { width: 38px; height: 38px; }
+.x svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.card { text-align: left; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 4px; min-height: 56px; transition: background 0.15s, transform 0.1s; }
+.card:active { transform: scale(0.97); }
+.card b { font-size: 14px; font-weight: 700; }
+.card span { font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.7); display: flex; align-items: center; gap: 5px; }
+.card span .coin { width: 12px; height: 12px; }
+.card span.own { color: rgba(255,255,255,0.5); }
+.card span.wear { color: #4fd17f; }
+.card.sel { background: rgba(255,255,255,0.92); color: #0e1218; }
+.card.sel span { color: rgba(14,18,24,0.65); }
+.card.sel span.wear { color: #1c9a4a; }
+.shopFoot { display: flex; gap: 10px; align-items: center; }
+.shopFoot .seg { width: 120px; flex: none; grid-template-columns: 1fr 1fr; }
+.shopFoot .btn { flex: 1; }
+#coinPop { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 62px); left: 50%; margin-left: -40px; width: 80px; justify-content: center; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 14px; background: rgba(12,16,22,0.5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-weight: 800; font-size: 15px; opacity: 0; transform: translateY(-6px); transition: opacity 0.25s, transform 0.25s; }
+#coinPop.show { opacity: 1; transform: none; }
+#coinPop em { font-style: normal; }
+.endCoins { align-self: center; margin: 0; }
+
 /* ---------- lobby ---------- */
 .lobbyHead { display: flex; align-items: center; gap: 20px; }
 #roomCode { font-size: 44px; font-weight: 800; letter-spacing: 8px; line-height: 1.05; }
@@ -162,5 +203,12 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   .menuPanel { width: min(720px, 100%); flex-direction: row; align-items: stretch; gap: 18px; }
   .menuPanel .col { flex: 1; min-width: 0; gap: 10px; justify-content: center; }
   .menuPanel .two { grid-template-columns: 1fr; }
+  .shopPanel { width: min(460px, 54vw); padding: 12px 14px; gap: 8px; }
+  .shopPanel .grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .card { min-height: 44px; padding: 6px 9px; gap: 2px; border-radius: 12px; }
+  .card b { font-size: 13px; line-height: 1.15; }
+  .shopHead h2 { font-size: 24px; }
+  .shopPanel .btn { height: 44px; }
+  #shopNote { font-size: 11px; margin: 0; }
   #menu { justify-content: center; background: rgba(8,12,18,0.25); }
 }
