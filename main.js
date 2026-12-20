@@ -144,13 +144,39 @@ function roundStartLocal() {
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = ROUND_TIME; S.lastCount = 4;
   paint.clear(); puffs.clear(); S.spec = 0; S.firing = false;
   if (S.round <= 1) S.matchCoins = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
+  if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
   if (S.round <= 1) for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; }
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
   $('sub').textContent = ''; S.specNote = ''; setSpec(''); banner('Round ' + S.round, 1.4); updateHud(true);
 }
-function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); }
+function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); if (tipsOn) { clearTimeout(tipsT); tipsT = setTimeout(hideTips, 2600); } }
+// a quick guide to the controls for someone's first two matches, shown over the countdown
+let tipsOn = false, tipsT = 0;
+function tipsWanted() { return +(localStorage.getItem('pp_tips') || 0) < 2; }
+function hideTips() { tipsOn = false; $('tips').classList.remove('show'); }
+function showTips() {
+  const n = +(localStorage.getItem('pp_tips') || 0); if (n >= 2 || !S.me) return;
+  localStorage.setItem('pp_tips', String(n + 1));
+  const el = $('tips'); el.textContent = '';
+  const add = (html, x, y, tx, ty) => { const d = document.createElement('div'); d.className = 'tipL'; d.innerHTML = html; d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.transform = 'translate(' + tx + '%,' + ty + '%)'; el.appendChild(d); };
+  if (isTouch) {
+    const r = (id) => $(id).getBoundingClientRect();
+    const st = r('stick'), fi = r('fireBtn'), je = r('jetBtn'), cr = r('crouchBtn'), ai = r('aimBtn');
+    add('<b>Move</b> with your left thumb', st.left + st.width / 2, st.top - 12, -30, -100);
+    add('<b>Drag</b> anywhere here to aim', innerWidth * 0.66, innerHeight * 0.36, -50, -50);
+    add('<b>Hold</b> to shoot', fi.left + fi.width / 2, fi.top + fi.height / 2, -50, -50); // right on the button: the buttons around it leave no room beside it
+    add('<b>Hold</b> to fly', je.left - 10, je.top + je.height / 2, -100, -50);
+    add('Crouch', cr.left - 10, cr.top + cr.height / 2, -100, -50);
+    add('Zoom', ai.left + ai.width / 2, ai.top - 10, -50, -100);
+  } else {
+    const card = document.createElement('div'); card.className = 'tipCard';
+    for (const [k, v] of [['WASD', 'move'], ['Shift', 'sprint'], ['Mouse', 'aim'], ['Click', 'shoot'], ['Right click', 'zoom'], ['Space', 'jetpack'], ['C', 'crouch'], ['Esc', 'pause and scores']]) { const a = document.createElement('b'); a.textContent = k; const b = document.createElement('span'); b.textContent = v; card.append(a, b); }
+    el.appendChild(card);
+  }
+  tipsOn = true; el.classList.add('show'); clearTimeout(tipsT); tipsT = setTimeout(hideTips, 9000);
+}
 function endRound(w) {
   if (w) S.scores[w]++;
   if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores });

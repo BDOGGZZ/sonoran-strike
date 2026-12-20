@@ -200,6 +200,13 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 
 /* touch controls */
 #touch { position: absolute; inset: 0; pointer-events: none; }
+/* first matches: little labels on each control, gone once the round is under way */
+#tips { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.5s; }
+#tips.show { opacity: 1; }
+.tipL { position: absolute; padding: 6px 11px; border-radius: 10px; background: rgba(12,16,22,0.78); color: #fff; font-size: 13px; font-weight: 750; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
+.tipL b { color: #ffd21f; font-weight: 800; }
+.tipCard { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); display: grid; grid-template-columns: auto auto; gap: 6px 18px; padding: 14px 20px; border-radius: 16px; background: rgba(12,16,22,0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 14px; white-space: nowrap; }
+.tipCard b { color: #ffd21f; font-weight: 800; text-align: right; }
 #stick { position: absolute; width: 128px; height: 128px; border-radius: 50%; background: rgba(255,255,255,0.1); left: max(36px, env(safe-area-inset-left)); bottom: max(30px, env(safe-area-inset-bottom)); opacity: 0.45; transition: opacity 0.15s; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 #stick.on { opacity: 1; }
 #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,255,255,0.55); }
