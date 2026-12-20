@@ -105,21 +105,31 @@
 </div>
 
 <div id="pause" class="screen hidden">
-  <div class="panel narrow">
-    <h2>Paused</h2>
-    <button id="resumeBtn" class="btn primary">Resume</button>
-    <button id="quitBtn" class="btn">Leave match</button>
+  <div class="panel boardPanel">
+    <div class="boardSide">
+      <h2 id="pauseTitle">Paused</h2>
+      <div class="board" id="pauseBoard"></div>
+    </div>
+    <div class="boardBtns">
+      <button id="resumeBtn" class="btn primary">Resume</button>
+      <button id="quitBtn" class="btn">Leave match</button>
+    </div>
   </div>
 </div>
 
 <div id="end" class="screen hidden">
-  <div class="panel narrow">
-    <h2 id="endTitle">Victory</h2>
-    <p class="tag" id="endSub"></p>
-    <p class="coins endCoins hidden" id="endCoins"><i class="coin"></i><em></em></p>
-    <button id="againBtn" class="btn primary">Play again</button>
-    <button id="endShopBtn" class="btn shopBtn"><span>Outfits</span><b class="coins"><i class="coin"></i><em id="coinsEnd">0</em></b></button>
-    <button id="menuBtn" class="btn">Main menu</button>
+  <div class="panel boardPanel">
+    <div class="boardSide">
+      <h2 id="endTitle">Victory</h2>
+      <p class="tag" id="endSub"></p>
+      <div class="board" id="endBoard"></div>
+    </div>
+    <div class="boardBtns">
+      <p class="coins endCoins hidden" id="endCoins"><i class="coin"></i><em></em></p>
+      <button id="againBtn" class="btn primary">Play again</button>
+      <button id="endShopBtn" class="btn shopBtn"><span>Outfits</span><b class="coins"><i class="coin"></i><em id="coinsEnd">0</em></b></button>
+      <button id="menuBtn" class="btn">Main menu</button>
+    </div>
   </div>
 </div>
 

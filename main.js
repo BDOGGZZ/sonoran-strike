@@ -82,6 +82,7 @@ const hashSeed = (s) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCo
 function makePlayer(id, name, team, isBot) {
   return { id, name, team, isBot, x: 0, z: 0, rx: 0, rz: 0, yaw: 0, ryaw: 0, pitch: 0, crouch: false, alive: true, speed: 0, vx: 0, vz: 0, avatar: null, brain: null, seed: hashSeed(name + id), lastSt: 0,
     y: 0, ry: 0, vy: 0, fuel: 1, fuelT: 0, grounded: true, jet: false, jetWant: false, // y: feet above the grass (jetpack)
+    tags: 0, outs: 0, outR: 0, credited: false, // this match's scoreboard
     outfit: { ...DEFAULT } };
 }
 function ensureAvatar(P) {
@@ -137,6 +138,7 @@ function roundStartLocal() {
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = ROUND_TIME; S.lastCount = 4;
   paint.clear(); puffs.clear(); S.spec = 0; S.firing = false;
   if (S.round <= 1) S.matchCoins = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
+  if (S.round <= 1) for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; }
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
@@ -166,11 +168,12 @@ function matchEndLocal(w) {
   if (won) earn(PAY.match);
   const bonus = won && claimDaily(); if (bonus) earn(PAY.daily);
   $('endTitle').textContent = won ? 'Victory' : 'Defeat';
-  $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins' + (bonus ? ', first win of the day' : '');
+  $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins' + (bonus ? ', daily bonus' : '');
   $('endSub').textContent = 'Blue ' + S.scores.blue + '  :  ' + S.scores.red + ' Red';
   $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
   $('menuBtn').textContent = S.online ? 'Leave' : 'Main menu';
+  renderBoard($('endBoard'));
   $('endShopBtn').classList.toggle('hidden', S.online); // spend what you just won (solo games; online, the host's lobby comes next)
   show('end'); $('sub').textContent = ''; setSpec('');
 }
@@ -229,6 +232,9 @@ function eliminate(P, killerId, point) {
 }
 function outLocal(P, K, point) {
   if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false;
+  if (P.outR !== S.round) { P.outR = S.round; P.outs++; P.credited = false; } // a late snapshot and the tag itself both land here; count it once
+  if (K && K !== P && !P.credited) { P.credited = true; K.tags++; }
+  if (S.paused) renderBoard($('pauseBoard'));
   const col = K ? TEAM[K.team].paint : 0xffffff;
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
@@ -466,7 +472,28 @@ function leaveToMenu() {
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
   paint.clear(); puffs.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu');
 }
-function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false; show('pause'); }
+function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false;
+  $('pauseTitle').textContent = S.online ? 'Scores' : 'Paused'; $('resumeBtn').textContent = S.online ? 'Back to the game' : 'Resume'; // online the match keeps going
+  renderBoard($('pauseBoard')); show('pause'); }
+// the scoreboard: both teams side by side, most tags first, with the match MVP marked
+function renderBoard(el) {
+  el.textContent = '';
+  const all = S.players.filter(p => p.team === 'blue' || p.team === 'red');
+  const rank = (a, b) => (b.tags - a.tags) || (a.outs - b.outs) || (a.isBot - b.isBot) || (a.name < b.name ? -1 : 1);
+  const top = [...all].sort(rank)[0], mvp = top && top.tags > 0 ? top : null;
+  const cell = (tag, txt) => { const c = document.createElement(tag); c.textContent = txt; return c; };
+  for (const team of ['blue', 'red']) {
+    const col = document.createElement('div'); col.className = 'tm';
+    const hd = document.createElement('div'); hd.className = 'row hd'; hd.style.setProperty('--c', TEAM[team].css);
+    hd.append(cell('span', TEAM[team].name), cell('b', 'Tags'), cell('i', 'Outs')); col.appendChild(hd);
+    for (const p of all.filter(p => p.team === team).sort(rank)) {
+      const r = document.createElement('div'); r.className = 'row pl' + (p === S.me ? ' me' : '') + (S.mode === 'game' && !S.ended && !p.alive ? ' out' : '');
+      const nm = cell('span', p.name); if (p === mvp) nm.appendChild(cell('em', 'MVP')).className = 'mvp';
+      r.append(nm, cell('b', String(p.tags)), cell('i', String(p.outs))); col.appendChild(r);
+    }
+    el.appendChild(col);
+  }
+}
 function resume() { hideScreens(); S.paused = false; lockPointer(); }
 
 // ---------------- menu wiring ----------------

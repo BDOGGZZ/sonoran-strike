@@ -87,7 +87,32 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 #coinPop { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 62px); left: 50%; margin-left: -40px; width: 80px; justify-content: center; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 14px; background: rgba(12,16,22,0.5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-weight: 800; font-size: 15px; opacity: 0; transform: translateY(-6px); transition: opacity 0.25s, transform 0.25s; }
 #coinPop.show { opacity: 1; transform: none; }
 #coinPop em { font-style: normal; }
-.endCoins { align-self: center; margin: 0; }
+.endCoins { align-self: center; margin: 0; white-space: nowrap; justify-content: center; }
+.coin { flex: none; }
+/* end of match and pause: who tagged who, next to the buttons */
+.boardPanel { width: min(700px, 100%); flex-direction: row; align-items: stretch; gap: 20px; }
+.boardSide { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; text-align: center; }
+.boardSide h2 { margin: 0; }
+.boardBtns { width: 230px; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.board { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; margin-top: 4px; }
+.board .tm { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.board .row { display: grid; grid-template-columns: 1fr 40px 40px; align-items: center; height: 28px; padding: 0 8px; border-radius: 9px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.board .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board .row b, .board .row i { text-align: right; font-style: normal; }
+.board .row i { color: rgba(255,255,255,0.55); }
+.board .hd { height: 24px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.6); }
+.board .hd span { display: flex; align-items: center; gap: 7px; }
+.board .hd span::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.board .hd b, .board .hd i { color: rgba(255,255,255,0.5); font-weight: 700; font-size: 10px; letter-spacing: 0.02em; }
+.board .pl { background: rgba(255,255,255,0.06); }
+.board .pl.me { background: rgba(255,255,255,0.16); font-weight: 750; }
+.board .pl.out span { opacity: 0.55; }
+.board .mvp { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 6px; background: #ffd21f; color: #2a1f00; font-size: 10px; font-weight: 900; letter-spacing: 0.04em; vertical-align: 1px; }
+@media (max-width: 620px) {
+  .boardPanel { flex-direction: column; width: min(420px, 100%); }
+  .boardBtns { width: auto; }
+  .board { grid-template-columns: 1fr; gap: 6px; } /* phones held upright: one team above the other, so names fit */
+}
 
 /* ---------- lobby ---------- */
 .lobbyHead { display: flex; align-items: center; gap: 20px; }
@@ -200,6 +225,8 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   .seg button { height: 30px; }
   #roomCode { font-size: 34px; }
   .team ul { min-height: 0; } .team li { height: 28px; font-size: 13px; }
+  .board .row { height: 24px; font-size: 12.5px; } .board .hd { height: 20px; } .board { gap: 8px; margin-top: 0; }
+  .boardBtns { width: 210px; gap: 8px; } .endCoins { font-size: 12.5px; padding: 5px 9px; }
   #banner { font-size: 34px; } #sub { top: calc(30% + 44px); }
   #spec { font-size: 12px; padding: 6px 12px; bottom: max(14px, env(safe-area-inset-bottom)); }
 }
