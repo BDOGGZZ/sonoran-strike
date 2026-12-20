@@ -5,6 +5,7 @@ export const SLOTS = [
   { key: 'head', name: 'Head' },
   { key: 'body', name: 'Body' },
   { key: 'jet', name: 'Jetpack' },
+  { key: 'gun', name: 'Marker' },
 ];
 export const ITEMS = {
   head: [
@@ -32,25 +33,42 @@ export const ITEMS = {
     { id: 'purple', name: 'Purple Haze', price: 250 },
     { id: 'rainbow', name: 'Rainbow', price: 600 },
   ],
+  gun: [
+    { id: 'team', name: 'Team Colors', price: 0 },
+    { id: 'stealth', name: 'Stealth', price: 250 },
+    { id: 'pearl', name: 'Pearl', price: 350 },
+    { id: 'chrome', name: 'Chrome', price: 500 },
+    { id: 'gold', name: 'Gold', price: 900 },
+  ],
 };
-export const DEFAULT = { head: 'wrap', body: 'jersey', jet: 'classic' };
+// how each marker looks: for the body, barrel, air tank and the accent rings, a lightness and saturation of the
+// team's color (or of a fixed hue, for gold), and how metal and how rough the finish is: [l, s, metal, rough, hue]
+export const MARKER_LOOKS = {
+  team: { body: [0.5, 0.7, 0.6, 0.3], barrel: [0.1, 0.35, 0.5, 0.32], tank: [0.2, 0.4, 0.3, 0.38], accent: [0.5, 0.7, 0.6, 0.3] },
+  stealth: { body: [0.075, 0.1, 0.3, 0.6], barrel: [0.05, 0.08, 0.35, 0.5], tank: [0.07, 0.08, 0.2, 0.62], accent: [0.56, 0.9, 0.3, 0.3] },
+  pearl: { body: [0.9, 0.12, 0.05, 0.2, null, 1], barrel: [0.12, 0.3, 0.5, 0.32], tank: [0.84, 0.1, 0.05, 0.25, null, 1], accent: [0.5, 0.75, 0.5, 0.3] },
+  chrome: { body: [0.93, 0.05, 0.78, 0.14], barrel: [0.8, 0.04, 0.8, 0.16], tank: [0.88, 0.05, 0.78, 0.14], accent: [0.5, 0.75, 0.5, 0.3] },
+  gold: { body: [0.62, 0.9, 1, 0.2, 0.118], barrel: [0.08, 0.1, 0.5, 0.3], tank: [0.5, 0.85, 1, 0.24, 0.11], accent: [0.74, 0.95, 1, 0.16, 0.13] },
+};
+export const DEFAULT = { head: 'wrap', body: 'jersey', jet: 'classic', gun: 'team' };
 export const START_COINS = 150;
 // coins for playing: a tag, a round your team wins, the match, and a little just for playing a round
 export const PAY = { tag: 10, round: 15, played: 5, match: 50 };
 
-const valid = (slot, id) => ITEMS[slot].some(i => i.id === id);
+const valid = (slot, id) => !!ITEMS[slot] && ITEMS[slot].some(i => i.id === id);
 export const itemOf = (slot, id) => ITEMS[slot].find(i => i.id === id) || ITEMS[slot][0];
-// an outfit travels over the network as "head.body.jet"; anything unknown falls back to the default
-export function encode(o) { return [o.head, o.body, o.jet].join('.'); }
+// an outfit travels over the network as "head.body.jet.gun"; anything missing or unknown falls back to the default
+export function encode(o) { return SLOTS.map(s => o[s.key] || DEFAULT[s.key]).join('.'); }
 export function decode(s) {
-  const [head, body, jet] = String(s || '').split('.');
-  return { head: valid('head', head) ? head : DEFAULT.head, body: valid('body', body) ? body : DEFAULT.body, jet: valid('jet', jet) ? jet : DEFAULT.jet };
+  const parts = String(s || '').split('.'), o = {};
+  SLOTS.forEach((sl, i) => { o[sl.key] = valid(sl.key, parts[i]) ? parts[i] : DEFAULT[sl.key]; });
+  return o;
 }
 // bots dress up too (so you can see what is out there), from a fixed pick so the same bot keeps its look
 export function botOutfit(seed) {
   const mix = (k) => { let h = Math.imul(seed ^ Math.imul(k, 0x9e3779b9), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
   const pick = (slot, k) => { const list = ITEMS[slot], h = mix(k); return h % 3 === 0 ? list[0].id : list[(h >>> 4) % list.length].id; }; // about a third keep the default
-  return { head: pick('head', 1), body: pick('body', 2), jet: pick('jet', 3) };
+  return { head: pick('head', 1), body: pick('body', 2), jet: pick('jet', 3), gun: pick('gun', 4) };
 }
 
 // ---------- the wallet ----------

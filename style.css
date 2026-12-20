@@ -62,6 +62,7 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 #shop { justify-content: flex-start; background: linear-gradient(90deg, rgba(8,12,18,0.5), rgba(8,12,18,0) 55%); }
 .shopPanel { width: min(420px, 50vw); gap: 10px; }
 .shopHead { display: flex; align-items: center; gap: 12px; }
+#shopTabs { grid-template-columns: repeat(4, 1fr); }
 .shopHead h2 { margin: 0; }
 .x { width: 38px; height: 38px; }
 .x svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }

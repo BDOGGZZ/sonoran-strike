@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { FIELD } from './park.js';
+import { MARKER_LOOKS } from './outfits.js';
 
 export const BALL = { speed: 70, gravity: 5.5, drag: 0.12, radius: 0.022 };
 
@@ -46,16 +47,24 @@ export class Viewmodel {
     this.kickZ = 0; this.kickR = 0; this.bobT = 0; this.swayX = 0; this.swayY = 0;
     this.setTeam(team);
   }
-  setTeam(team) {
-    while (this.gun.children.length) { const c = this.gun.children.pop(); c.geometry?.dispose(); }
-    // monochrome: everything you hold is a shade of your team's color (paint stays paint colored)
+  setTeam(team, gun = 'team') {
+    if (this.team === team && this.skin === gun) return;
+    this.team = team; this.skin = gun;
+    while (this.gun.children.length) { const c = this.gun.children.pop(); c.geometry?.dispose(); c.material?.dispose(); }
+    // monochrome: everything you hold is a shade of your team's color (paint stays paint colored);
+    // the marker's own parts follow its skin (stealth, pearl, chrome, gold)
     const hue = (() => { const h = {}; new THREE.Color(team.color).getHSL(h); return h.h; })();
     const tone = (l, sat = 0.55) => new THREE.Color().setHSL(hue, sat, l, THREE.SRGBColorSpace);
-    const body = new THREE.MeshStandardMaterial({ color: tone(0.5, 0.7), metalness: 0.6, roughness: 0.3, envMapIntensity: 1.2 });
-    const black = new THREE.MeshStandardMaterial({ color: tone(0.1, 0.35), metalness: 0.5, roughness: 0.32 });
+    const look = MARKER_LOOKS[gun] || MARKER_LOOKS.team;
+    const finish = (p, env = 1.2) => {
+      const o = { color: new THREE.Color().setHSL(p[4] ?? hue, p[1], p[0], THREE.SRGBColorSpace), metalness: p[2], roughness: p[3], envMapIntensity: env };
+      return p[5] ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: 0.08 }) : new THREE.MeshStandardMaterial(o);
+    };
+    const body = finish(look.body), accent = finish(look.accent);
+    const black = finish(look.barrel, 1);
     const rubber = new THREE.MeshStandardMaterial({ color: tone(0.13, 0.3), metalness: 0, roughness: 0.85 });
     const silver = new THREE.MeshStandardMaterial({ color: tone(0.78, 0.35), metalness: 0.85, roughness: 0.22 });
-    const tankM = new THREE.MeshStandardMaterial({ color: tone(0.2, 0.4), metalness: 0.3, roughness: 0.38 });
+    const tankM = finish(look.tank, 1);
     const smoke = new THREE.MeshPhysicalMaterial({ color: tone(0.62, 0.3), metalness: 0, roughness: 0.06, transparent: true, opacity: 0.3, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 });
     const lid = new THREE.MeshStandardMaterial({ color: tone(0.14, 0.35), metalness: 0.2, roughness: 0.4 });
     const paint = new THREE.MeshStandardMaterial({ color: team.paint, roughness: 0.18, emissive: team.paint, emissiveIntensity: 0.12 });
@@ -81,13 +90,13 @@ export class Viewmodel {
     // barrel: wider back, long front with porting and a crowned tip
     add(alongZ(new THREE.CylinderGeometry(0.0148, 0.0148, 0.085, 48)).translate(0, 0.024, -0.205), black);
     add(alongZ(new THREE.CylinderGeometry(0.0118, 0.0124, 0.25, 48)).translate(0, 0.024, -0.37), black);
-    for (let i = 0; i < 6; i++) add(new THREE.TorusGeometry(0.0121, 0.0012, 8, 40).translate(0, 0.024, -(0.41 + i * 0.011)), body);
+    for (let i = 0; i < 6; i++) add(new THREE.TorusGeometry(0.0121, 0.0012, 8, 40).translate(0, 0.024, -(0.41 + i * 0.011)), accent);
     add(new THREE.TorusGeometry(0.0108, 0.0022, 10, 40).translate(0, 0.024, -0.495), black);
     add(new THREE.TorusGeometry(0.0152, 0.0016, 8, 40).translate(0, 0.024, -0.163), silver);
     // air: regulator and a carbon tank running back under your arm
     add(alongZ(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 40)).translate(0, -0.1, 0.06), silver);
     add(alongZ(new THREE.CapsuleGeometry(0.034, 0.17, 10, 48)).translate(0, -0.1, 0.2), tankM);
-    add(alongZ(new THREE.CylinderGeometry(0.0345, 0.0345, 0.03, 48)).translate(0, -0.1, 0.14), body);
+    add(alongZ(new THREE.CylinderGeometry(0.0345, 0.0345, 0.03, 48)).translate(0, -0.1, 0.14), accent);
     add(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 24).translate(0, -0.086, 0.035), silver);
 
     // right hand around the grip, index finger on the trigger
@@ -118,6 +127,8 @@ export class Viewmodel {
     const ink = new THREE.MeshBasicMaterial({ color: 0x020305, side: THREE.BackSide });
     ink.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * 0.0014;'); };
     for (const m of [...this.gun.children]) { if (m.material === smoke || m.material === paint) continue; const o = new THREE.Mesh(m.geometry, ink); o.renderOrder = m.renderOrder - 1; this.gun.add(o); }
+    // the hands and sleeves (and their outlines), hidden when the marker is shown on its own in the shop
+    this.hands = this.gun.children.filter(m => m.material === glove || m.material === sleeve || m.material === cuff || (m.material === ink && [glove, sleeve, cuff].some(h => this.gun.children.some(o => o.material === h && o.geometry === m.geometry))));
     this.gun.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
     this.muzzleLocal = new THREE.Vector3(0, 0.024, -0.5);
   }
@@ -131,6 +142,18 @@ export class Viewmodel {
     this.swayY += (Math.max(-0.02, Math.min(0.02, lookDY * 0.0006)) - this.swayY) * Math.min(1, dt * 8);
     this.gun.position.set(0.19 - 0.1 * zoom + (Math.sin(this.bobT) * amp + this.swayX) * (1 - 0.6 * zoom), -0.235 + 0.03 * zoom - Math.abs(Math.cos(this.bobT)) * amp * 0.8 + this.swayY - crouch * 0.008, -0.5 + this.kickZ);
     this.gun.rotation.set(0.04 + this.kickR, -0.05 + this.swayX * 0.6, Math.sin(this.bobT) * amp * 1.5);
+    for (const h of this.hands) h.visible = true;
+    this.light(mainCam, env, sunDir);
+  }
+  // the shop: the marker on its own, turning on a stand, centered at x (meters, in view space)
+  showcase(mainCam, env, sunDir, x, spin) {
+    for (const h of this.hands) h.visible = false;
+    this.gun.rotation.set(0.2, spin, 0);
+    const c = new THREE.Vector3(0, 0.02, -0.13).applyEuler(this.gun.rotation); // the middle of the marker stays on the axis
+    this.gun.position.set(x - c.x, -0.05 - c.y, -1.02 - c.z);
+    this.light(mainCam, env, sunDir);
+  }
+  light(mainCam, env, sunDir) {
     // light and reflections follow the world as you turn
     const inv = mainCam.quaternion.clone().invert();
     this.sun.position.copy(sunDir).applyQuaternion(inv).multiplyScalar(5); this.sun.target.position.set(0, 0, 0);

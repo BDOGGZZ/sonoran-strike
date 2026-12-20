@@ -399,7 +399,7 @@ function applyRoster(m) {
     let P = byId(e.id);
     if (!P) { P = makePlayer(e.id, e.name, e.team, !!e.bot); P.seed = e.seed; S.players.push(P); }
     if (e.id === S.myId) S.me = P;
-    P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team]); }
+    P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
     if (S.mode !== 'game') P.alive = !!e.alive;
   }
   S.fill = !!m.fill; if (m.sc) S.scores = m.sc;
@@ -430,7 +430,7 @@ function goFullscreen() {
 function lockPointer() { if (!isTouch && S.mode === 'game') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } }
 function enterGame() {
   S.mode = 'game'; S.paused = false; S.ended = false; hideScreens(); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
-  if (S.me) vm.setTeam(TEAM[S.me.team]);
+  if (S.me) vm.setTeam(TEAM[S.me.team], S.me.outfit.gun);
   for (const p of S.players) ensureAvatar(p);
   S.phase = 'idle'; updateHud(true);
 }
@@ -506,7 +506,7 @@ $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn
 $('toBlue').onclick = () => switchTeam('blue'); $('toRed').onclick = () => switchTeam('red');
 function switchTeam(team) {
   if (!S.me) return;
-  if (S.host) { if (S.players.filter(p => !p.isBot && p.team === team).length >= MAX_HUMANS) return; S.me.team = team; vm.setTeam(TEAM[team]); hostRoster(); placeTeams(); sendRoster(); }
+  if (S.host) { if (S.players.filter(p => !p.isBot && p.team === team).length >= MAX_HUMANS) return; S.me.team = team; vm.setTeam(TEAM[team], S.me.outfit.gun); hostRoster(); placeTeams(); sendRoster(); }
   else S.net.toHost({ t: 'team', team });
 }
 $('fill').onchange = (e) => { if (!S.host) return; S.fill = e.target.checked; hostRoster(); placeTeams(); sendRoster(); };
@@ -560,7 +560,7 @@ function renderShop() {
 $('shopBtn').onclick = () => { sfx.unlock(); openShop(); };
 $('shopClose').onclick = () => closeShop();
 // on the jetpack tab the player turns around so you can see the pack and its flame
-const facing = (slot) => slot === 'jet' ? Math.PI - 0.55 : 0.45;
+const facing = (slot) => slot === 'jet' ? Math.PI - 0.55 : slot === 'gun' ? -Math.PI / 2 + 0.5 : 0.45;
 for (const b of $('shopTabs').querySelectorAll('button')) b.onclick = () => {
   if (b.dataset.s === shop.slot) return;
   const was = facing(shop.slot); shop.slot = b.dataset.s; shop.sel = wallet.eq[shop.slot];
@@ -595,7 +595,14 @@ function updateShop(dt) {
   shop.t += dt;
   if (!shop.drag) { shop.vel *= Math.exp(-3 * dt); shop.spin += (shop.vel + 0.25) * dt; }
   if (shop.turn) { const k = shop.turn * Math.min(1, dt * 6); shop.spin += k; shop.turn -= k; if (Math.abs(shop.turn) < 0.002 || shop.drag) shop.turn = 0; } // a quick smooth turn
-  const fly = shop.slot === 'jet', A = shop.avatar;
+  const fly = shop.slot === 'jet', A = shop.avatar, gun = shop.slot === 'gun';
+  A.group.visible = !gun;
+  if (gun) { // the marker on its own, turning on a stand in the open space beside the panel
+    vm.setTeam(TEAM[shop.team], shop.sel);
+    const W = innerWidth, panel = $('shop').querySelector('.shopPanel').getBoundingClientRect(), cx = (Math.min(W, panel.right) + W) / 2;
+    const half = Math.tan(THREE.MathUtils.degToRad(vm.camera.fov) / 2) * vm.camera.aspect * 0.82;
+    vm.showcase(camera, scene.environment, park.sunDir, (cx / W * 2 - 1) * half, shop.spin);
+  }
   shop.hover = (shop.hover || 0) + ((fly ? 0.55 + Math.sin(shop.t * 2.2) * 0.06 : 0) - (shop.hover || 0)) * Math.min(1, dt * 4);
   A.update(dt, { x: shop.at.x, y: shop.hover, z: shop.at.z, yaw: shop.at.yaw + shop.spin, pitch: 0, crouch: false, speed: 0, air: shop.hover > 0.08, jet: fly });
   if (fly && A.group.visible) {
@@ -939,8 +946,8 @@ function frame() {
     view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5);
     if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4) applyFov(); }
   updateCamera(dt);
-  const showVM = S.mode === 'game' && S.me && S.me.alive;
-  if (showVM) vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.grounded ? S.me.speed || 0 : 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
+  const showVM = (S.mode === 'game' && S.me && S.me.alive) || (shop.open && shop.slot === 'gun');
+  if (showVM && S.mode === 'game') vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.grounded ? S.me.speed || 0 : 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;
   if (comic) comic.render(scene, camera); else { renderer.clear(); renderer.render(scene, camera); }
   renderer.render(tagScene, camera); // name tags: after the comic pass so ink lines never cut through them

@@ -10,7 +10,7 @@ service cloud.firestore {
         && request.resource.data.coins is int
         && request.resource.data.coins >= 0 && request.resource.data.coins <= 1000000
         && request.resource.data.owned is list && request.resource.data.owned.size() <= 100
-        && request.resource.data.eq is map && request.resource.data.eq.size() <= 3
+        && request.resource.data.eq is map && request.resource.data.eq.size() <= 8
         && request.resource.data.updated is int;
     }
     // everything else is closed
