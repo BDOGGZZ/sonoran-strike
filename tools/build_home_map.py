@@ -202,7 +202,8 @@ for bi, (code, ang, rects, front, h) in enumerate(binfo):
         if math.hypot(px - gx - (endx - gx) * 0.5, pz - gz - (endz - gz) * 0.5) < 4: continue
         if not free(Point(px, pz), 1.4): continue
         kind = rng.choices(['palm', 'tree', 'shrub', 'saguaro', 'olive'], [3, 3, 4, 1, 2])[0]
-        trees.append([round(px, 1), round(pz, 1), kind[0], round(rng.uniform(0.75, 1.3), 2)])
+        code = {'palm': 'p', 'tree': 't', 'shrub': 'b', 'saguaro': 's', 'olive': 'o'}[kind]
+        trees.append([round(px, 1), round(pz, 1), code, round(rng.uniform(0.75, 1.3), 2)])
 
 # ---------- approximate lot walls: Voronoi edges between houses, behind the front of the houses ----------
 from shapely.ops import voronoi_diagram

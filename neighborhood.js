@@ -69,16 +69,21 @@ export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,.
 class Batch {
   constructor(geo, mat) { this.geo = geo; this.mat = mat; this.items = []; }
   add(x, y, z, sx, sy, sz, ry = 0, color = 0xffffff) { this.items.push([x, y, z, sx, sy, sz, ry, color]); }
-  build(scene, { cast = true, receive = true } = {}) {
+  // near: { x, z, r } splits the batch so only items near the play area cast shadows
+  build(scene, { cast = true, receive = true, near = null } = {}) {
     if (!this.items.length) return null;
-    const im = new THREE.InstancedMesh(this.geo, this.mat, this.items.length);
+    const sets = near && cast ? [this.items.filter(it => Math.hypot(it[0] - near.x, it[2] - near.z) < near.r), this.items.filter(it => Math.hypot(it[0] - near.x, it[2] - near.z) >= near.r)] : [this.items];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
-    this.items.forEach((it, i) => {
-      e.set(0, it[6], 0); q.setFromEuler(e); p.set(it[0], it[1], it[2]); s.set(it[3], it[4], it[5]);
-      m.compose(p, q, s); im.setMatrixAt(i, m); im.setColorAt(i, c.set(it[7]));
+    sets.forEach((items, si) => {
+      if (!items.length) return;
+      const im = new THREE.InstancedMesh(this.geo, this.mat, items.length);
+      items.forEach((it, i) => {
+        e.set(0, it[6], 0); q.setFromEuler(e); p.set(it[0], it[1], it[2]); s.set(it[3], it[4], it[5]);
+        m.compose(p, q, s); im.setMatrixAt(i, m); im.setColorAt(i, c.set(it[7]));
+      });
+      im.castShadow = cast && si === 0; im.receiveShadow = receive; im.frustumCulled = false;
+      scene.add(im);
     });
-    im.castShadow = cast; im.receiveShadow = receive; im.frustumCulled = false;
-    scene.add(im); return im;
   }
 }
 
@@ -242,7 +247,7 @@ export class Neighborhood {
     };
     this.B = B;
     // roofs, cars and plants use merged custom geometry with vertex colors
-    this.roofPos = []; this.roofCol = [];
+    this.roofPos = []; this.roofCol = []; this.roofPosFar = []; this.roofColFar = [];
     this.buildRoads(D);
     this.buildAreas(D);
     this.buildBuildings(D, r);
@@ -255,11 +260,14 @@ export class Neighborhood {
     this.cityFill(r);
     this.traffic(D, r);
     const roofMat = surface(std({ vertexColors: true, roughness: 0.78, flatShading: true }), { scale: 0.8, strength: 0.3, tiles: true });
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute('position', new THREE.Float32BufferAttribute(this.roofPos, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(this.roofCol, 3)); rg.computeVertexNormals();
-    const roofs = new THREE.Mesh(rg, roofMat); roofs.castShadow = q !== 'low'; roofs.receiveShadow = true; this.scene.add(roofs);
-    const noCast = new Set(['water', 'coping', 'gravel', 'lawn', 'garage', 'glass', 'frame', 'lamp']);
-    for (const k in B) B[k].build(this.scene, { cast: q !== 'low' && !noCast.has(k), receive: true });
+    for (const [pos, col, cast] of [[this.roofPos, this.roofCol, q !== 'low'], [this.roofPosFar, this.roofColFar, false]]) {
+      if (!pos.length) continue;
+      const rg = new THREE.BufferGeometry();
+      rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); rg.computeVertexNormals();
+      const roofs = new THREE.Mesh(rg, roofMat); roofs.castShadow = cast; roofs.receiveShadow = true; roofs.frustumCulled = false; this.scene.add(roofs);
+    }
+    const noCast = new Set(['water', 'coping', 'gravel', 'lawn', 'garage', 'glass', 'frame', 'lamp']), near = { x: this.hx, z: this.hz, r: 300 };
+    for (const k in B) B[k].build(this.scene, { cast: q !== 'low' && !noCast.has(k), receive: true, near });
     this.buildMap(D);
   }
 
@@ -364,11 +372,11 @@ export class Neighborhood {
     const P = (u, v, h) => [cx + u * c - v * s, baseY + h, cz + u * s + v * c];
     const a = P(-l / 2, -d / 2, 0), b = P(l / 2, -d / 2, 0), e = P(l / 2, d / 2, 0), f = P(-l / 2, d / 2, 0), r1 = P(-rl, 0, rise), r2 = P(rl, 0, rise);
     const tris = [[a, r1, r2], [a, r2, b], [b, r2, e], [e, r2, r1], [e, r1, f], [f, r1, a]];
-    const col = new THREE.Color(color);
-    for (const t of tris) for (const p of t) { this.roofPos.push(...p); this.roofCol.push(col.r, col.g, col.b); }
+    const col = new THREE.Color(color), far = Math.hypot(cx - this.hx, cz - this.hz) > 300;
+    const PO = far ? this.roofPosFar : this.roofPos, CO = far ? this.roofColFar : this.roofCol;
+    for (const t of tris) for (const p of t) { PO.push(...p); CO.push(col.r, col.g, col.b); }
     // dark underside (soffit) so the overhang reads from below
-    const u = [[a, b, e], [a, e, f]], sc = col.clone().multiplyScalar(0.35);
-    for (const t of u) for (const p of t) { this.roofPos.push(p[0], p[1] - 0.02, p[2]); this.roofCol.push(sc.r, sc.g, sc.b); }
+    if (!far) { const u = [[a, b, e], [a, e, f]], sc = col.clone().multiplyScalar(0.35); for (const t of u) for (const p of t) { PO.push(p[0], p[1] - 0.02, p[2]); CO.push(sc.r, sc.g, sc.b); } }
     return rise;
   }
 
@@ -498,10 +506,10 @@ export class Neighborhood {
     };
     // palm crown: drooping fronds radiating from the top
     const fronds = [];
-    for (let i = 0; i < 14; i++) {
-      const a = i / 14 * Math.PI * 2 + (i % 2) * 0.2, up = i % 3 === 0 ? 0.5 : i % 3 === 1 ? 0.1 : -0.25;
+    for (let i = 0; i < 11; i++) {
+      const a = i / 11 * Math.PI * 2 + (i % 2) * 0.2, up = i % 3 === 0 ? 0.5 : i % 3 === 1 ? 0.1 : -0.25;
       const shape = new THREE.Shape(); shape.moveTo(0, -0.05); shape.quadraticCurveTo(1.6, -0.55, 3.2, 0); shape.quadraticCurveTo(1.6, 0.55, 0, 0.05);
-      const g = new THREE.ShapeGeometry(shape, 6); g.rotateX(-Math.PI / 2);
+      const g = new THREE.ShapeGeometry(shape, 4); g.rotateX(-Math.PI / 2);
       const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const x = p.getX(k); p.setY(k, up * x - 0.12 * x * x + Math.abs(p.getZ(k)) * 0.4); }
       g.rotateY(a); g.computeVertexNormals(); fronds.push(g);
     }
@@ -510,12 +518,12 @@ export class Neighborhood {
     { const p = trunk.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k), ring = 1 + 0.08 * Math.abs(Math.sin(y * 40)); p.setX(k, p.getX(k) * ring); p.setZ(k, p.getZ(k) * ring); } trunk.computeVertexNormals(); }
     // broadleaf / mesquite tree canopy: lumpy blobs
     const blobs = [];
-    for (let i = 0; i < 5; i++) { const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const f = 0.85 + Math.random() * 0.3; p.setXYZ(k, p.getX(k) * f, p.getY(k) * f * 0.8, p.getZ(k) * f); } const a = i * 1.3; g.translate(i ? Math.cos(a) * 1.1 : 0, i ? 0.2 + Math.random() * 0.5 : 0.5, i ? Math.sin(a) * 1.1 : 0); g.computeVertexNormals(); blobs.push(g); }
+    for (let i = 0; i < 4; i++) { const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const f = 0.85 + Math.random() * 0.3; p.setXYZ(k, p.getX(k) * f, p.getY(k) * f * 0.8, p.getZ(k) * f); } const a = i * 2.1; g.translate(i ? Math.cos(a) * 1.1 : 0, i ? 0.2 + Math.random() * 0.5 : 0.5, i ? Math.sin(a) * 1.1 : 0); g.computeVertexNormals(); blobs.push(g); }
     const canopy = merge(blobs);
-    const sag = merge([new THREE.CylinderGeometry(0.32, 0.36, 5, 10).translate(0, 2.5, 0), new THREE.SphereGeometry(0.32, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 5, 0),
-      new THREE.CylinderGeometry(0.22, 0.22, 1.2, 8).rotateZ(Math.PI / 2).translate(0.75, 2.2, 0), new THREE.CylinderGeometry(0.22, 0.22, 1.8, 8).translate(1.3, 3.0, 0), new THREE.SphereGeometry(0.22, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(1.3, 3.9, 0),
-      new THREE.CylinderGeometry(0.2, 0.2, 1.0, 8).rotateZ(Math.PI / 2).translate(-0.65, 2.8, 0), new THREE.CylinderGeometry(0.2, 0.2, 1.4, 8).translate(-1.1, 3.4, 0), new THREE.SphereGeometry(0.2, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(-1.1, 4.1, 0)]);
-    return { crown, trunk, canopy, sag, blob: new THREE.IcosahedronGeometry(1, 1) };
+    const sag = merge([new THREE.CylinderGeometry(0.32, 0.36, 5, 8, 1, true).translate(0, 2.5, 0), new THREE.SphereGeometry(0.32, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 5, 0),
+      new THREE.CylinderGeometry(0.22, 0.22, 1.2, 6, 1, true).rotateZ(Math.PI / 2).translate(0.75, 2.2, 0), new THREE.CylinderGeometry(0.22, 0.22, 1.8, 6, 1, true).translate(1.3, 3.0, 0), new THREE.SphereGeometry(0.22, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2).translate(1.3, 3.9, 0),
+      new THREE.CylinderGeometry(0.2, 0.2, 1.0, 6, 1, true).rotateZ(Math.PI / 2).translate(-0.65, 2.8, 0), new THREE.CylinderGeometry(0.2, 0.2, 1.4, 6, 1, true).translate(-1.1, 3.4, 0), new THREE.SphereGeometry(0.2, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2).translate(-1.1, 4.1, 0)]);
+    return { crown, trunk, canopy, sag, blob: new THREE.IcosahedronGeometry(1, 0) };
   }
   buildPlants(D, r) {
     const G = this.plantGeos(), std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
@@ -531,10 +539,10 @@ export class Neighborhood {
       const y = this.y(x, z), rot = r() * 6.28;
       if (kind === 'p') { const h = (7 + r() * 6) * s; P.trunk.add(x, y, z, 1, h, 1, 0, 0xffffff); P.crown.add(x, y + h - 0.2, z, s, s, s, rot, pick(r, [0x4f6a2a, 0x5a7430, 0x627a34])); if (d < this.play.maxx - this.hx + 20) this.addBox(x, z, 0.3, 0.3, 0, y, h, true); }
       else if (kind === 't' || kind === 'o') { const big = kind === 't' ? 1.5 : 1.05, h = 2.2 * s * big; P.stem.add(x, y, z, s * big, h, s * big, 0, 0xffffff); P.canopy.add(x, y + h + 0.6 * s * big, z, 1.7 * s * big, 1.5 * s * big, 1.7 * s * big, rot, kind === 't' ? pick(r, [0x5f7a34, 0x6b8038, 0x55702e]) : pick(r, [0x7a8a5a, 0x84926a])); if (d < this.play.maxx - this.hx + 20) this.addBox(x, z, 0.25, 0.25, 0, y, h, true); }
-      else if (kind === 's') { P.saguaro_ = 1; P.sag.add(x, y, z, s, s * (0.9 + r() * 0.5), s, rot, 0xffffff); }
+      else if (kind === 's') { P.sag.add(x, y, z, s, s * (0.9 + r() * 0.5), s, rot, 0xffffff); }
       else P.shrub.add(x, y + 0.35 * s, z, 0.9 * s, 0.65 * s, 0.9 * s, rot, pick(r, [0x6a7a34, 0x7a8a44, 0x5d6d30, 0x8a7a4a, 0x9a5a7a]));
     }
-    for (const k in P) if (P[k] instanceof Batch) P[k].build(this.scene, { cast: this.q !== 'low' && k !== 'shrub', receive: true });
+    for (const k in P) if (P[k] instanceof Batch) P[k].build(this.scene, { cast: this.q !== 'low' && k !== 'shrub', receive: true, near: { x: this.hx, z: this.hz, r: 280 } });
   }
 
   // ---------- cars ----------
@@ -549,7 +557,7 @@ export class Neighborhood {
     const truckBody = [-2.75, 0.45, 2.75, 0.45, 2.8, 0.8, 2.65, 1.12, 1.55, 1.18, -2.75, 1.18, -2.8, 0.8];
     const truckCab = [1.5, 1.14, 0.85, 1.85, -0.75, 1.85, -0.8, 1.14];
     const mk = (body, cab, w) => ({ body: ext(body, w - 0.12), cab: ext(cab, w - 0.26) });
-    const wheel = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14); wheel.rotateX(Math.PI / 2);
+    const wheel = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 10); wheel.rotateX(Math.PI / 2);
     const lights = new THREE.BoxGeometry(1, 0.12, 0.05);
     this._carGeos = { sedan: mk(sedanBody, sedanCab, 1.82), suv: mk(suvBody, suvCab, 1.92), truck: mk(truckBody, truckCab, 1.98), wheel, lights };
     this._carGeos.sedan.wb = [1.42, 1.45, 0.34]; this._carGeos.suv.wb = [1.5, 1.5, 0.36]; this._carGeos.truck.wb = [1.9, 1.75, 0.38];

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { makePerson } from './neighborhood.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 const metal = new THREE.MeshStandardMaterial({ color: 0x24262a, metalness: 0.75, roughness: 0.38 });
 const polymer = new THREE.MeshStandardMaterial({ color: 0x8a7352, metalness: 0.05, roughness: 0.72 });
@@ -209,9 +210,17 @@ export class Pickup {
       }
       for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.07, 6), P.brass); b.position.set(-0.05 + i * 0.025, 0.21, 0.1); b.rotation.x = 0.3; g.add(b); }
     }
-    g.traverse(c => { if (c.isMesh) c.castShadow = true; });
-    g.position.y = 0.45; this.inner = g;
-    this.group = new THREE.Group(); this.group.add(g);
+    // merge all the little parts into one mesh (one draw per material), shared by every pickup of this kind
+    if (!PK['geo_' + kind]) {
+      g.updateMatrixWorld(true); const byMat = new Map();
+      g.traverse(c => { if (!c.isMesh) return; const geo = c.geometry.clone().applyMatrix4(c.matrixWorld); const ng = geo.index ? geo.toNonIndexed() : geo; for (const k of Object.keys(ng.attributes)) if (!['position', 'normal', 'uv'].includes(k)) ng.deleteAttribute(k); (byMat.get(c.material) || byMat.set(c.material, []).get(c.material)).push(ng); });
+      const mats = [...byMat.keys()], parts = mats.map(m => mergeGeometries(byMat.get(m)));
+      PK['geo_' + kind] = mergeGeometries(parts, true); PK['mats_' + kind] = mats;
+    }
+    const merged = new THREE.Mesh(PK['geo_' + kind], PK['mats_' + kind]); merged.castShadow = true;
+    const holder = new THREE.Group(); holder.add(merged);
+    holder.position.y = 0.45; this.inner = holder;
+    this.group = new THREE.Group(); this.group.add(holder);
     const col = health ? 0x60ff80 : 0xffc040;
     this.beamMat = new THREE.MeshBasicMaterial({ map: beamTex(), color: col, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 6, 10, 1, true), this.beamMat); beam.position.y = 3; this.group.add(beam);
