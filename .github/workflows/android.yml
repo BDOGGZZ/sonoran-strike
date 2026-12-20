@@ -11,9 +11,6 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    env:
-      # optional: the app's own signing key (see SIGNIN-SETUP.md). Without it a test build is made instead.
-      SIGNING: ${{ secrets.ANDROID_SIGNING }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,6 +21,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Wrap the web game in a native Android shell (Capacitor)
+        env:
+          # the app's own signing key is optional (see SIGNIN-SETUP.md); without it a test build is made instead
+          HAS_SIGNING: ${{ secrets.ANDROID_SIGNING != '' }}
         run: |
           mkdir -p app/www
           cp -r index.html privacy.html style.css *.js manifest.webmanifest vendor icons app/www/
@@ -31,7 +31,7 @@ jobs:
           npm init -y >/dev/null
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7
           # Google sign in goes in once the app has its own signing key and the Firebase file (see SIGNIN-SETUP.md)
-          if [ -n "$SIGNING" ] && [ -f ../google-services.json ]; then
+          if [ "$HAS_SIGNING" = "true" ] && [ -f ../google-services.json ]; then
             echo "Google sign in: on"; echo "SIGNIN=1" >> "$GITHUB_ENV"
             npm install @capacitor-firebase/authentication@7 firebase@11
           else echo "Google sign in: off (needs the ANDROID_SIGNING secret and google-services.json)"; fi
@@ -63,14 +63,17 @@ jobs:
           fi
           npx cap sync android
       - name: Build
+        env:
+          SIGNING: ${{ secrets.ANDROID_SIGNING }}
         run: |
           cd app/android
           chmod +x gradlew
+          # package servers sometimes answer "too many requests": wait and try again
+          gradle_retry() { for i in 1 2 3; do ./gradlew "$@" --no-daemon && return 0; echo "retrying in $((i * 40))s"; sleep $((i * 40)); done; return 1; }
           if [ -n "$SIGNING" ]; then
-            # a signed release: the first line of the secret is the password, the rest is the key file
-            printf '%s\n' "$SIGNING" | head -n 1 | tr -d '\r\n' > "$RUNNER_TEMP/pp_pass"
-            printf '%s\n' "$SIGNING" | tail -n +2 | tr -d '\r' | base64 -d -i > "$RUNNER_TEMP/pp_release.p12"
-            export PP_STORE="$RUNNER_TEMP/pp_release.p12" PP_PASS="$(cat "$RUNNER_TEMP/pp_pass")"
+            # a signed release: the secret is one line, the password, a colon, then the key file in base64
+            export PP_STORE="$RUNNER_TEMP/pp_release.p12" PP_PASS="${SIGNING%%:*}"
+            printf '%s' "${SIGNING#*:}" | tr -d ' \r\n' | base64 -d > "$PP_STORE"
             cat >> app/build.gradle <<'GRADLE'
 
           android {
@@ -86,12 +89,12 @@ jobs:
               buildTypes { release { signingConfig signingConfigs.release } }
           }
           GRADLE
-            ./gradlew assembleRelease bundleRelease --no-daemon
+            gradle_retry assembleRelease bundleRelease
             cp app/build/outputs/apk/release/app-release.apk ../../PaintballPark.apk
             cp app/build/outputs/bundle/release/app-release.aab ../../PaintballPark.aab
-            rm -f "$RUNNER_TEMP/pp_release.p12" "$RUNNER_TEMP/pp_pass"
+            rm -f "$PP_STORE"
           else
-            ./gradlew assembleDebug --no-daemon
+            gradle_retry assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../../PaintballPark.apk
           fi
       - uses: actions/upload-artifact@v4

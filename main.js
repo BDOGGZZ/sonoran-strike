@@ -66,7 +66,7 @@ const game = { get players() { return S.players; }, park, shoot: (P, dir) => sho
 
 // ---------------- coins, outfits and the Google account ----------------
 const wallet = new Wallet(), account = new Account(wallet);
-function showCoins() { const c = String(wallet.coins); $('coinsMenu').textContent = c; $('coinsShop').textContent = c; }
+function showCoins() { const c = String(wallet.coins); $('coinsMenu').textContent = c; $('coinsShop').textContent = c; $('coinsEnd').textContent = c; }
 wallet.onChange = () => { showCoins(); account.save(); };
 let coinT = 0, coinAdd = 0;
 function earn(n) {
@@ -166,6 +166,7 @@ function matchEndLocal(w) {
   $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
   $('menuBtn').textContent = S.online ? 'Leave' : 'Main menu';
+  $('endShopBtn').classList.toggle('hidden', S.online); // spend what you just won (solo games; online, the host's lobby comes next)
   show('end'); $('sub').textContent = ''; setSpec('');
 }
 function hostPhases(dt) {
@@ -516,6 +517,7 @@ $('resumeBtn').onclick = () => resume();
 $('quitBtn').onclick = () => leaveToMenu();
 $('againBtn').onclick = () => { if (S.online) { if (S.host) { S.net.broadcast({ t: 'lobby' }); showLobby(); } } else { enterGame(); lockPointer(); startMatch(); } };
 $('menuBtn').onclick = () => leaveToMenu();
+$('endShopBtn').onclick = () => { leaveToMenu(); openShop(); };
 // ---------------- the outfit shop ----------------
 // your player stands in the park beside the menu; tap an item to try it on, then wear it or buy it
 const SHOP_AT = { x: 24, z: 6, yaw: Math.PI * 0.65 }; // on the lawn beside the field, facing the sun, with trees and hills behind

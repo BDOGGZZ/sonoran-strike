@@ -62,7 +62,7 @@ The Android app signs in with Google's own sign in sheet, which needs two more t
    anywhere public. Without it you cannot release updates that install over the old app.
 2. On GitHub open this repo, then **Settings**, then **Secrets and variables**, then **Actions**.
 3. Tap **New repository secret**. Name: `ANDROID_SIGNING`. Value: everything in `ANDROID_SIGNING.txt`
-   (both the first line and the long block under it). Tap **Add secret**.
+   (it is one long line; copy all of it). Tap **Add secret**.
 
 From the next build on, the Android app is a proper signed release, and an Android App Bundle
 (`PaintballPark.aab`, the file the Play Store wants) is published next to the APK. Phones that have the
