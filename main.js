@@ -241,12 +241,30 @@ function localFire() {
 // ---------------- online messages ----------------
 function setupNet() {
   const net = S.net = new Net();
-  net.onMessage = (from, m) => { if (m && typeof m === 'object') (S.host ? hostMsg : clientMsg)(from, m); };
+  net.onMessage = (from, m) => { seen.set(from, performance.now()); if (m && typeof m === 'object' && m.t !== 'hb') (S.host ? hostMsg : clientMsg)(from, m); };
   net.onJoin = () => {};
   net.onLeave = (id) => { const P = byId(id); if (P) { toast(P.name + ' left'); removePlayer(P); if (S.mode === 'lobby') { hostRoster(); placeTeams(); } sendRoster(); } };
-  net.onClosed = () => { if (S.mode !== 'menu') { toast('The host ended the game'); leaveToMenu(); } };
+  net.onClosed = (why) => { if (S.mode !== 'menu') { toast(why || 'The host ended the game'); leaveToMenu(); } };
+  seen.clear(); lastHb = 0;
   return net;
 }
+// heartbeat: phones can drop a connection without saying so (screen locked, signal lost), so everyone
+// sends a tiny "still here" every 2 seconds, and a link that has been silent for 15 seconds is closed
+const seen = new Map(); let lastHb = 0;
+function heartbeat() {
+  const now = performance.now(), net = S.net;
+  if (now - lastHb > 2000) { lastHb = now; if (S.host) net.broadcast({ t: 'hb' }); else net.toHost({ t: 'hb' }); }
+  for (const id of [...net.conns.keys()]) {
+    if (!seen.has(id)) { seen.set(id, now); continue; }
+    if (now - seen.get(id) < 15000) continue;
+    seen.delete(id); const c = net.conns.get(id); net.conns.delete(id);
+    if (S.host) net.onLeave && net.onLeave(id); else net.onClosed && net.onClosed('Lost the connection to the host');
+    try { c.close(); } catch (e) { /* already gone */ }
+    if (!S.host) return;
+  }
+}
+// coming back to the app after the screen was off: give everyone a fresh 15 seconds instead of dropping them
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { const n = performance.now(); for (const k of seen.keys()) seen.set(k, n); lastHb = 0; } });
 function hostMsg(from, m) {
   const P = byId(from);
   switch (m.t) {
@@ -380,7 +398,7 @@ function renderLobby() {
   $('startBtn').disabled = !(S.players.some(p => p.team === 'blue') && S.players.some(p => p.team === 'red'));
 }
 function leaveToMenu() {
-  if (S.net) { S.net.close(); S.net = null; }
+  if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
   paint.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu');
@@ -612,6 +630,7 @@ function frame() {
     }
     updateHud(false);
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
+  if (S.online && S.net && S.mode !== 'menu') heartbeat();
   updateAvatars(dt);
   { const want = S.mode === 'game' && S.me && S.me.alive && S.aiming ? 1 : 0, z0 = view.zoom; view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); if (Math.abs(view.zoom - z0) > 1e-4) { camera.fov = view.baseFov / (1 + 0.45 * view.zoom); camera.updateProjectionMatrix(); } }
   updateCamera(dt);
