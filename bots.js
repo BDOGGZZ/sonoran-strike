@@ -36,17 +36,19 @@ export class Bot {
       }
       if (score > bs) { bs = score; best = s; }
     }
-    if (best) { this.spot = best; this.target = this.coverPos(best); this.state = breakout ? 'breakout' : 'move'; }
+    if (best) { this.spot = best; this.target = this.coverPos(best); this.state = breakout ? 'breakout' : 'move'; this.moveT = 0; }
     return !!best;
   }
   // where trouble is coming from: the last place we saw or heard an enemy, else the far end of the field
   threat() { const m = this.mem; return m && this.t - m.t < 6 ? m : { x: this.P.x * 0.5, z: this.fwd * 22 }; }
   awayFrom(s) { const th = this.threat(); let dx = s.x - th.x, dz = s.z - th.z; const d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; }
-  coverPos(s) { const [dx, dz] = this.awayFrom(s); return { x: s.x + dx * (s.r + 0.55), z: s.z + dz * (s.r + 0.55) }; } // the side of the bunker facing away from the threat
+  // a spot we can actually stand on: pushed out of any bunker it overlaps (long bunkers like the snake are many pieces)
+  reach(x, z) { const q = { x, z }; for (let i = 0; i < 3; i++) this.g.park.collide(q, 0.36); return q; }
+  coverPos(s) { const [dx, dz] = this.awayFrom(s); return this.reach(s.x + dx * (s.r + 0.55), s.z + dz * (s.r + 0.55)); } // the side of the bunker facing away from the threat
   peekPos(s) {
     if (s.h < 1.45) return this.coverPos(s); // short bunker: just stand up
     const [dx, dz] = this.awayFrom(s), px = -dz * this.peekSide, pz = dx * this.peekSide;
-    return { x: s.x + dx * (s.r * 0.35 + 0.25) + px * (s.r + 0.42), z: s.z + dz * (s.r * 0.35 + 0.25) + pz * (s.r + 0.42) };
+    return this.reach(s.x + dx * (s.r * 0.35 + 0.25) + px * (s.r + 0.42), s.z + dz * (s.r * 0.35 + 0.25) + pz * (s.r + 0.42));
   }
   nearestEnemy() { let best = null, bd = 1e9; for (const o of this.g.players) { if (!o.alive || o.team === this.P.team) continue; const d = Math.hypot(o.x - this.P.x, o.z - this.P.z); if (d < bd) { bd = d; best = o; } } return best; }
   // nearest free bunker around us, for when we run into someone in the open
@@ -55,7 +57,7 @@ export class Bot {
     let best = null, bd = 8;
     for (const s of this.g.park.coverSpots) { if (taken.has(s)) continue; const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < bd) { bd = d; best = s; } }
     if (!best) return false;
-    this.spot = best; this.target = this.coverPos(best); this.state = 'move'; return true;
+    this.spot = best; this.target = this.coverPos(best); this.state = 'move'; this.moveT = 0; return true;
   }
   // go looking for a fight: move up on the nearest enemy, coming in a little from the side
   startHunt() { this.state = 'hunt'; this.retargetT = 0; this.huntT = 0; this.peekSide = Math.random() < 0.5 ? -1 : 1; }
@@ -129,7 +131,11 @@ export class Bot {
     switch (this.state) {
       case 'breakout': case 'move': {
         P.crouch = false;
-        const arrived = this.moveTo(dt, this.target.x, this.target.z, (this.state === 'breakout' ? 5.3 : 4.6) + (this.underFire > 0 ? 0.8 : 0));
+        let arrived = this.moveTo(dt, this.target.x, this.target.z, (this.state === 'breakout' ? 5.3 : 4.6) + (this.underFire > 0 ? 0.8 : 0));
+        // never get stuck running at a spot we can't quite reach: close enough counts, and after a while take cover nearby
+        this.moveT = (this.moveT || 0) + dt;
+        if (!arrived && this.moveT > 7 && Math.hypot(this.target.x - P.x, this.target.z - P.z) < 2.5) arrived = true;
+        if (!arrived && this.moveT > 13) { if (!this.pickNear()) this.startHunt(); break; }
         if (this.enemy && this.seeT > react && Math.hypot(this.enemy.x - P.x, this.enemy.z - P.z) < 22) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
         else this.faceTo(P.x + (this.target.x - P.x), P.z + (this.target.z - P.z) + this.fwd * 3);
         if (arrived) { this.state = 'hide'; this.hideT = 0.6 + Math.random() * 1.2; P.crouch = true; }
@@ -170,7 +176,7 @@ export class Bot {
         this.retargetT = 1.5; const e = this.nearestEnemy();
         if (e) {
           const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, sd = this.peekSide * 0.45, R = Math.min(13, d);
-          this.target = { x: Math.max(-15.5, Math.min(15.5, e.x + (ux - uz * sd) * R)), z: Math.max(-24.5, Math.min(24.5, e.z + (uz + ux * sd) * R)) };
+          this.target = this.reach(Math.max(-15.5, Math.min(15.5, e.x + (ux - uz * sd) * R)), Math.max(-24.5, Math.min(24.5, e.z + (uz + ux * sd) * R)));
         }
       }
       const arrived = this.target ? this.moveTo(dt, this.target.x, this.target.z, 4.5) : true;
