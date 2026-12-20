@@ -82,7 +82,7 @@ function hostRoster() {
     const used = new Set(S.players.map(p => p.name));
     while (mine.length < want) {
       const nm = BOTNAMES[team].find(n => !used.has(n)) || 'Bot ' + S.botN; used.add(nm);
-      const b = makePlayer('b' + S.botN++, nm, team, true); b.brain = new Bot(b, game, 0.6 + Math.random() * 0.2); S.players.push(b); mine.push(b);
+      const b = makePlayer('b' + S.botN++, nm, team, true); b.brain = new Bot(b, game, 0.72 + Math.random() * 0.2); S.players.push(b); mine.push(b);
     }
   }
 }
@@ -218,6 +218,7 @@ function shoot(P, dir, origin, exceptPeer) {
   if (S.phase !== 'play' || !P.alive) return;
   const o = origin || muzzleOf(P);
   paint.fire(o, dir, TEAM[P.team], P.id, S.host);
+  for (const b of S.players) if (b.brain && b.alive && b.team !== P.team) b.brain.onShot(P, o, dir); // bots notice shots flying past
   if (S.online && S.host) S.net.broadcast({ t: 'f', id: P.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] }, exceptPeer);
   if (P !== S.me) sfx.shot(camera.position.distanceTo(o));
 }

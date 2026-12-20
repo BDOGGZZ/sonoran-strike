@@ -16,6 +16,7 @@ export class Bot {
     this.lane = lane; this.state = 'breakout'; this.spot = null; this.target = null; this.t = 0;
     this.peekT = 0; this.hideT = 0; this.advanceT = 7 + Math.random() * 7; this.enemy = null; this.seeT = 0; this.fireT = 0; this.burst = 0;
     this.stuckT = 0; this.lastD = 1e9; this.detour = null; this.peekSide = Math.random() < 0.5 ? -1 : 1;
+    this.mem = null; this.underFire = 0; this.recoverT = 0; this.boredT = 0;
     this.pickSpot(true);
   }
   // choose a bunker to run to: at breakout one in our lane on our half, later one further forward
@@ -38,14 +39,38 @@ export class Bot {
     if (best) { this.spot = best; this.target = this.coverPos(best); this.state = breakout ? 'breakout' : 'move'; }
     return !!best;
   }
-  coverPos(s) { return { x: s.x + (Math.random() - 0.5) * 0.3, z: s.z - this.fwd * (s.r + 0.55) }; }
+  // where trouble is coming from: the last place we saw or heard an enemy, else the far end of the field
+  threat() { const m = this.mem; return m && this.t - m.t < 6 ? m : { x: this.P.x * 0.5, z: this.fwd * 22 }; }
+  awayFrom(s) { const th = this.threat(); let dx = s.x - th.x, dz = s.z - th.z; const d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; }
+  coverPos(s) { const [dx, dz] = this.awayFrom(s); return { x: s.x + dx * (s.r + 0.55), z: s.z + dz * (s.r + 0.55) }; } // the side of the bunker facing away from the threat
   peekPos(s) {
     if (s.h < 1.45) return this.coverPos(s); // short bunker: just stand up
-    return { x: s.x + this.peekSide * (s.r + 0.42), z: s.z - this.fwd * (s.r * 0.35 + 0.25) };
+    const [dx, dz] = this.awayFrom(s), px = -dz * this.peekSide, pz = dx * this.peekSide;
+    return { x: s.x + dx * (s.r * 0.35 + 0.25) + px * (s.r + 0.42), z: s.z + dz * (s.r * 0.35 + 0.25) + pz * (s.r + 0.42) };
+  }
+  nearestEnemy() { let best = null, bd = 1e9; for (const o of this.g.players) { if (!o.alive || o.team === this.P.team) continue; const d = Math.hypot(o.x - this.P.x, o.z - this.P.z); if (d < bd) { bd = d; best = o; } } return best; }
+  // nearest free bunker around us, for when we run into someone in the open
+  pickNear() {
+    const P = this.P, taken = new Set(this.g.players.filter(o => o !== P && o.team === P.team && o.brain && o.brain.spot).map(o => o.brain.spot));
+    let best = null, bd = 8;
+    for (const s of this.g.park.coverSpots) { if (taken.has(s)) continue; const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < bd) { bd = d; best = s; } }
+    if (!best) return false;
+    this.spot = best; this.target = this.coverPos(best); this.state = 'move'; return true;
+  }
+  // go looking for a fight: move up on the nearest enemy, coming in a little from the side
+  startHunt() { this.state = 'hunt'; this.retargetT = 0; this.huntT = 0; this.peekSide = Math.random() < 0.5 ? -1 : 1; }
+  // a ball just flew by: duck, remember where it came from, and shoot back sooner
+  onShot(src, o, dir) {
+    const P = this.P; if (!P.alive) return;
+    const rx = P.x - o.x, rz = P.z - o.z, along = rx * dir.x + rz * dir.z; if (along < 0 || along > 45) return;
+    if (Math.hypot(P.x - (o.x + dir.x * along), P.z - (o.z + dir.z * along)) > 2.5) return;
+    this.underFire = 1.4; this.mem = { x: src.x, z: src.z, t: this.t };
+    if (this.state === 'peek' && Math.random() < 0.55) { this.state = 'hide'; this.hideT = 0.7 + Math.random() * 0.9; this.peekSide *= -1; }
+    if (!this.enemy && src.alive && this.canSee(src)) { this.enemy = src; this.seeT = 0.3; }
   }
   canSee(o) {
     const P = this.P; tmpA.set(P.x, eyeY(P), P.z); tmpB.set(o.x, chestY(o), o.z);
-    if (tmpA.distanceTo(tmpB) > 38) return false;
+    if (tmpA.distanceTo(tmpB) > 44) return false;
     return !this.g.park.blocked(tmpA, tmpB);
   }
   findEnemy() {
@@ -69,15 +94,15 @@ export class Bot {
   shootAt(dt, o, moving) {
     const P = this.P;
     this.fireT -= dt; if (this.fireT > 0) return;
-    if (this.burst <= 0) { this.burst = 2 + Math.floor(Math.random() * 3); this.fireT = 0.8 + Math.random() * 0.8; return; }
-    this.burst--; this.fireT = 0.17 + Math.random() * 0.1;
+    if (this.burst <= 0) { this.burst = 3 + Math.floor(Math.random() * 3); this.fireT = 0.55 + Math.random() * 0.5; return; }
+    this.burst--; this.fireT = 0.15 + Math.random() * 0.09;
     // aim with some lead and arc, plus a human-sized wobble
     const from = tmpA.set(P.x, eyeY(P) - 0.12, P.z), d = Math.hypot(o.x - P.x, o.z - P.z), t = d / BALL.speed;
-    const lead = 0.25 * Math.random();
+    const lead = 0.3 + 0.4 * Math.random();
     const aim = tmpB.set(o.x + (o.vx || 0) * t * lead, chestY(o) + 0.5 * BALL.gravity * t * t, o.z + (o.vz || 0) * t * lead);
     const dir = aim.sub(from).normalize();
     // fair, beatable aim: wide wobble, worse on the move, while you are moving, and in the first seconds after spotting you
-    const spread = (0.034 + 0.0016 * d) * (moving ? 1.9 : 1) * (this.seeT < 1.5 ? 1.5 : 1) * ((o.speed || 0) > 1 ? 1.35 : 1) * (o.isBot ? 1 : 1.25) / this.skill;
+    const spread = (0.025 + 0.0011 * d) * (moving ? 1.7 : 1) * (this.seeT < 1.0 ? 1.35 : 1) * ((o.speed || 0) > 1 ? 1.25 : 1) * (o.isBot ? 1 : 1.1) / this.skill;
     dir.x += (Math.random() - 0.5) * 2 * spread; dir.y += (Math.random() - 0.5) * 2 * spread * 0.7; dir.z += (Math.random() - 0.5) * 2 * spread; dir.normalize();
     P.pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
     this.g.shoot(P, dir);
@@ -88,29 +113,44 @@ export class Bot {
     this.t += dt;
     // keep an eye out (a few times a second, not every frame)
     this.scanT = (this.scanT || 0) - dt;
-    if (this.scanT <= 0) { this.scanT = 0.2 + Math.random() * 0.1; const e = this.findEnemy(); if (e !== this.enemy) { this.enemy = e; this.seeT = 0; } }
-    if (this.enemy && !this.enemy.alive) this.enemy = null;
-    if (this.enemy) this.seeT += dt;
-    const react = (0.8 / this.skill + 0.45) * (this.enemy && !this.enemy.isBot ? 1.3 : 1); // time to notice and aim before the first shot
+    this.underFire = Math.max(0, this.underFire - dt);
+    if (this.enemy && !this.enemy.alive) { this.enemy = null; this.scanT = 0; }
+    if (this.scanT <= 0) {
+      this.scanT = 0.18 + Math.random() * 0.1; const e = this.findEnemy();
+      if (e !== this.enemy) {
+        // someone showing up where we were already watching gets shot at sooner
+        const m = this.mem, preAimed = e && m && this.t - m.t < 6 && Math.hypot(e.x - m.x, e.z - m.z) < 4;
+        this.enemy = e; this.seeT = preAimed ? 0.45 : 0;
+      }
+      if (this.enemy) { this.mem = { x: this.enemy.x, z: this.enemy.z, t: this.t }; this.boredT = 0; }
+    }
+    if (this.enemy) this.seeT += dt; else this.boredT += dt;
+    const react = (0.55 / this.skill + 0.3) * (this.enemy && !this.enemy.isBot ? 1.15 : 1); // time to notice and aim before the first shot
     switch (this.state) {
       case 'breakout': case 'move': {
         P.crouch = false;
-        const arrived = this.moveTo(dt, this.target.x, this.target.z, this.state === 'breakout' ? 5.3 : 4.4);
-        if (this.enemy && this.seeT > react && Math.hypot(this.enemy.x - P.x, this.enemy.z - P.z) < 16) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
+        const arrived = this.moveTo(dt, this.target.x, this.target.z, (this.state === 'breakout' ? 5.3 : 4.6) + (this.underFire > 0 ? 0.8 : 0));
+        if (this.enemy && this.seeT > react && Math.hypot(this.enemy.x - P.x, this.enemy.z - P.z) < 22) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
         else this.faceTo(P.x + (this.target.x - P.x), P.z + (this.target.z - P.z) + this.fwd * 3);
         if (arrived) { this.state = 'hide'; this.hideT = 0.6 + Math.random() * 1.2; P.crouch = true; }
         break;
       }
       case 'hide': {
         P.crouch = true; P.speed = 0;
-        this.moveTo(dt, this.target.x, this.target.z, 2.2);
-        this.faceTo(this.spot.x, this.spot.z);
-        this.hideT -= dt; this.advanceT -= dt;
+        this.recoverT -= dt; if (this.recoverT <= 0) { this.recoverT = 0.8; this.target = this.coverPos(this.spot); }
+        this.moveTo(dt, this.target.x, this.target.z, 2.4);
+        { const th = this.threat(); this.faceTo(th.x, th.z); }
+        this.hideT -= dt; this.advanceT -= dt * (this.boredT > 8 ? 2 : 1);
+        if (this.underFire > 0) this.hideT = Math.max(this.hideT, 0.35);
         if (this.advanceT <= 0) {
           this.advanceT = 6 + Math.random() * 8;
           const mine = this.g.players.filter(o => o.alive && o.team === P.team).length, theirs = this.g.players.filter(o => o.alive && o.team !== P.team).length;
-          if ((mine >= theirs && Math.random() < 0.6) || Math.random() < 0.2) { if (this.pickSpot(false)) { P.crouch = false; break; } }
+          const push = mine >= theirs + 2 ? 0.85 : mine >= theirs ? 0.6 : mine === 1 ? 0.1 : 0.25;
+          if (this.underFire <= 0 && Math.random() < push) { P.crouch = false; if (this.pickSpot(false)) break; if (Math.random() < 0.7) { this.startHunt(); break; } P.crouch = true; }
         }
+        // nobody around for a while, or the round is winding down: go find them
+        const alive = this.g.players.filter(o => o.alive).length;
+        if (this.underFire <= 0 && (this.boredT > 12 || (alive <= 5 && this.boredT > 6))) { P.crouch = false; this.boredT = 0; this.startHunt(); break; }
         if (this.hideT <= 0) { this.state = 'peek'; this.peekT = 1.2 + Math.random() * 1.6; this.peek = this.peekPos(this.spot); if (Math.random() < 0.4) this.peekSide *= -1; }
         break;
       }
@@ -118,11 +158,26 @@ export class Bot {
         P.crouch = this.spot.h >= 1.45 ? Math.random() < 0.002 : false;
         this.moveTo(dt, this.peek.x, this.peek.z, 2.6);
         if (this.enemy) { this.faceTo(this.enemy.x, this.enemy.z); if (this.seeT > react) this.shootAt(dt, this.enemy, false); }
-        else this.faceTo(P.x, P.z + this.fwd * 10);
+        else { const th = this.threat(); this.faceTo(th.x, th.z); } // pre-aim where we last saw them
         this.peekT -= dt;
         if (this.peekT <= 0) { this.state = 'hide'; this.hideT = 0.8 + Math.random() * 1.6; }
         break;
       }
+    }
+    if (this.state === 'hunt') {
+      P.crouch = false; this.huntT += dt; this.retargetT -= dt;
+      if (this.retargetT <= 0) {
+        this.retargetT = 1.5; const e = this.nearestEnemy();
+        if (e) {
+          const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, sd = this.peekSide * 0.45, R = Math.min(13, d);
+          this.target = { x: Math.max(-15.5, Math.min(15.5, e.x + (ux - uz * sd) * R)), z: Math.max(-24.5, Math.min(24.5, e.z + (uz + ux * sd) * R)) };
+        }
+      }
+      const arrived = this.target ? this.moveTo(dt, this.target.x, this.target.z, 4.5) : true;
+      if (this.enemy && this.seeT > react) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
+      else if (this.target) this.faceTo(this.target.x, this.target.z);
+      // found someone (or got there): take the closest cover and fight from it
+      if ((this.enemy && this.seeT > react + 0.9) || this.underFire > 0 || arrived || this.huntT > 9) { if (!this.pickNear()) { this.retargetT = 0; this.huntT = 0; } }
     }
     this.g.park.collide(P, 0.32);
     P.vx = (P.x - ox) / Math.max(dt, 1e-4); P.vz = (P.z - oz) / Math.max(dt, 1e-4);
