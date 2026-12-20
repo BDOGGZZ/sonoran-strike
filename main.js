@@ -20,6 +20,7 @@ const settings = {
   quality: localStorage.getItem('pp_quality') || (isTouch ? 'medium' : 'high'),
   sens: +(localStorage.getItem('pp_sens') || 1),
   sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0',
+  bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
 };
 const BOTNAMES = { blue: ['Justin', 'Meg', 'Judah', 'Cohen', 'Ava', 'Leo'], red: ['Tyler', 'Marcus', 'Drew', 'Riley', 'Sam', 'Kai'] };
@@ -108,10 +109,14 @@ function hostRoster() {
     const used = new Set(S.players.map(p => p.name));
     while (mine.length < want) {
       const nm = BOTNAMES[team].find(n => !used.has(n)) || 'Bot ' + S.botN; used.add(nm);
-      const b = makePlayer('b' + S.botN++, nm, team, true); b.outfit = botOutfit(b.seed); b.brain = new Bot(b, game, 0.72 + Math.random() * 0.2); S.players.push(b); mine.push(b);
+      const b = makePlayer('b' + S.botN++, nm, team, true); b.outfit = botOutfit(b.seed); b.brain = new Bot(b, game, botSkill(b)); S.players.push(b); mine.push(b);
     }
   }
 }
+// how sharp the bots are: aim wobble and reaction time both scale with this (the host's choice counts online)
+const MATCH_PAY = { easy: 0.5, normal: 1, hard: 1.6 };
+const BOT_SKILL = { easy: [0.5, 0.12], normal: [0.72, 0.2], hard: [1.0, 0.2] };
+function botSkill(b) { const [lo, span] = BOT_SKILL[settings.bots] || BOT_SKILL.normal; return lo + span * ((b.seed * 7919) % 100) / 100; }
 function landed(p) { p.y = p.ry = p.vy = 0; p.fuel = 1; p.fuelT = 0; p.grounded = true; p.jet = p.jetWant = false; }
 function placeTeams() {
   for (const team of ['blue', 'red']) {
@@ -131,7 +136,7 @@ function startMatch() { S.scores = { blue: 0, red: 0 }; S.round = 0; S.ended = f
 function startRound() {
   S.round++; hostRoster(); placeTeams();
   for (const p of S.players) p.alive = true;
-  ['blue', 'red'].forEach(team => S.players.filter(p => p.team === team && p.isBot).forEach((b, i) => b.brain.reset([-1, 1, 0, -1, 1][i % 5])));
+  ['blue', 'red'].forEach(team => S.players.filter(p => p.team === team && p.isBot).forEach((b, i) => { b.brain.skill = botSkill(b); b.brain.reset([-1, 1, 0, -1, 1][i % 5]); }));
   if (S.online) { S.net.broadcast(rosterMsg()); S.net.broadcast({ t: 'round', r: S.round, sc: S.scores, sp: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3)]) }); }
   roundStartLocal();
 }
@@ -166,7 +171,7 @@ function endMatch() {
 function matchEndLocal(w) {
   S.phase = 'matchEnd'; S.ended = true; S.firing = false; document.exitPointerLock?.();
   const won = S.me && S.me.team === w;
-  if (won) earn(PAY.match);
+  if (won) earn(Math.round(PAY.match * (S.online ? 1 : MATCH_PAY[settings.bots] || 1))); // harder bots pay more
   const bonus = won && claimDaily(); if (bonus) earn(PAY.daily);
   $('endTitle').textContent = won ? 'Victory' : 'Defeat';
   $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins' + (bonus ? ', daily bonus' : '');
@@ -505,6 +510,10 @@ for (const b of $('quality').querySelectorAll('button')) {
   b.classList.toggle('on', b.dataset.q === settings.quality);
   b.onclick = () => { if (b.dataset.q === settings.quality) return; localStorage.setItem('pp_quality', b.dataset.q); location.reload(); };
 }
+for (const b of $('botLevel').querySelectorAll('button')) {
+  b.classList.toggle('on', b.dataset.b === settings.bots);
+  b.onclick = () => { settings.bots = b.dataset.b; localStorage.setItem('pp_bots', settings.bots); for (const o of $('botLevel').querySelectorAll('button')) o.classList.toggle('on', o === b); };
+}
 // sound and vibration switches (on the menu and the pause screen); vibration only where the phone supports it
 const canBuzz = isTouch && typeof navigator.vibrate === 'function';
 function buzz(ms) { if (canBuzz && settings.vibe) try { navigator.vibrate(ms); } catch (e) { /* not allowed here */ } }
@@ -597,7 +606,7 @@ function renderShop() {
   else if (need > 0) { act.textContent = 'Need ' + need + ' more coins'; act.disabled = true; }
   else act.textContent = 'Buy for ' + it.price;
   $('shopNote').textContent = account.enabled && !account.user ? 'Sign in with Google to buy outfits and keep them on every device. Earn coins by playing.'
-    : 'Earn coins by playing: ' + PAY.tag + ' a tag, ' + PAY.round + ' a round win, ' + PAY.match + ' a match win, plus ' + PAY.daily + ' for your first win each day.';
+    : 'Earn coins by playing: ' + PAY.tag + ' a tag, ' + PAY.round + ' a round win, ' + PAY.match + ' a match win (more against Hard bots), plus ' + PAY.daily + ' for your first win each day.';
   showCoins();
 }
 $('shopBtn').onclick = () => { sfx.unlock(); openShop(); };
