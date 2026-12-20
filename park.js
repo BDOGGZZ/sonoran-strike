@@ -199,16 +199,17 @@ export class Park {
         #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
         if (uDots > 0.0) {
           // comic print: cast shadows on the grass get a fine dot screen, fixed to the ground so it never swims
-          float sm = getShadowMask();
           vec2 hp = mat2(0.7071, -0.7071, 0.7071, 0.7071) * vW.xz / 0.17;
           float dd = length(fract(hp) - 0.5);
           float fw = fwidth(dd) * 1.2 + 0.001;
           float cpp = length(fwidth(hp)); // dot cells per pixel
           float fadeD = smoothstep(0.035, 0.07, cpp) * (1.0 - smoothstep(0.22, 0.45, cpp)); // only where a dot is a few pixels wide
-          float k = smoothstep(0.95, 0.45, sm);
-          float r = 0.34 * sqrt(k); // like real print: the dots grow as the shadow deepens
-          float dotm = (1.0 - smoothstep(r - fw, r + fw, dd)) * fadeD * step(0.02, k);
-          gl_FragColor.rgb *= 1.0 - uDots * dotm;
+          if (fadeD > 0.0) { // skip the extra shadow lookup everywhere the dots are faded out
+            float k = smoothstep(0.95, 0.45, getShadowMask());
+            float r = 0.34 * sqrt(k); // like real print: the dots grow as the shadow deepens
+            float dotm = (1.0 - smoothstep(r - fw, r + fw, dd)) * fadeD * step(0.02, k);
+            gl_FragColor.rgb *= 1.0 - uDots * dotm;
+          }
         }
         #endif`);
     };
