@@ -138,21 +138,25 @@ export class Viewmodel {
 
 // ---------- paint: balls, splats, bursts ----------
 function splatTexture() {
-  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  // a smooth comic splat: a round body with rounded drips and loose drops, ringed with dark ink so it shows on any color
+  const S = 256, mask = document.createElement('canvas'); mask.width = mask.height = S; const m = mask.getContext('2d');
   let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  c.fillStyle = '#fff'; c.translate(S / 2, S / 2);
-  // body of the splat: a soft-edged irregular blob
-  c.beginPath(); const n = 28;
-  for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, rad = 46 + r() * 22 + (i % 3 === 0 ? 10 : 0); const x = Math.cos(a) * rad, y = Math.sin(a) * rad * 0.9; i ? c.lineTo(x, y) : c.moveTo(x, y); }
-  c.closePath(); c.fill();
-  // fingers of paint thrown outward, each ending in a droplet
-  for (let i = 0; i < 11; i++) {
-    const a = r() * Math.PI * 2, len = 70 + r() * 45, w = 5 + r() * 7;
-    c.save(); c.rotate(a); c.beginPath(); c.moveTo(30, -w); c.quadraticCurveTo(len * 0.7, -w * 0.4, len, 0); c.quadraticCurveTo(len * 0.7, w * 0.4, 30, w); c.fill();
-    c.beginPath(); c.arc(len + 3, 0, w * 0.7, 0, Math.PI * 2); c.fill(); c.restore();
+  m.fillStyle = '#fff'; m.strokeStyle = '#fff'; m.lineCap = 'round'; m.translate(S / 2, S / 2);
+  m.beginPath(); m.arc(0, 0, 48, 0, Math.PI * 2); m.fill();
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2 + (r() - 0.5) * 0.6, L = 62 + r() * 34, e = 8 + r() * 6;
+    m.lineWidth = 26; m.beginPath(); m.moveTo(0, 0); m.lineTo(Math.cos(a) * L * 0.6, Math.sin(a) * L * 0.6); m.stroke();
+    m.lineWidth = e * 1.4; m.beginPath(); m.moveTo(Math.cos(a) * L * 0.5, Math.sin(a) * L * 0.5); m.lineTo(Math.cos(a) * L, Math.sin(a) * L); m.stroke();
+    m.beginPath(); m.arc(Math.cos(a) * L, Math.sin(a) * L, e, 0, Math.PI * 2); m.fill();
   }
-  for (let i = 0; i < 26; i++) { const a = r() * Math.PI * 2, d = 75 + r() * 45; c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d, 1.5 + r() * 4, 0, Math.PI * 2); c.fill(); }
-  const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; return t;
+  for (let i = 0; i < 9; i++) { const a = r() * Math.PI * 2, d = 98 + r() * 18; m.beginPath(); m.arc(Math.cos(a) * d, Math.sin(a) * d, 3 + r() * 5, 0, Math.PI * 2); m.fill(); }
+  // ink: the same shape grown a few pixels in every direction, in near black
+  const ink = document.createElement('canvas'); ink.width = ink.height = S; const k = ink.getContext('2d');
+  k.drawImage(mask, 0, 0); k.globalCompositeOperation = 'source-in'; k.fillStyle = '#0b0d14'; k.fillRect(0, 0, S, S);
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; c.drawImage(ink, Math.cos(a) * 4.5, Math.sin(a) * 4.5); }
+  c.drawImage(mask, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 export class Paint {
