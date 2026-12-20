@@ -212,7 +212,14 @@ export class Paint {
     }
     // draw balls
     const T = this.tmp; let n = 0;
-    for (const b of this.balls) { T.m.makeTranslation(b.p.x, b.p.y, b.p.z); this.ballMesh.setMatrixAt(n, T.m); this.ballMesh.setColorAt(n, b.color); n++; }
+    // each ball is stretched a little along its flight, trailing behind it: a comic motion streak that makes shots easy to follow
+    const bp = this.bp || (this.bp = new THREE.Vector3());
+    for (const b of this.balls) {
+      const sp = b.v.length(), st = 1 + Math.min(2.2, sp * 0.032);
+      T.d.copy(b.v).divideScalar(sp || 1); T.q.setFromUnitVectors(T.up, T.d); T.s.set(1, 1, st);
+      bp.copy(b.p).addScaledVector(T.d, -(st - 1) * BALL.radius);
+      T.m.compose(bp, T.q, T.s); this.ballMesh.setMatrixAt(n, T.m); this.ballMesh.setColorAt(n, b.color); n++;
+    }
     this.ballMesh.count = n; this.ballMesh.instanceMatrix.needsUpdate = true; if (this.ballMesh.instanceColor) this.ballMesh.instanceColor.needsUpdate = true;
     // droplets
     let k = 0;
