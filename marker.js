@@ -145,12 +145,13 @@ export class Viewmodel {
     for (const h of this.hands) h.visible = true;
     this.light(mainCam, env, sunDir);
   }
-  // the shop: the marker on its own, turning on a stand, centered at x (meters, in view space)
-  showcase(mainCam, env, sunDir, x, spin) {
+  // the shop: the marker on its own, turning on a stand; sx is where on screen (-1 left edge, 1 right edge)
+  showcase(mainCam, env, sunDir, sx, spin) {
     for (const h of this.hands) h.visible = false;
     this.gun.rotation.set(0.2, spin, 0);
+    const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2), d = 0.64 / t; // the same size on any screen shape
     const c = new THREE.Vector3(0, 0.02, -0.13).applyEuler(this.gun.rotation); // the middle of the marker stays on the axis
-    this.gun.position.set(x - c.x, -0.05 - c.y, -1.02 - c.z);
+    this.gun.position.set(sx * d * t * this.camera.aspect - c.x, -0.05 * d - c.y, -d - c.z);
     this.light(mainCam, env, sunDir);
   }
   light(mainCam, env, sunDir) {

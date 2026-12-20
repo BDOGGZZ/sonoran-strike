@@ -600,8 +600,7 @@ function updateShop(dt) {
   if (gun) { // the marker on its own, turning on a stand in the open space beside the panel
     vm.setTeam(TEAM[shop.team], shop.sel);
     const W = innerWidth, panel = $('shop').querySelector('.shopPanel').getBoundingClientRect(), cx = (Math.min(W, panel.right) + W) / 2;
-    const half = Math.tan(THREE.MathUtils.degToRad(vm.camera.fov) / 2) * vm.camera.aspect * 0.82;
-    vm.showcase(camera, scene.environment, park.sunDir, (cx / W * 2 - 1) * half, shop.spin);
+    vm.showcase(camera, scene.environment, park.sunDir, cx / W * 2 - 1, shop.spin);
   }
   shop.hover = (shop.hover || 0) + ((fly ? 0.55 + Math.sin(shop.t * 2.2) * 0.06 : 0) - (shop.hover || 0)) * Math.min(1, dt * 4);
   A.update(dt, { x: shop.at.x, y: shop.hover, z: shop.at.z, yaw: shop.at.yaw + shop.spin, pitch: 0, crouch: false, speed: 0, air: shop.hover > 0.08, jet: fly });
