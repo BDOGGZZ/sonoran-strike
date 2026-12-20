@@ -6,6 +6,7 @@ import { Bot, eyeY, chestY } from './bots.js';
 import { Viewmodel, Paint, BALL } from './marker.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
+import { Comic } from './comic.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
@@ -36,11 +37,12 @@ const paint = new Paint(scene, park);
 const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
 const ray = new THREE.Raycaster();
+const comic = settings.quality === 'low' ? null : new Comic(renderer, settings.quality); // ink outlines and halftone shading
 
 const view = { baseFov: 60, zoom: 0 };
 function resize() {
   const w = innerWidth, h = innerHeight, a = w / h;
-  renderer.setSize(w, h);
+  renderer.setSize(w, h); if (comic) comic.setSize(w, h, renderer.getPixelRatio());
   // keep a steady sideways view on wide phones and on desktop
   const vfov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(48)) / a) * 180 / Math.PI, 52, 74);
   view.baseFov = vfov; camera.aspect = a; camera.fov = vfov / (1 + 0.45 * view.zoom); camera.updateProjectionMatrix(); vm.setAspect(a, vfov);
@@ -615,8 +617,7 @@ function frame() {
   const showVM = S.mode === 'game' && S.me && S.me.alive;
   if (showVM) vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.speed || 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;
-  renderer.clear();
-  renderer.render(scene, camera);
+  if (comic) comic.render(scene, camera); else { renderer.clear(); renderer.render(scene, camera); }
   if (showVM) { renderer.clearDepth(); renderer.render(vm.scene, vm.camera); }
 }
 updateCamera(0);

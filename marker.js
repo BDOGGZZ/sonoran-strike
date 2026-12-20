@@ -48,18 +48,20 @@ export class Viewmodel {
   }
   setTeam(team) {
     while (this.gun.children.length) { const c = this.gun.children.pop(); c.geometry?.dispose(); }
-    const body = new THREE.MeshStandardMaterial({ color: team.color, metalness: 0.75, roughness: 0.3, envMapIntensity: 1.2 });
-    const black = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0.55, roughness: 0.32 });
-    const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, metalness: 0, roughness: 0.85 });
-    const silver = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.9, roughness: 0.22 });
-    const tankM = new THREE.MeshStandardMaterial({ color: 0x2a2d31, metalness: 0.35, roughness: 0.38 });
-    const smoke = new THREE.MeshPhysicalMaterial({ color: 0x8d99a6, metalness: 0, roughness: 0.06, transparent: true, opacity: 0.3, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 });
-    const lid = new THREE.MeshStandardMaterial({ color: 0x1d2024, metalness: 0.2, roughness: 0.4 });
+    // monochrome: everything you hold is a shade of your team's color (paint stays paint colored)
+    const hue = (() => { const h = {}; new THREE.Color(team.color).getHSL(h); return h.h; })();
+    const tone = (l, sat = 0.55) => new THREE.Color().setHSL(hue, sat, l, THREE.SRGBColorSpace);
+    const body = new THREE.MeshStandardMaterial({ color: tone(0.5, 0.7), metalness: 0.6, roughness: 0.3, envMapIntensity: 1.2 });
+    const black = new THREE.MeshStandardMaterial({ color: tone(0.1, 0.35), metalness: 0.5, roughness: 0.32 });
+    const rubber = new THREE.MeshStandardMaterial({ color: tone(0.13, 0.3), metalness: 0, roughness: 0.85 });
+    const silver = new THREE.MeshStandardMaterial({ color: tone(0.78, 0.35), metalness: 0.85, roughness: 0.22 });
+    const tankM = new THREE.MeshStandardMaterial({ color: tone(0.2, 0.4), metalness: 0.3, roughness: 0.38 });
+    const smoke = new THREE.MeshPhysicalMaterial({ color: tone(0.62, 0.3), metalness: 0, roughness: 0.06, transparent: true, opacity: 0.3, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 });
+    const lid = new THREE.MeshStandardMaterial({ color: tone(0.14, 0.35), metalness: 0.2, roughness: 0.4 });
     const paint = new THREE.MeshStandardMaterial({ color: team.paint, roughness: 0.18, emissive: team.paint, emissiveIntensity: 0.12 });
-    const glove = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.9 });
-    const sc = new THREE.Color(team.color); { const h = {}; sc.getHSL(h); sc.setHSL(h.h, h.s * 0.78, h.l * 0.8); }
-    const sleeve = new THREE.MeshStandardMaterial({ color: sc, roughness: 0.9 });
-    const cuff = new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.8 });
+    const glove = new THREE.MeshStandardMaterial({ color: tone(0.16, 0.4), roughness: 0.9 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: tone(0.36, 0.55), roughness: 0.9 });
+    const cuff = new THREE.MeshStandardMaterial({ color: tone(0.09, 0.35), roughness: 0.8 });
     const add = (g, m) => { const mesh = new THREE.Mesh(g, m); this.gun.add(mesh); return mesh; };
 
     // body and frame
@@ -103,6 +105,10 @@ export class Viewmodel {
     sl.push(capsuleBetween(V(-0.012, -0.03, 0.058), V(-0.26, -0.28, -0.41), 0.042, 32));
     cf.push(capsuleBetween(V(-0.01, -0.028, 0.06), V(-0.04, -0.06, 0.0), 0.037, 32));
     add(merge(gl), glove); add(merge(sl), sleeve); add(merge(cf), cuff);
+    // comic ink outline: a slightly larger black copy of each part, drawn from the inside
+    const ink = new THREE.MeshBasicMaterial({ color: 0x020305, side: THREE.BackSide });
+    ink.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * 0.0014;'); };
+    for (const m of [...this.gun.children]) { if (m.material === smoke) continue; const o = new THREE.Mesh(m.geometry, ink); o.renderOrder = m.renderOrder - 1; this.gun.add(o); }
     this.gun.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
     this.muzzleLocal = new THREE.Vector3(0, 0.024, -0.5);
   }

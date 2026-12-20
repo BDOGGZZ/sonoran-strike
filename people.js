@@ -7,11 +7,22 @@ const HIP = 0.93;
 const mainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }); // fabric: soft and matte, not plastic
 const plasticMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0, envMapIntensity: 1.1 }); // mask shell and pods
 const shinyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.6, envMapIntensity: 1.1 });
-const lensMat = new THREE.MeshStandardMaterial({ color: 0x0d1a24, roughness: 0.05, metalness: 0.95, envMapIntensity: 1.6 });
+const lensMats = {}; // tinted mirror goggles, one per team color
+function lensFor(team) {
+  return lensMats[team.color] || (lensMats[team.color] = new THREE.MeshStandardMaterial({ color: new THREE.Color(team.color).lerp(new THREE.Color(0xffffff), 0.25), roughness: 0.06, metalness: 1.0, envMapIntensity: 1.8, emissive: team.color, emissiveIntensity: 0.35 }));
+}
 
+// monochrome: every color becomes a shade of one hue (keeping how light or dark it was)
+const _c = new THREE.Color();
+export function monoShade(color, hue) {
+  _c.set(color); const L = 0.2126 * _c.r + 0.7152 * _c.g + 0.0722 * _c.b; // linear luminance
+  const l = 0.07 + 0.66 * Math.pow(L, 0.42), sat = 0.62 - 0.3 * Math.abs(l - 0.4);
+  return _c.setHSL(hue, sat, l, THREE.SRGBColorSpace).getHex();
+}
 class Builder {
-  constructor(seg) { this.parts = []; this.seg = seg; }
+  constructor(seg, hue = null) { this.parts = []; this.seg = seg; this.hue = hue; }
   add(geo, color, m) {
+    if (this.hue !== null) color = monoShade(color, this.hue);
     let g = geo.index ? geo.toNonIndexed() : geo;
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     if (m) g.applyMatrix4(m);
@@ -66,12 +77,12 @@ export class Avatar {
     const pick = (arr, k) => arr[(seed * 7 + k * 13) % arr.length];
     const skin = pick(SKINS, 1), wrap = pick(WRAPS, 2), pants = pick(PANTS, 3), maskC = seed % 2 ? 0x1a1c1f : 0xf1f2f4;
     // real jersey colors: a deeper team color with charcoal side panels and pads, not a bright toy color
-    const jc = new THREE.Color(team.color); { const hsl = {}; jc.getHSL(hsl); jc.setHSL(hsl.h, hsl.s * 0.78, hsl.l * 0.8); }
-    const jersey = jc.getHex(), accent = 0x202328, pad = 0x17181a;
+    const hue = (() => { const h = {}; new THREE.Color(team.color).getHSL(h); return h.h; })();
+    const jersey = 0x8a8a8a, accent = 0x2a2a2a, pad = 0x161616; // shades only: the whole body is drawn in the team's hue
     this.group = new THREE.Group();
     // ----- upper body, in two poses: holding the marker, and hands up (out) -----
     const upper = (handsUp) => {
-      const B = new Builder(seg), SH = new Builder(seg), L = new Builder(seg), PL = new Builder(seg);
+      const B = new Builder(seg, hue), SH = new Builder(seg, hue), L = new Builder(seg), PL = new Builder(seg, hue);
       B.add(new THREE.SphereGeometry(1, S(36), S(18)), pants, T(0, 0.0, 0, 0, 0, 0, 0.165, 0.13, 0.118));
       B.add(new THREE.TorusGeometry(0.162, 0.024, 12, S(48)).rotateX(Math.PI / 2), pad, T(0, 0.07, 0, 0, 0, 0, 1, 1, 0.72));
       const prof = [[0.0, 0.03], [0.15, 0.05], [0.163, 0.12], [0.16, 0.2], [0.172, 0.3], [0.19, 0.38], [0.198, 0.43], [0.18, 0.48], [0.13, 0.52], [0.06, 0.545], [0.0, 0.552]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -114,17 +125,17 @@ export class Avatar {
     };
     this.poseHold = upper(false); this.poseUp = upper(true);
     this.upper = new THREE.Group(); this.upper.position.y = HIP; this.group.add(this.upper);
-    this.mMain = new THREE.Mesh(this.poseHold.main, mainMat); this.mShiny = new THREE.Mesh(this.poseHold.shiny, shinyMat); this.mLens = new THREE.Mesh(this.poseHold.lens, lensMat); this.mPlastic = new THREE.Mesh(this.poseHold.plastic, plasticMat);
+    this.mMain = new THREE.Mesh(this.poseHold.main, mainMat); this.mShiny = new THREE.Mesh(this.poseHold.shiny, shinyMat); this.mLens = new THREE.Mesh(this.poseHold.lens, lensFor(team)); this.mPlastic = new THREE.Mesh(this.poseHold.plastic, plasticMat);
     for (const m of [this.mMain, this.mShiny, this.mLens, this.mPlastic]) { m.castShadow = true; m.receiveShadow = true; this.upper.add(m); }
     this.mLens.castShadow = false;
     // ----- legs: thigh under the hip, shin with knee pad and cleat under the knee -----
     this.legs = [];
     for (const sd of [-1, 1]) {
       const hip = new THREE.Group(); hip.position.set(sd * 0.09, HIP, 0); this.group.add(hip);
-      const thighB = new Builder(seg); thighB.add(capsule(v3(0, 0, 0), v3(0, -0.42, 0), 0.082, S(24)), pants);
+      const thighB = new Builder(seg, hue); thighB.add(capsule(v3(0, 0, 0), v3(0, -0.42, 0), 0.082, S(24)), pants);
       const thigh = new THREE.Mesh(thighB.build(), mainMat); thigh.castShadow = true; hip.add(thigh);
       const knee = new THREE.Group(); knee.position.y = -0.43; hip.add(knee);
-      const shinB = new Builder(seg);
+      const shinB = new Builder(seg, hue);
       shinB.add(new THREE.SphereGeometry(0.072, S(28), S(18)), pad, T(0, 0, 0.035, 0, 0, 0, 1, 1.15, 0.8));
       shinB.add(capsule(v3(0, 0, 0), v3(0, -0.4, 0), 0.066, S(24)), pants);
       shinB.add(new THREE.CapsuleGeometry(0.05, 0.14, 6, S(20)).rotateX(Math.PI / 2), 0x1c1d20, T(0, -0.452, 0.045, 0, 0, 0, 1.05, 0.85, 1));

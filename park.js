@@ -244,13 +244,31 @@ export class Park {
     G.brick.translate(0, 0.625, 0); H.brick.translate(0, 0.625, 0);
     const shapeInfo = { can: ['c', 0.55, 1.5], pin: ['c', 0.42, 2.1], cake: ['c', 1.35, 1.0], brick: ['b', 0.95, 0.53, 1.25], dorito: ['b', 0.82, 0.48, 1.3], tomb: ['b', 0.64, 0.38, 1.77] };
     const cols = { yellow: 0xe9bb36, black: 0x2a2e35, white: 0xe2e5e8, teal: 0x2a9c93 };
-    // inflatable nylon: a soft satin finish with stitched seams (thin, smooth, anti aliased lines)
-    const seams = (m) => { m.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoc = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n{ float v = vLoc.y * 2.2 + 0.5; float sv = 1.0 - smoothstep(0.0, 0.04 + fwidth(v) * 1.5, abs(fract(v) - 0.5)); diffuseColor.rgb *= 1.0 - 0.12 * sv; }');
+    // inflatable nylon with comic print: stitched seams, a bold double racing stripe, and halftone dots fading up from the ground
+    const stripeOf = { yellow: 0x16181c, black: 0xe9bb36, white: 0x2f7cf6, teal: 0xf3f4f1 };
+    const seams = (m, stripe) => { m.onBeforeCompile = (sh) => {
+      sh.uniforms.uStripe = { value: new THREE.Color(stripe) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoc = position; vNo = normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vNo; uniform vec3 uStripe;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        { float y = vLoc.y;
+          float aw = fwidth(y) * 1.2 + 0.0005;
+          float band = smoothstep(0.52 - aw, 0.52 + aw, y) * (1.0 - smoothstep(0.64 - aw, 0.64 + aw, y));
+          band = max(band, smoothstep(0.69 - aw, 0.69 + aw, y) * (1.0 - smoothstep(0.725 - aw, 0.725 + aw, y)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uStripe, band);
+          // halftone print: pick the flattest projection for this surface, dots grow toward the ground
+          vec3 an = abs(normalize(vNo));
+          vec2 uv = an.y > max(an.x, an.z) ? vLoc.xz : (an.x > an.z ? vLoc.zy : vLoc.xy);
+          vec2 g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * uv * 14.0;
+          float d = length(fract(g) - 0.5);
+          float rr = (1.0 - smoothstep(0.0, 0.45, y)) * 0.42;
+          float fa = fwidth(d) * 1.2 + 0.001;
+          float fade = 1.0 - smoothstep(0.25, 0.6, length(fwidth(g)));
+          float dots = (1.0 - smoothstep(rr - fa, rr + fa, d)) * fade * step(0.01, rr);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uStripe, dots * 0.85);
+          float v = y * 2.2 + 0.5; float sv = 1.0 - smoothstep(0.0, 0.04 + fwidth(v) * 1.5, abs(fract(v) - 0.5)); diffuseColor.rgb *= 1.0 - 0.12 * sv; }`);
     }; return m; };
-    const mats = {}; for (const k in cols) mats[k] = seams(new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.45 : 0.52, metalness: 0.0, envMapIntensity: 0.9 }));
+    const mats = {}; for (const k in cols) mats[k] = seams(new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.45 : 0.52, metalness: 0.0, envMapIntensity: 0.9 }), stripeOf[k]);
     // one half of the field (the blue side, +z); each is mirrored to the red side
     const half = [
       ['cake', 0, 0, 0, 'teal', true], // center (not mirrored)

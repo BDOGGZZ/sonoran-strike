@@ -1,0 +1,75 @@
+// Comic book finish: the world is drawn into an offscreen image, then one full screen pass adds
+// black ink outlines (where depth jumps), halftone dots in the shadows, and a little extra color punch.
+// Lines and dots are drawn in screen space at a fixed size, so they stay crisp and never shimmer.
+import * as THREE from 'three';
+
+const vert = /* glsl */`
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+const frag = /* glsl */`
+#include <packing>
+uniform sampler2D tColor; uniform sampler2D tDepth;
+uniform vec2 uRes; uniform float uNear; uniform float uFar; uniform float uLine; uniform float uDot; uniform float uHalftone;
+varying vec2 vUv;
+float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return -perspectiveDepthToViewZ(d, uNear, uFar); }
+void main() {
+  vec4 c = texture2D(tColor, vUv);
+  vec3 col = c.rgb;
+  // ink outlines: compare each pixel's distance with its neighbours
+  vec2 px = uLine / uRes;
+  float z = viewZ(vUv);
+  float zl = viewZ(vUv - vec2(px.x, 0.0)), zr = viewZ(vUv + vec2(px.x, 0.0));
+  float zd = viewZ(vUv - vec2(0.0, px.y)), zu = viewZ(vUv + vec2(0.0, px.y));
+  // the nearer side of a depth jump gets the line, so lines sit on the object's own silhouette
+  float jump = max(max(zl, zr), max(zd, zu)) - z;
+  float edge = smoothstep(0.03, 0.08, jump / max(z, 0.001));
+  // creases: 1/distance changes evenly across any flat surface, so a bump in it means a fold
+  float w = 1.0 / max(z, 0.001);
+  float lap = abs(1.0 / zl + 1.0 / zr + 1.0 / zd + 1.0 / zu - 4.0 * w) / w;
+  edge = max(edge, smoothstep(0.012, 0.04, lap) * 0.8);
+  edge *= 1.0 - smoothstep(55.0, 140.0, z); // fade lines out far away, where they would only clutter
+  if (z > uFar * 0.9) edge = 0.0;
+  // halftone: dots grow in the shadows, on a 45 degree screen grid
+  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  float dark = smoothstep(0.1, 0.015, lum) * uHalftone * (1.0 - smoothstep(45.0, 110.0, z));
+  vec2 g = gl_FragCoord.xy / uDot; g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * g;
+  vec2 cell = fract(g) - 0.5; float dist = length(cell);
+  float r = sqrt(dark) * 0.5;
+  float aa = fwidth(dist) * 1.2 + 0.001;
+  float dotm = (1.0 - smoothstep(r - aa, r + aa, dist)) * step(0.02, dark);
+  col *= 1.0 - 0.42 * dotm;
+  // ink: a very dark blue-black reads richer than pure black
+  col = mix(col, vec3(0.006, 0.008, 0.014), clamp(edge, 0.0, 1.0));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  // a touch more saturation for that printed look
+  float l2 = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+  gl_FragColor.rgb = clamp(mix(vec3(l2), gl_FragColor.rgb, 1.12), 0.0, 1.0);
+}`;
+
+export class Comic {
+  constructor(renderer, quality) {
+    this.renderer = renderer;
+    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === 'high' ? 4 : 2 });
+    this.rt.depthTexture = new THREE.DepthTexture(1, 1); this.rt.depthTexture.type = THREE.UnsignedIntType;
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: vert, fragmentShader: frag, depthTest: false, depthWrite: false,
+      uniforms: { tColor: { value: this.rt.texture }, tDepth: { value: this.rt.depthTexture }, uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: 0.05 }, uFar: { value: 2500 }, uLine: { value: 1.5 }, uDot: { value: 5 }, uHalftone: { value: 1 } },
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
+    this.qScene = new THREE.Scene(); this.qScene.add(this.quad); this.qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+  setSize(w, h, pr) {
+    const W = Math.max(1, Math.round(w * pr)), H = Math.max(1, Math.round(h * pr));
+    this.rt.setSize(W, H); this.mat.uniforms.uRes.value.set(W, H);
+    this.mat.uniforms.uLine.value = Math.max(1, pr * 1.3); this.mat.uniforms.uDot.value = Math.max(5, 4.6 * pr);
+  }
+  render(scene, camera) {
+    const r = this.renderer;
+    this.mat.uniforms.uNear.value = camera.near; this.mat.uniforms.uFar.value = camera.far;
+    r.setRenderTarget(this.rt); r.clear(); r.render(scene, camera);
+    r.setRenderTarget(null); r.clear(); r.render(this.qScene, this.qCam);
+  }
+}
