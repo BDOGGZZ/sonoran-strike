@@ -203,7 +203,7 @@ function outLocal(P, K, point) {
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
-  if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
   else if (K && K === S.me) { sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
@@ -217,6 +217,25 @@ function comicPop(point, team) {
   el.style.setProperty('--r', (Math.random() * 14 - 10).toFixed(1) + 'deg');
   if (isTouch) el.style.fontSize = '24px';
   el.addEventListener('animationend', () => el.remove()); $('hud').appendChild(el);
+}
+// tagged: a comic paint splat hits your goggles in their color, then slides off and fades
+const splatURL = new Map();
+function gogglesSplat(css) {
+  if (!splatURL.has(css)) {
+    const src = paint.splatMat.map.image, n = src.width, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d');
+    c.drawImage(src, 0, 0); c.globalCompositeOperation = 'multiply'; c.fillStyle = css; c.fillRect(0, 0, n, n);
+    c.globalCompositeOperation = 'destination-in'; c.drawImage(src, 0, 0);
+    // a wet shine on the blob, kept inside the paint
+    c.globalCompositeOperation = 'source-atop';
+    const g = c.createRadialGradient(n * 0.43, n * 0.4, 0, n * 0.43, n * 0.4, n * 0.12);
+    g.addColorStop(0, 'rgba(255,255,255,0.75)'); g.addColorStop(0.45, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.beginPath(); c.ellipse(n * 0.43, n * 0.4, n * 0.12, n * 0.07, -0.6, 0, Math.PI * 2); c.fill();
+    splatURL.set(css, cv.toDataURL());
+  }
+  const el = document.createElement('div'); el.className = 'goggle'; el.style.backgroundImage = `url(${splatURL.get(css)})`;
+  el.style.left = (38 + Math.random() * 24).toFixed(1) + '%'; el.style.top = (34 + Math.random() * 20).toFixed(1) + '%';
+  el.style.setProperty('--r', (Math.random() * 50 - 25).toFixed(0) + 'deg'); // small tilt only, so the shine stays up top
+  el.addEventListener('animationend', () => el.remove()); $('hud').prepend(el);
 }
 function flashTag(col) {
   const c = new THREE.Color(col), el = $('vignette');

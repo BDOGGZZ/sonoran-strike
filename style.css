@@ -87,6 +87,15 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 #cross.hit { box-shadow: inset 0 0 0 2px #ffd21f, 0 0 2px rgba(0,0,0,0.35); }
 #banner { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 50px; font-weight: 900; letter-spacing: 0; -webkit-text-stroke: 7px #0b0d14; paint-order: stroke fill; text-shadow: 4px 5px 0 #0b0d14; opacity: 0; transform: scale(0.85) rotate(-2deg); transition: opacity 0.2s, transform 0.25s cubic-bezier(0.2, 1.6, 0.4, 1); }
 #banner.show { opacity: 1; transform: scale(1) rotate(-2deg); }
+/* paint on your goggles when you get tagged */
+.goggle { position: absolute; width: min(80vmin, 560px); aspect-ratio: 1; background: center / contain no-repeat; opacity: 0; filter: drop-shadow(0 8px 14px rgba(0,0,0,0.25)); will-change: transform, opacity; animation: goggle 2.8s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+@keyframes goggle {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--r)) scale(0.5); }
+  7% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--r)) scale(1.07); }
+  14% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--r)) scale(1); }
+  55% { opacity: 1; transform: translate(-50%, -45%) rotate(var(--r)) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -36%) rotate(var(--r)) scale(1); }
+}
 /* comic word that pops off a player you tag */
 .pop { position: absolute; left: 0; top: 0; font-size: 30px; font-weight: 900; color: #ffd21f; white-space: nowrap; -webkit-text-stroke: 5px #0b0d14; paint-order: stroke fill; text-shadow: 3px 4px 0 #0b0d14; opacity: 0; will-change: transform, opacity; animation: pop 0.95s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
 @keyframes pop {
