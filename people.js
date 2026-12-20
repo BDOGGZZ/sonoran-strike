@@ -61,7 +61,7 @@ export function makeLabel(text, css) {
   c.fillStyle = css; c.beginPath(); c.arc(x + 36, 64, 12, 0, Math.PI * 2); c.fill();
   c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(text, x + 58, 66, w - 70);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true, toneMapped: false, fog: false }));
   s.scale.set(0.95, 0.24, 1); s.renderOrder = 6; return s;
 }
 
@@ -143,7 +143,7 @@ export class Avatar {
       const shin = new THREE.Mesh(shinB.build(), mainMat); shin.castShadow = true; knee.add(shin);
       this.legs.push({ hip, knee, side: sd });
     }
-    this.label = makeLabel(name, team.css); this.label.position.y = 2.06; this.group.add(this.label);
+    this.label = makeLabel(name, team.css); // added to the name tag scene by the game, drawn after the comic pass
     this.phase = Math.random() * 6; this.c = 0; this.splats = []; this.outT = -1; this.lastX = null;
     this.muzzleLocal = new THREE.Vector3(0.045, 0.335, 0.6).add(new THREE.Vector3(0, HIP, 0));
   }
@@ -181,7 +181,7 @@ export class Avatar {
     this.clearSplats();
     for (const p of [this.poseHold, this.poseUp]) for (const k in p) p[k].dispose();
     this.group.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
-    this.label.material.map.dispose(); this.label.material.dispose();
+    this.label.parent?.remove(this.label); this.label.material.map.dispose(); this.label.material.dispose();
     this.group.parent?.remove(this.group);
   }
 }

@@ -31,6 +31,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = settings.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false;
 const scene = new THREE.Scene();
+const tagScene = new THREE.Scene(); // player name tags, drawn on top of the finished image but still hidden behind walls
 const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 2500); camera.rotation.order = 'YXZ';
 const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer);
 const paint = new Paint(scene, park);
@@ -66,7 +67,7 @@ function ensureAvatar(P) {
   P.avatar?.dispose();
   P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed }, settings.quality);
   P.avatar.setOut(!P.alive); if (!P.alive) P.avatar.group.visible = false;
-  P.rx = P.x; P.rz = P.z; P.ryaw = P.yaw; scene.add(P.avatar.group);
+  P.rx = P.x; P.rz = P.z; P.ryaw = P.yaw; scene.add(P.avatar.group); tagScene.add(P.avatar.label);
 }
 function removePlayer(P) { P.avatar?.dispose(); P.avatar = null; S.players = S.players.filter(o => o !== P); }
 const byId = (id) => S.players.find(p => p.id === id);
@@ -561,6 +562,7 @@ function aimAssist() {
 function updateCamera(dt) {
   const P = S.me;
   const outNow = S.mode === 'game' && !!P && !P.alive; if (outNow !== S.wasOut) { S.wasOut = outNow; $('touch').classList.toggle('out', outNow); }
+  S.specT = null;
   if (S.mode === 'game' && P && P.alive) {
     S.eye += ((P.crouch ? 1.06 : 1.62) - S.eye) * Math.min(1, dt * 12);
     if (P.speed > 0.5) S.bobT += dt * P.speed * 1.9;
@@ -572,7 +574,7 @@ function updateCamera(dt) {
   if (S.mode === 'game' && P) { // out: follow a teammate (or anyone still in)
     let list = S.players.filter(o => o.alive && o.team === P.team); if (!list.length) list = S.players.filter(o => o.alive);
     if (list.length) {
-      const T = list[((S.spec % list.length) + list.length) % list.length], f = fwdOf(T.ryaw);
+      const T = list[((S.spec % list.length) + list.length) % list.length], f = fwdOf(T.ryaw); S.specT = T;
       tmpV.set(T.rx - f.x * 3.4, 2.2, T.rz - f.z * 3.4);
       camera.position.lerp(tmpV, Math.min(1, dt * 5));
       camera.lookAt(T.rx + f.x * 4, 1.1, T.rz + f.z * 4);
@@ -593,7 +595,8 @@ function updateAvatars(dt) {
     let dy = P.yaw - P.ryaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.ryaw += dy * Math.min(1, dt * 12);
     const sp = Math.hypot(P.rx - ox, P.rz - oz) / Math.max(dt, 1e-4);
     P.avatar.update(dt, { x: P.rx, z: P.rz, yaw: P.ryaw, pitch: P.pitch, crouch: P.crouch, speed: sp });
-    P.avatar.label.visible = P.alive;
+    const L = P.avatar.label; L.position.copy(P.avatar.group.position); L.position.y += 2.06;
+    L.visible = P.alive && P !== S.specT; // no tag on the player you are watching: it would sit in the middle of the screen
   }
 }
 function updateHud(force) {
@@ -657,6 +660,7 @@ function frame() {
   if (showVM) vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.speed || 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;
   if (comic) comic.render(scene, camera); else { renderer.clear(); renderer.render(scene, camera); }
+  renderer.render(tagScene, camera); // name tags: after the comic pass so ink lines never cut through them
   if (showVM) { renderer.clearDepth(); renderer.render(vm.scene, vm.camera); }
 }
 updateCamera(0);

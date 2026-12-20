@@ -148,10 +148,11 @@ export class Park {
     const F = FIELD;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uField = { value: new THREE.Vector2(F.hx, F.hz) };
+      sh.uniforms.uDots = { value: this.q === 'low' ? 0 : 0.3 };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform vec2 uField;
+        varying vec3 vW; uniform vec2 uField; uniform float uDots;
         float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(mix(h21(i), h21(i + vec2(1,0)), u.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), u.x), u.y); }
@@ -192,7 +193,24 @@ export class Park {
           float pads = max(aa(sdRect(p - vec2(0.0, uField.y + 6.5), vec2(8.0, 3.2), 0.6)), aa(sdRect(p + vec2(0.0, uField.y + 6.5), vec2(8.0, 3.2), 0.6)));
           col = mix(col, conc * 1.02, pads);
           diffuseColor.rgb = pow(col, vec3(2.2)); // authored as sRGB colors
-        }`);
+        }`)
+        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
+        .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        if (uDots > 0.0) {
+          // comic print: cast shadows on the grass get a fine dot screen, fixed to the ground so it never swims
+          float sm = getShadowMask();
+          vec2 hp = mat2(0.7071, -0.7071, 0.7071, 0.7071) * vW.xz / 0.17;
+          float dd = length(fract(hp) - 0.5);
+          float fw = fwidth(dd) * 1.2 + 0.001;
+          float cpp = length(fwidth(hp)); // dot cells per pixel
+          float fadeD = smoothstep(0.035, 0.07, cpp) * (1.0 - smoothstep(0.22, 0.45, cpp)); // only where a dot is a few pixels wide
+          float k = smoothstep(0.95, 0.45, sm);
+          float r = 0.34 * sqrt(k); // like real print: the dots grow as the shadow deepens
+          float dotm = (1.0 - smoothstep(r - fw, r + fw, dd)) * fadeD * step(0.02, k);
+          gl_FragColor.rgb *= 1.0 - uDots * dotm;
+        }
+        #endif`);
     };
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; this.scene.add(m); this.ground = m;
   }

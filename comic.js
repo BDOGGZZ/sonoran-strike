@@ -41,6 +41,7 @@ void main() {
   // ink: a very dark blue-black reads richer than pure black
   col = mix(col, vec3(0.006, 0.008, 0.014), clamp(edge, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
+  gl_FragDepth = texture2D(tDepth, vUv).x; // hand the world's depth to the screen, for the name tags drawn after this pass
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   // a touch more saturation for that printed look
@@ -54,7 +55,7 @@ export class Comic {
     this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === 'high' ? 4 : 2 });
     this.rt.depthTexture = new THREE.DepthTexture(1, 1); this.rt.depthTexture.type = THREE.UnsignedIntType;
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: vert, fragmentShader: frag, depthTest: false, depthWrite: false,
+      vertexShader: vert, fragmentShader: frag, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
       uniforms: { tColor: { value: this.rt.texture }, tDepth: { value: this.rt.depthTexture }, uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: 0.05 }, uFar: { value: 2500 }, uLine: { value: 1.5 }, uDot: { value: 5 }, uHalftone: { value: 1 } },
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
