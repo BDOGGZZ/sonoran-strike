@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { BALL } from './marker.js';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
-export const eyeY = (p) => (p.crouch ? 1.02 : 1.58);
-export const chestY = (p) => (p.crouch ? 0.82 : 1.2);
+export const eyeY = (p) => (p.y || 0) + (p.crouch ? 1.02 : 1.58); // y: how high their feet are (jetpacks, or standing on a bunker)
+export const chestY = (p) => (p.y || 0) + (p.crouch ? 0.82 : 1.2);
 
 export class Bot {
   constructor(P, game, skill = 1) {
@@ -17,6 +17,7 @@ export class Bot {
     this.peekT = 0; this.hideT = 0; this.advanceT = 7 + Math.random() * 7; this.enemy = null; this.seeT = 0; this.fireT = 0; this.burst = 0;
     this.stuckT = 0; this.lastD = 1e9; this.detour = null; this.peekSide = Math.random() < 0.5 ? -1 : 1;
     this.mem = null; this.underFire = 0; this.recoverT = 0; this.boredT = 0;
+    this.hopT = 0; this.hopCD = 3 + Math.random() * 5; this.P.jetWant = false;
     this.pickSpot(true);
   }
   // choose a bunker to run to: at breakout one in our lane on our half, later one further forward
@@ -59,6 +60,8 @@ export class Bot {
     if (!best) return false;
     this.spot = best; this.target = this.coverPos(best); this.state = 'move'; this.moveT = 0; return true;
   }
+  // a short burst on the jetpack: pop up over cover for a look and a shot, or hop over whatever is in the way
+  hop(secs) { if (this.P.fuel > 0.45) { this.hopT = secs; this.hopCD = 4 + Math.random() * 6; } }
   // go looking for a fight: move up on the nearest enemy, coming in a little from the side
   startHunt() { this.state = 'hunt'; this.retargetT = 0; this.huntT = 0; this.peekSide = Math.random() < 0.5 ? -1 : 1; }
   // a ball just flew by: duck, remember where it came from, and shoot back sooner
@@ -87,7 +90,11 @@ export class Bot {
     // if we stop making progress, sidestep around whatever is in the way
     if (d > this.lastD - 0.02) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
     this.lastD = Math.min(this.lastD, d);
-    if (this.stuckT > 0.8 && !this.detour) { const s = Math.random() < 0.5 ? -1 : 1; this.detour = { x: P.x - dz / d * 2.2 * s, z: P.z + dx / d * 2.2 * s, t: 1.0 }; this.stuckT = 0; }
+    if (this.stuckT > 0.8 && !this.detour) {
+      this.stuckT = 0;
+      if (Math.random() < 0.5 && this.hopT <= 0 && P.fuel > 0.5) this.hop(0.55); // fly over it
+      else { const s = Math.random() < 0.5 ? -1 : 1; this.detour = { x: P.x - dz / d * 2.2 * s, z: P.z + dx / d * 2.2 * s, t: 1.0 }; }
+    }
     if (this.detour) { dx = this.detour.x - P.x; dz = this.detour.z - P.z; this.detour.t -= dt; if (this.detour.t <= 0 || Math.hypot(dx, dz) < 0.3) { this.detour = null; this.lastD = 1e9; } }
     const dd = Math.hypot(dx, dz) || 1, step = Math.min(speed * dt, d);
     P.x += dx / dd * step; P.z += dz / dd * step; P.speed = speed;
@@ -101,10 +108,10 @@ export class Bot {
     // aim with some lead and arc, plus a human-sized wobble
     const from = tmpA.set(P.x, eyeY(P) - 0.12, P.z), d = Math.hypot(o.x - P.x, o.z - P.z), t = d / BALL.speed;
     const lead = 0.3 + 0.4 * Math.random();
-    const aim = tmpB.set(o.x + (o.vx || 0) * t * lead, chestY(o) + 0.5 * BALL.gravity * t * t, o.z + (o.vz || 0) * t * lead);
+    const aim = tmpB.set(o.x + (o.vx || 0) * t * lead, chestY(o) + (o.vy || 0) * t * lead * 0.6 + 0.5 * BALL.gravity * t * t, o.z + (o.vz || 0) * t * lead);
     const dir = aim.sub(from).normalize();
     // fair, beatable aim: wide wobble, worse on the move, while you are moving, and in the first seconds after spotting you
-    const spread = (0.025 + 0.0011 * d) * (moving ? 1.7 : 1) * (this.seeT < 1.0 ? 1.35 : 1) * ((o.speed || 0) > 1 ? 1.25 : 1) * (o.isBot ? 1 : 1.1) / this.skill;
+    const spread = (0.025 + 0.0011 * d) * (moving ? 1.7 : 1) * (this.seeT < 1.0 ? 1.35 : 1) * ((o.speed || 0) > 1 ? 1.25 : 1) * (o.jet ? 1.25 : 1) * (P.jet ? 1.3 : 1) * (o.isBot ? 1 : 1.1) / this.skill;
     dir.x += (Math.random() - 0.5) * 2 * spread; dir.y += (Math.random() - 0.5) * 2 * spread * 0.7; dir.z += (Math.random() - 0.5) * 2 * spread; dir.normalize();
     P.pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
     this.g.shoot(P, dir);
@@ -113,6 +120,8 @@ export class Bot {
     const P = this.P; if (!P.alive) return;
     const ox = P.x, oz = P.z;
     this.t += dt;
+    this.hopCD -= dt; if (this.hopT > 0) this.hopT -= dt;
+    P.jetWant = this.hopT > 0 && P.fuel > 0.08;
     // keep an eye out (a few times a second, not every frame)
     this.scanT = (this.scanT || 0) - dt;
     this.underFire = Math.max(0, this.underFire - dt);
@@ -132,6 +141,7 @@ export class Bot {
       case 'breakout': case 'move': {
         P.crouch = false;
         let arrived = this.moveTo(dt, this.target.x, this.target.z, (this.state === 'breakout' ? 5.3 : 4.6) + (this.underFire > 0 ? 0.8 : 0));
+        if (this.underFire > 0 && this.hopCD <= 0 && this.state === 'move') { if (Math.random() < 0.35) this.hop(0.35); else this.hopCD = 2; }
         // never get stuck running at a spot we can't quite reach: close enough counts, and after a while take cover nearby
         this.moveT = (this.moveT || 0) + dt;
         if (!arrived && this.moveT > 7 && Math.hypot(this.target.x - P.x, this.target.z - P.z) < 2.5) arrived = true;
@@ -157,7 +167,10 @@ export class Bot {
         // nobody around for a while, or the round is winding down: go find them
         const alive = this.g.players.filter(o => o.alive).length;
         if (this.underFire <= 0 && (this.boredT > 12 || (alive <= 5 && this.boredT > 6))) { P.crouch = false; this.boredT = 0; this.startHunt(); break; }
-        if (this.hideT <= 0) { this.state = 'peek'; this.peekT = 1.2 + Math.random() * 1.6; this.peek = this.peekPos(this.spot); if (Math.random() < 0.4) this.peekSide *= -1; }
+        if (this.hideT <= 0) {
+          this.state = 'peek'; this.peekT = 1.2 + Math.random() * 1.6; this.peek = this.peekPos(this.spot); if (Math.random() < 0.4) this.peekSide *= -1;
+          if (this.hopCD <= 0 && Math.random() < 0.3) this.hop(0.3 + Math.random() * 0.3); // now and then pop up over the bunker instead
+        }
         break;
       }
       case 'peek': {
@@ -180,6 +193,7 @@ export class Bot {
         }
       }
       const arrived = this.target ? this.moveTo(dt, this.target.x, this.target.z, 4.5) : true;
+      if (this.hopCD <= 0) { if (Math.random() < 0.5) this.hop(0.5 + Math.random() * 0.5); else this.hopCD = 3; }
       if (this.enemy && this.seeT > react) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
       else if (this.target) this.faceTo(this.target.x, this.target.z);
       // found someone (or got there): take the closest cover and fight from it

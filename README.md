@@ -2,6 +2,8 @@
 
 A first person paintball game in a sunny city park. You and your buddies take one team, the other side takes the other, and one hit means you are out. Win three rounds to take the match.
 
+Everyone wears a jetpack. Hold the jet to fly over bunkers, hover for a shot, or land on the inflatable decks and bunkers that float on tethers above the field. Fuel lasts a few seconds and refills once you are standing on something.
+
 ## Play
 
 * **In a browser (phone or computer):** https://bdoggzz.github.io/sonoran-strike/
@@ -19,9 +21,9 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 
 ## Controls
 
-**Phone:** left thumb moves (push all the way to sprint), right thumb looks. Hold the paint button to fire and slide it to aim while you shoot. The scope button zooms and the arrows button crouches. Turn the phone sideways.
+**Phone:** left thumb moves (push all the way to sprint), right thumb looks. Hold the paint button to fire and slide it to aim while you shoot. Hold the flame button to fly (you can slide it to aim too). The scope button zooms and the arrows button crouches. Turn the phone sideways.
 
-**Computer:** WASD to move, Shift to sprint, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.
+**Computer:** WASD to move, Shift to sprint, hold Space to fly, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.
 
 ## Tech
 

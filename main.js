@@ -7,6 +7,7 @@ import { Viewmodel, Paint, BALL } from './marker.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
 import { Comic } from './comic.js';
+import { Puffs } from './fx.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
@@ -37,17 +38,19 @@ const park = new Park(scene, settings.quality); park.build(); park.makeEnvironme
 const paint = new Paint(scene, park);
 const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
+const puffs = new Puffs(scene, settings.quality);
 const ray = new THREE.Raycaster();
 // ink outlines and halftone shading, on every setting; only a GPU that can't draw into a half float image goes without
 const comic = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Comic(renderer, settings.quality) : null;
 
-const view = { baseFov: 60, zoom: 0 };
+const view = { baseFov: 60, zoom: 0, jet: 0 };
+const applyFov = () => { camera.fov = view.baseFov * (1 + 0.05 * view.jet) / (1 + 0.45 * view.zoom); camera.updateProjectionMatrix(); }; // a touch wider while the jetpack burns
 function resize() {
   const w = innerWidth, h = innerHeight, a = w / h;
   renderer.setSize(w, h); if (comic) comic.setSize(w, h, renderer.getPixelRatio());
   // keep a steady sideways view on wide phones and on desktop
   const vfov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(48)) / a) * 180 / Math.PI, 52, 74);
-  view.baseFov = vfov; camera.aspect = a; camera.fov = vfov / (1 + 0.45 * view.zoom); camera.updateProjectionMatrix(); vm.setAspect(a, vfov);
+  view.baseFov = vfov; camera.aspect = a; applyFov(); vm.setAspect(a, vfov);
 }
 addEventListener('resize', resize); resize();
 
@@ -60,7 +63,8 @@ const S = {
 const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir) };
 const hashSeed = (s) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 997 + 1; };
 function makePlayer(id, name, team, isBot) {
-  return { id, name, team, isBot, x: 0, z: 0, rx: 0, rz: 0, yaw: 0, ryaw: 0, pitch: 0, crouch: false, alive: true, speed: 0, vx: 0, vz: 0, avatar: null, brain: null, seed: hashSeed(name + id), lastSt: 0 };
+  return { id, name, team, isBot, x: 0, z: 0, rx: 0, rz: 0, yaw: 0, ryaw: 0, pitch: 0, crouch: false, alive: true, speed: 0, vx: 0, vz: 0, avatar: null, brain: null, seed: hashSeed(name + id), lastSt: 0,
+    y: 0, ry: 0, vy: 0, fuel: 1, fuelT: 0, grounded: true, jet: false, jetWant: false }; // y: feet above the grass (jetpack)
 }
 function ensureAvatar(P) {
   if (P === S.me) { if (P.avatar) { P.avatar.dispose(); P.avatar = null; } return; }
@@ -88,13 +92,14 @@ function hostRoster() {
     }
   }
 }
+function landed(p) { p.y = p.ry = p.vy = 0; p.fuel = 1; p.fuelT = 0; p.grounded = true; p.jet = p.jetWant = false; }
 function placeTeams() {
   for (const team of ['blue', 'red']) {
     const list = S.players.filter(p => p.team === team).sort((a, b) => (a.isBot - b.isBot) || (a.id < b.id ? -1 : 1));
     const sz = team === 'blue' ? 1 : -1;
     list.forEach((p, i) => {
       p.x = p.rx = SLOTS[i % SLOTS.length]; p.z = p.rz = sz * (FIELD.hz - 2.5 - Math.floor(i / SLOTS.length) * 1.2);
-      p.yaw = p.ryaw = team === 'blue' ? 0 : Math.PI; p.pitch = 0; p.crouch = false; p.vx = p.vz = 0; p.speed = 0;
+      p.yaw = p.ryaw = team === 'blue' ? 0 : Math.PI; p.pitch = 0; p.crouch = false; p.vx = p.vz = 0; p.speed = 0; landed(p);
     });
   }
 }
@@ -112,7 +117,7 @@ function startRound() {
 }
 function roundStartLocal() {
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = ROUND_TIME; S.lastCount = 4;
-  paint.clear(); S.spec = 0; S.firing = false;
+  paint.clear(); puffs.clear(); S.spec = 0; S.firing = false;
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
@@ -177,10 +182,10 @@ function hitPlayer(ball, p0, p1) {
   let best = null; const len = p0.distanceTo(p1), R = 0.27 + BALL.radius;
   for (const P of S.players) {
     if (!P.alive || P.id === ball.owner) continue;
-    const x = ball.auth ? P.x : P.rx, z = ball.auth ? P.z : P.rz;
+    const x = ball.auth ? P.x : P.rx, z = ball.auth ? P.z : P.rz, y = ball.auth ? P.y : P.ry;
     // quick reject against the whole step, not just where it ends: on a slow frame one step can be several meters long
     if (x < Math.min(p0.x, p1.x) - 1 || x > Math.max(p0.x, p1.x) + 1 || z < Math.min(p0.z, p1.z) - 1 || z > Math.max(p0.z, p1.z) + 1) continue;
-    qa.set(x, 0.25, z); qb.set(x, (P.crouch ? 1.32 : 1.8) - 0.22, z);
+    qa.set(x, y + 0.25, z); qb.set(x, y + (P.crouch ? 1.32 : 1.8) - 0.22, z);
     const r = segSeg(p0, p1, qa, qb);
     if (r.d2 < R * R && (!best || r.s * len < best.dist)) { const pt = p0.clone().lerp(p1, r.s); best = { player: P, dist: r.s * len, point: pt, normal: new THREE.Vector3(pt.x - x, 0, pt.z - z).normalize() }; }
   }
@@ -199,7 +204,7 @@ function eliminate(P, killerId, point) {
   outLocal(P, byId(killerId), point);
 }
 function outLocal(P, K, point) {
-  if (!P) return; P.alive = false; P.crouch = false; P.speed = 0;
+  if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false;
   const col = K ? TEAM[K.team].paint : 0xffffff;
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
@@ -323,14 +328,15 @@ function hostMsg(from, m) {
       if (!P || !P.alive) return;
       const now = performance.now(), dt = Math.max(0.03, (now - (P.lastSt || now - 50)) / 1000); P.lastSt = now;
       const x = THREE.MathUtils.clamp(+m.x || 0, -FIELD.hx, FIELD.hx), z = THREE.MathUtils.clamp(+m.z || 0, -FIELD.hz, FIELD.hz);
-      P.vx = (x - P.x) / dt; P.vz = (z - P.z) / dt; P.x = x; P.z = z; P.yaw = +m.yaw || 0; P.pitch = +m.pitch || 0; P.crouch = !!m.c;
+      const y = THREE.MathUtils.clamp(+m.y || 0, 0, 12);
+      P.vx = (x - P.x) / dt; P.vz = (z - P.z) / dt; P.vy = (y - P.y) / dt; P.x = x; P.z = z; P.y = y; P.yaw = +m.yaw || 0; P.pitch = +m.pitch || 0; P.crouch = !!m.c; P.jet = !!m.j;
       break;
     }
     case 'f': {
       if (!P || !P.alive || S.phase !== 'play' || !Array.isArray(m.o) || !Array.isArray(m.d)) return;
       let o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]); const dir = new THREE.Vector3(+m.d[0], +m.d[1], +m.d[2]);
       if (!isFinite(o.x + o.y + o.z + dir.x + dir.y + dir.z) || dir.lengthSq() < 0.5) return;
-      if (Math.hypot(o.x - P.x, o.z - P.z) > 1.6 || o.y < 0.3 || o.y > 2.2) o = muzzleOf(P);
+      if (Math.hypot(o.x - P.x, o.z - P.z) > 1.6 || o.y - P.y < 0.3 || o.y - P.y > 2.2) o = muzzleOf(P);
       shoot(P, dir.normalize(), o, from); break;
     }
   }
@@ -342,7 +348,7 @@ function clientMsg(from, m) {
     case 'start': enterGame(); break;
     case 'round': {
       S.round = m.r; S.scores = m.sc;
-      for (const [id, x, z, yaw] of m.sp) { const P = byId(id); if (P) { P.x = P.rx = x; P.z = P.rz = z; P.yaw = P.ryaw = yaw; P.pitch = 0; P.vx = P.vz = 0; } }
+      for (const [id, x, z, yaw] of m.sp) { const P = byId(id); if (P) { P.x = P.rx = x; P.z = P.rz = z; P.yaw = P.ryaw = yaw; P.pitch = 0; P.vx = P.vz = 0; landed(P); } }
       roundStartLocal(); break;
     }
     case 'go': onGo(); break;
@@ -350,7 +356,7 @@ function clientMsg(from, m) {
       S.time = m.tm;
       for (const e of m.ps) {
         const P = byId(e[0]); if (!P || P === S.me) continue;
-        P.x = e[1]; P.z = e[2]; P.yaw = e[3]; P.pitch = e[4]; P.crouch = !!e[5];
+        P.x = e[1]; P.z = e[2]; P.yaw = e[3]; P.pitch = e[4]; P.crouch = !!e[5]; P.y = e[7] || 0; P.jet = !!e[8];
         if (!e[6] && P.alive) outLocal(P, null, null);
       }
       break;
@@ -382,7 +388,7 @@ function applyRoster(m) {
   if (S.mode === 'lobby') { placeTeams(); renderLobby(); }
   if (S.mode !== 'menu') for (const p of S.players) ensureAvatar(p);
 }
-function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0]) }); }
+function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0, +p.y.toFixed(2), p.jet ? 1 : 0]) }); }
 
 // ---------------- screens ----------------
 function show(id) { for (const s of ['menu', 'lobby', 'pause', 'end']) $(s).classList.toggle('hidden', s !== id); }
@@ -433,7 +439,7 @@ function leaveToMenu() {
   if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
-  paint.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu');
+  paint.clear(); puffs.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu');
 }
 function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false; show('pause'); }
 function resume() { hideScreens(); S.paused = false; lockPointer(); }
@@ -447,7 +453,7 @@ for (const b of $('quality').querySelectorAll('button')) {
   b.onclick = () => { if (b.dataset.q === settings.quality) return; localStorage.setItem('pp_quality', b.dataset.q); location.reload(); };
 }
 $('sens').value = settings.sens; $('sens').oninput = (e) => { settings.sens = +e.target.value; localStorage.setItem('pp_sens', settings.sens); };
-$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. The scope button zooms, the arrows crouch.' : 'WASD to move, Shift to sprint, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.';
+$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
@@ -497,6 +503,7 @@ const keys = {};
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
+  if (e.code === 'Space' && S.mode === 'game') e.preventDefault(); // Space is the jetpack, never a page scroll or a button press
   if (S.mode === 'game' && (e.code === 'KeyC' || e.code === 'ControlLeft') && S.me && S.me.alive) { S.me.crouch = !S.me.crouch; }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -514,7 +521,7 @@ addEventListener('mousemove', (e) => {
 });
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && S.mode === 'game' && !isTouch && !S.ended && !S.paused) pause(); });
 // touch: left side moves (a stick appears where you put your thumb), right side aims, buttons shoot and crouch
-const touch = { stick: null, sx: 0, sy: 0, mx: 0, my: 0, look: null, lx: 0, ly: 0, fire: null };
+const touch = { stick: null, sx: 0, sy: 0, mx: 0, my: 0, look: null, lx: 0, ly: 0, fire: null, jet: null };
 const stickEl = $('stick'), knob = $('knob');
 function touchLook(dx, dy) { // small moves stay precise, quick swipes turn further
   const sp = Math.hypot(dx, dy), accel = 1 + Math.min(sp, 40) / 40 * 0.7;
@@ -526,6 +533,7 @@ function onTouchStart(e) {
   for (const t of e.changedTouches) {
     const el = document.elementFromPoint(t.clientX, t.clientY);
     if (el && el.closest('#fireBtn')) { touch.fire = t.identifier; touch.fx = t.clientX; touch.fy = t.clientY; if (S.me && !S.me.alive) S.spec++; else S.firing = true; $('fireBtn').classList.add('down'); continue; }
+    if (el && el.closest('#jetBtn')) { if (touch.jet === null) { touch.jet = t.identifier; touch.jx = t.clientX; touch.jy = t.clientY; $('jetBtn').classList.add('down'); } continue; }
     if (el && el.closest('#aimBtn')) { if (S.me && S.me.alive) { S.aiming = !S.aiming; $('aimBtn').classList.toggle('on', S.aiming); } continue; }
     if (el && el.closest('#crouchBtn')) { if (S.me && S.me.alive) { S.me.crouch = !S.me.crouch; $('crouchBtn').classList.toggle('on', S.me.crouch); } continue; }
     if (el && el.closest('#pauseBtn')) { pause(); continue; }
@@ -547,6 +555,9 @@ function onTouchMove(e) {
     } else if (t.identifier === touch.fire && S.me && S.me.alive) { // keep your thumb on fire and slide it to aim while shooting
       const dx = t.clientX - touch.fx, dy = t.clientY - touch.fy; touch.fx = t.clientX; touch.fy = t.clientY;
       touchLook(dx, dy);
+    } else if (t.identifier === touch.jet && S.me && S.me.alive) { // the same on the jetpack button: fly and aim with one thumb
+      const dx = t.clientX - touch.jx, dy = t.clientY - touch.jy; touch.jx = t.clientX; touch.jy = t.clientY;
+      touchLook(dx, dy);
     }
   }
   e.preventDefault();
@@ -556,6 +567,7 @@ function onTouchEnd(e) {
     if (t.identifier === touch.stick) { touch.stick = null; touch.mx = touch.my = 0; stickEl.classList.remove('on'); stickEl.style.left = stickEl.style.top = stickEl.style.bottom = ''; knob.style.transform = ''; }
     else if (t.identifier === touch.look) { touch.look = null; if (S.me && !S.me.alive && touch.moved < 12 && performance.now() - touch.tapT < 300) S.spec++; }
     else if (t.identifier === touch.fire) { touch.fire = null; S.firing = false; $('fireBtn').classList.remove('down'); }
+    else if (t.identifier === touch.jet) { touch.jet = null; $('jetBtn').classList.remove('down'); }
   }
 }
 addEventListener('touchstart', onTouchStart, { passive: false });
@@ -570,14 +582,39 @@ function updateMe(dt) {
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const canMove = P.alive && (S.phase === 'play' || S.phase === 'roundEnd') && !S.paused;
   const sprint = !P.crouch && !S.aiming && mz > 0.6 && (keys.ShiftLeft || keys.ShiftRight || Math.hypot(touch.mx, touch.my) > 0.95);
-  const spd = P.crouch ? 2.3 : S.aiming ? 3.2 : sprint ? 6.4 : 4.7, f = fwdOf(P.yaw), rx = -f.z, rz = f.x;
+  const air = !P.grounded; // in the air you keep your speed and steer more gently
+  const spd = air ? (sprint ? 6.4 : 5.4) : P.crouch ? 2.3 : S.aiming ? 3.2 : sprint ? 6.4 : 4.7, f = fwdOf(P.yaw), rx = -f.z, rz = f.x;
   const tvx = canMove ? (f.x * mz + rx * mx) * spd : 0, tvz = canMove ? (f.z * mz + rz * mx) * spd : 0;
-  const k = Math.min(1, dt * 11); P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
+  const k = Math.min(1, dt * (air ? 3.2 : 11)); P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
   P.x += P.vx * dt; P.z += P.vz * dt;
-  for (const o of S.players) { if (o === P || !o.alive) continue; const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 1e-4) { P.x = o.x + dx / d * 0.62; P.z = o.z + dz / d * 0.62; } }
+  for (const o of S.players) { if (o === P || !o.alive || Math.abs(P.y - o.y) > 1.5) continue; const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 1e-4) { P.x = o.x + dx / d * 0.62; P.z = o.z + dz / d * 0.62; } }
   park.collide(P, 0.32);
+  const hit = flyStep(P, dt, canMove && (keys.Space || touch.jet !== null));
+  if (hit > 4.5) { S.land = Math.min(0.15, hit * 0.01); sfx.land(Math.min(1, hit / 15)); }
   P.speed = Math.hypot(P.vx, P.vz);
+  P.rx = P.x; P.rz = P.z; P.ry = P.y; // you are always exactly where you are (paint seen on other screens is traced against these)
   if (S.firing) localFire();
+}
+// ---------------- jetpacks ----------------
+// hold to burn: a kick off the ground, then a steady climb that eases into a hover near the top.
+// fuel lasts a few seconds and refills once you are standing on something again
+const GRAV = 15, JET = { thrust: 26, kick: 3.6, maxUp: 6.5, drain: 0.27, regen: 0.45, ceil: 10.5 };
+function flyStep(P, dt, want) {
+  const y0 = P.y, ht = P.crouch ? 1.25 : 1.8, burn = want && P.alive && P.fuel > 0.01;
+  if (burn) {
+    if (P.grounded && P.vy < JET.kick) P.vy = JET.kick;
+    const fade = 1 - THREE.MathUtils.smoothstep(P.y, JET.ceil - 2.5, JET.ceil); // less push up high, so you settle instead of bouncing
+    P.vy += (JET.thrust * fade - GRAV) * dt; P.vy *= Math.exp(-0.9 * dt); P.vy = Math.min(P.vy, JET.maxUp);
+    P.fuel = Math.max(0, P.fuel - JET.drain * dt); P.fuelT = 0;
+  } else P.vy = Math.max(-18, P.vy - GRAV * dt);
+  let ny = y0 + P.vy * dt, hit = 0;
+  if (ny > y0) { const c = park.ceilAt(P.x, P.z, y0 + ht, 0.32); if (ny + ht > c) { ny = Math.max(y0, c - ht); P.vy = Math.min(P.vy, 0); } } // bump the underside of a floating bunker
+  const fl = park.floorAt(P.x, P.z, Math.max(y0, ny), 0.32); // grass, a bunker top or a sky deck
+  if (ny <= fl) { if (!P.grounded) hit = -P.vy; ny = fl; P.vy = Math.max(0, P.vy); P.grounded = true; } else P.grounded = false;
+  P.y = Math.min(ny, 12);
+  if (P.grounded && !burn) { P.fuelT += dt; if (P.fuelT > 0.3) P.fuel = Math.min(1, P.fuel + JET.regen * dt); }
+  P.jet = burn;
+  return hit;
 }
 // gentle help on touch screens: aiming slows a little when the crosshair is on an enemy
 function aimAssist() {
@@ -596,9 +633,11 @@ function updateCamera(dt) {
   S.specT = null;
   if (S.mode === 'game' && P && P.alive) {
     S.eye += ((P.crouch ? 1.06 : 1.62) - S.eye) * Math.min(1, dt * 12);
-    if (P.speed > 0.5) S.bobT += dt * P.speed * 1.9;
-    const bob = P.speed > 0.5 ? Math.sin(S.bobT) * 0.018 * Math.min(1, P.speed / 5) : 0;
-    camera.position.set(P.x, S.eye + bob, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
+    const walk = P.speed > 0.5 && P.grounded;
+    if (walk) S.bobT += dt * P.speed * 1.9;
+    const bob = walk ? Math.sin(S.bobT) * 0.018 * Math.min(1, P.speed / 5) : 0;
+    S.land = (S.land || 0) * Math.exp(-9 * dt); // a soft dip when you touch down from a flight
+    camera.position.set(P.x, P.y + S.eye + bob - S.land, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
     setSpec('');
     return;
   }
@@ -607,12 +646,12 @@ function updateCamera(dt) {
     if (list.length) {
       const T = list[((S.spec % list.length) + list.length) % list.length], f = fwdOf(T.ryaw); S.specT = T;
       // sit behind and above them, but slide in closer if a bunker is in the way so it never blocks the view
-      specA.set(T.rx, 1.75, T.rz); tmpV.set(T.rx - f.x * 3.4, 2.2, T.rz - f.z * 3.4); specD.subVectors(tmpV, specA);
+      specA.set(T.rx, T.ry + 1.75, T.rz); tmpV.set(T.rx - f.x * 3.4, T.ry + 2.2, T.rz - f.z * 3.4); specD.subVectors(tmpV, specA);
       const len = specD.length(); specD.divideScalar(len); ray.set(specA, specD); ray.far = len + 0.3;
       const hit = ray.intersectObjects(park.hitMeshes, false)[0];
       if (hit) { const k = Math.max(0.5, hit.distance - 0.35); tmpV.copy(specA).addScaledVector(specD, k); tmpV.y += 0.75 * (1 - k / len); } // pulled in close: rise to look over their head
       camera.position.lerp(tmpV, Math.min(1, dt * (hit ? 12 : 5)));
-      camera.lookAt(T.rx + f.x * 4, 1.1, T.rz + f.z * 4);
+      camera.lookAt(T.rx + f.x * 4, T.ry + 1.1, T.rz + f.z * 4);
       setSpec((S.specNote ? S.specNote + ' ' : '') + 'Watching ' + T.name + (isTouch ? '. Tap to switch.' : '. Click to switch.'));
     } else { camera.position.lerp(tmpV.set(0, 26, 34), Math.min(1, dt * 2)); camera.lookAt(0, 0, 0); }
     return;
@@ -626,14 +665,24 @@ function updateAvatars(dt) {
   for (const P of S.players) {
     if (!P.avatar) continue;
     const k = Math.min(1, dt * 14), ox = P.rx, oz = P.rz;
-    P.rx += (P.x - P.rx) * k; P.rz += (P.z - P.rz) * k;
+    P.rx += (P.x - P.rx) * k; P.rz += (P.z - P.rz) * k; P.ry += (P.y - P.ry) * k;
     let dy = P.yaw - P.ryaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.ryaw += dy * Math.min(1, dt * 12);
     const sp = Math.hypot(P.rx - ox, P.rz - oz) / Math.max(dt, 1e-4);
-    P.avatar.update(dt, { x: P.rx, z: P.rz, yaw: P.ryaw, pitch: P.pitch, crouch: P.crouch, speed: sp });
+    const fl = park.floorAt(P.rx, P.rz, P.ry + 0.05, 0.32), jet = P.jet && P.alive, air = jet || P.ry - fl > 0.12;
+    P.avatar.update(dt, { x: P.rx, y: P.ry, z: P.rz, yaw: P.ryaw, pitch: P.pitch, crouch: P.crouch, speed: sp, air, jet });
+    if (jet && P.avatar.group.visible) exhaust(P, dt, P.avatar.nozzles(nozA)[(P.puffN = (P.puffN || 0) + 1) & 1], P.ry - fl);
     placeTag(P);
   }
   declutterTags();
   for (const P of S.players) if (P.avatar) { const L = P.avatar.label, w = P.tagWant; const o = L.material.opacity + (w - L.material.opacity) * Math.min(1, dt * (w ? 8 : 14)); L.material.opacity = o; L.visible = o > 0.02; }
+}
+// exhaust puffs: about sixteen a second, pushed down out of the nozzle; close to the ground some roll out sideways
+const nozA = [new THREE.Vector3(), new THREE.Vector3()], puffP = new THREE.Vector3();
+function exhaust(P, dt, from, height) {
+  P.puffT = (P.puffT || 0) - dt; if (P.puffT > 0) return; P.puffT = 1 / 16;
+  const r = () => (Math.random() - 0.5) * 0.8;
+  puffs.emit(from, (P.vx || 0) * 0.15 + r(), -3.4 + Math.min(0, P.vy || 0) * 0.3, (P.vz || 0) * 0.15 + r(), 0.12, 0.55);
+  if (height < 1.3 && Math.random() < 0.6) { const a = Math.random() * Math.PI * 2; puffP.set(P.rx + Math.cos(a) * 0.3, P.ry - height + 0.08, P.rz + Math.sin(a) * 0.3); puffs.emit(puffP, Math.cos(a) * 3, 0.3, Math.sin(a) * 3, 0.15, 0.7); }
 }
 const tagA = new THREE.Vector3(), tagB = new THREE.Vector3();
 function placeTag(P) {
@@ -661,6 +710,19 @@ function declutterTags() {
     if (tagBoxes.some(b => Math.abs(b[0] - tagB.x) < b[2] + hw && Math.abs(b[1] - tagB.y) < b[3] + hh)) { P.tagWant = 0; continue; }
     tagBoxes.push([tagB.x, tagB.y, hw, hh]);
   }
+}
+// your own exhaust (seen when you look down), the jetpack sound, and the fuel gauge
+let fuelShown = -1, fuelOn = false, jetLevel = -1;
+function updateJetFx(dt) {
+  const P = S.me, live = S.mode === 'game' && P && P.alive;
+  if (live && P.jet) { const f = fwdOf(P.yaw); puffP.set(P.x - f.x * 0.3, P.y + 0.75, P.z - f.z * 0.3); exhaust(P, dt, puffP, P.y - park.floorAt(P.x, P.z, P.y + 0.05, 0.32)); }
+  puffs.update(dt);
+  let lv = live && P.jet ? 1 : 0;
+  for (const o of S.players) if (o !== P && o.jet && o.alive) lv = Math.max(lv, 0.55 * (1 - camera.position.distanceTo(tagA.set(o.rx, o.ry + 1, o.rz)) / 26));
+  if (Math.abs(lv - jetLevel) > 0.02) { jetLevel = lv; sfx.jet(lv); }
+  const on = live && (P.fuel < 0.995 || P.jet);
+  if (on !== fuelOn) { fuelOn = on; $('fuel').classList.toggle('on', on); }
+  if (live && Math.abs(P.fuel - fuelShown) > 0.004) { fuelShown = P.fuel; $('fuelFill').style.transform = `scaleX(${P.fuel.toFixed(3)})`; $('fuel').classList.toggle('low', P.fuel < 0.25); }
 }
 function updateHud(force) {
   S.hudT -= 1; if (!force && S.hudT > 0) return; S.hudT = 6;
@@ -706,21 +768,25 @@ function frame() {
       else if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); }
       else if (S.phase === 'play') S.time -= dt;
       updateMe(dt); aimAssist();
+      // the host flies the bots, and lets anyone who is out drop gently to the ground
+      if (S.host) for (const p of S.players) if (p !== S.me && (p.isBot || !p.alive)) flyStep(p, dt, p.isBot && p.alive && S.phase === 'play' && p.jetWant);
       paint.update(dt, hitPlayer, onPaint);
     }
     if (S.online) {
       S.sendT -= dt; S.snapT -= dt;
       if (S.host && S.snapT <= 0) { S.snapT = 1 / 15; hostSnapshot(); }
-      if (!S.host && S.me && S.sendT <= 0) { S.sendT = 1 / 20; S.net.toHost({ t: 'st', x: +S.me.x.toFixed(2), z: +S.me.z.toFixed(2), yaw: +S.me.yaw.toFixed(3), pitch: +S.me.pitch.toFixed(3), c: S.me.crouch ? 1 : 0 }); }
+      if (!S.host && S.me && S.sendT <= 0) { S.sendT = 1 / 20; S.net.toHost({ t: 'st', x: +S.me.x.toFixed(2), z: +S.me.z.toFixed(2), y: +S.me.y.toFixed(2), yaw: +S.me.yaw.toFixed(3), pitch: +S.me.pitch.toFixed(3), c: S.me.crouch ? 1 : 0, j: S.me.jet ? 1 : 0 }); }
     }
     updateHud(false);
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   if (S.online && S.net && S.mode !== 'menu') heartbeat();
-  updateAvatars(dt);
-  { const want = S.mode === 'game' && S.me && S.me.alive && S.aiming ? 1 : 0, z0 = view.zoom; view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); if (Math.abs(view.zoom - z0) > 1e-4) { camera.fov = view.baseFov / (1 + 0.45 * view.zoom); camera.updateProjectionMatrix(); } }
+  updateAvatars(dt); updateJetFx(dt);
+  { const live = S.mode === 'game' && S.me && S.me.alive, want = live && S.aiming ? 1 : 0, jw = live && S.me.jet ? 1 : 0, z0 = view.zoom, j0 = view.jet;
+    view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5);
+    if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4) applyFov(); }
   updateCamera(dt);
   const showVM = S.mode === 'game' && S.me && S.me.alive;
-  if (showVM) vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.speed || 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
+  if (showVM) vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.grounded ? S.me.speed || 0 : 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;
   if (comic) comic.render(scene, camera); else { renderer.clear(); renderer.render(scene, camera); }
   renderer.render(tagScene, camera); // name tags: after the comic pass so ink lines never cut through them

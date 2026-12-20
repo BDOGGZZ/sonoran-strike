@@ -2,11 +2,26 @@
 // Each body is merged into a few meshes (colors baked into the vertices) so ten players stay cheap to draw.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const HIP = 0.93;
 const mainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }); // fabric: soft and matte, not plastic
 const plasticMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0, envMapIntensity: 1.1 }); // mask shell and pods
 const shinyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.6, envMapIntensity: 1.1 });
+// jetpack flame: a smooth teardrop that glows white hot at the nozzle and fades to orange at the tip (no texture, no noise)
+const flameMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
+  fragmentShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+    void main(){ float t = vUv.y; vec3 c = mix(vec3(1.0, 0.96, 0.82), vec3(1.0, 0.62, 0.16), smoothstep(0.05, 0.45, t)); c = mix(c, vec3(0.95, 0.3, 0.06), smoothstep(0.45, 0.9, t));
+      float f = abs(dot(normalize(vN), normalize(vV))); float a = (1.0 - smoothstep(0.5, 1.0, t)) * mix(0.25, 1.0, f);
+      gl_FragColor = vec4(c * a * 2.2, a); }`,
+});
+const flameGeo = (() => {
+  const prof = [[0.034, 0], [0.044, -0.03], [0.046, -0.07], [0.038, -0.15], [0.024, -0.25], [0.01, -0.33], [0.0, -0.37]].map(([r, y]) => new THREE.Vector2(r, y));
+  const parts = [-1, 1].map(sd => new THREE.LatheGeometry(prof, 20).translate(sd * 0.07, 0, 0));
+  const g = mergeGeometries(parts); g.translate(0, 0.095, -0.19); return g;
+})();
 const lensMats = {}; // tinted mirror goggles, one per team color
 function lensFor(team) {
   return lensMats[team.color] || (lensMats[team.color] = new THREE.MeshStandardMaterial({ color: new THREE.Color(team.color).lerp(new THREE.Color(0xffffff), 0.25), roughness: 0.06, metalness: 1.0, envMapIntensity: 1.8, emissive: team.color, emissiveIntensity: 0.35 }));
@@ -89,9 +104,16 @@ export class Avatar {
       B.add(new THREE.LatheGeometry(prof, S(48)), jersey, T(0, 0, 0, 0, 0, 0, 1, 1, 0.66));
       const band = [[0.1735, 0.31], [0.1915, 0.38], [0.1995, 0.43], [0.192, 0.455]].map(([r, y]) => new THREE.Vector2(r, y));
       B.add(new THREE.LatheGeometry(band, S(48)), accent, T(0, 0, 0, 0, 0, 0, 1.01, 1, 0.668));
-      // harness pack and pods on the back
+      // harness pack on the hips, and the jetpack on the back: a padded back plate, two glossy tanks and their nozzles
       B.add(new THREE.CapsuleGeometry(0.05, 0.12, 6, S(20)).rotateZ(Math.PI / 2), pad, T(0, 0.1, -0.105, 0, 0, 0, 1, 1, 0.7));
-      for (let i = 0; i < 4; i++) { const x = -0.075 + i * 0.05; PL.add(new THREE.CylinderGeometry(0.023, 0.023, 0.17, S(20)), 0xd9dde2, T(x, 0.2, -0.14)); PL.add(new THREE.CylinderGeometry(0.025, 0.025, 0.025, S(20)), 0x1a1c1f, T(x, 0.29, -0.14)); }
+      B.add(new RoundedBoxGeometry(0.24, 0.34, 0.06, 4, 0.025), pad, T(0, 0.33, -0.145));
+      for (const sd of [-1, 1]) {
+        SH.add(new THREE.CapsuleGeometry(0.056, 0.24, 8, S(28)), 0x9a9a9a, T(sd * 0.07, 0.34, -0.19));
+        SH.add(new THREE.TorusGeometry(0.057, 0.008, 8, S(28)).rotateX(Math.PI / 2), 0x202020, T(sd * 0.07, 0.42, -0.19)); // a band around each tank
+        SH.add(new THREE.CylinderGeometry(0.03, 0.042, 0.07, S(24), 1, true), 0x1a1c1f, T(sd * 0.07, 0.13, -0.19));
+        PL.add(new THREE.CylinderGeometry(0.026, 0.026, 0.012, S(20)), 0x0c0d0f, T(sd * 0.07, 0.098, -0.19)); // inside of the nozzle
+      }
+      PL.add(new THREE.CapsuleGeometry(0.012, 0.05, 4, 10).rotateZ(Math.PI / 2), 0xd9dde2, T(0, 0.48, -0.17)); // valve between the tanks
       // neck, head, head wrap
       B.add(new THREE.CylinderGeometry(0.048, 0.056, 0.09, S(24)), skin, T(0, 0.585, 0));
       B.add(new THREE.SphereGeometry(0.105, S(40), S(28)), skin, T(0, 0.69, 0, 0, 0, 0, 1, 1.08, 1.05));
@@ -128,6 +150,8 @@ export class Avatar {
     this.mMain = new THREE.Mesh(this.poseHold.main, mainMat); this.mShiny = new THREE.Mesh(this.poseHold.shiny, shinyMat); this.mLens = new THREE.Mesh(this.poseHold.lens, lensFor(team)); this.mPlastic = new THREE.Mesh(this.poseHold.plastic, plasticMat);
     for (const m of [this.mMain, this.mShiny, this.mLens, this.mPlastic]) { m.castShadow = true; m.receiveShadow = true; this.upper.add(m); }
     this.mLens.castShadow = false;
+    this.flame = new THREE.Mesh(flameGeo, flameMat); this.flame.visible = false; this.flame.renderOrder = 4; this.upper.add(this.flame);
+    this.jetK = 0; this.airK = 0; this.flick = Math.random() * 10;
     // ----- legs: thigh under the hip, shin with knee pad and cleat under the knee -----
     this.legs = [];
     for (const sd of [-1, 1]) {
@@ -152,22 +176,31 @@ export class Avatar {
     this.mMain.geometry = pose.main; this.mShiny.geometry = pose.shiny; this.mLens.geometry = pose.lens; this.mPlastic.geometry = pose.plastic;
     this.outT = out ? 0 : -1; this.group.visible = true;
   }
-  // s: { x, z, yaw, pitch, crouch, speed }
+  // s: { x, y, z, yaw, pitch, crouch, speed, air, jet }
   update(dt, s) {
-    this.group.position.set(s.x, 0, s.z); this.group.rotation.y = s.yaw + Math.PI;
+    this.group.position.set(s.x, s.y || 0, s.z); this.group.rotation.y = s.yaw + Math.PI;
     this.c += ((s.crouch ? 1 : 0) - this.c) * Math.min(1, dt * 10);
-    const sp = Math.min(1, (s.speed || 0) / 4.5); this.phase += dt * (2.5 + 6 * sp) * (sp > 0.05 ? 1 : 0);
+    this.airK += ((s.air ? 1 : 0) - this.airK) * Math.min(1, dt * 8);
+    const ak = this.airK, sp = Math.min(1, (s.speed || 0) / 4.5) * (1 - ak); this.phase += dt * (2.5 + 6 * sp) * (sp > 0.05 ? 1 : 0);
     const a = 0.95 * this.c, amp = 0.55 * sp * (1 - this.c * 0.5);
     for (const L of this.legs) {
       const w = Math.sin(this.phase + (L.side > 0 ? 0 : Math.PI));
-      L.hip.rotation.x = -a + w * amp; L.knee.rotation.x = 2 * a + Math.max(0, w) * amp * 1.3 + 0.05;
+      // in the air the legs hang a little back with soft knees, one slightly ahead of the other
+      const hx = -a + w * amp, kx = 2 * a + Math.max(0, w) * amp * 1.3 + 0.05;
+      L.hip.rotation.x = hx + (0.12 + 0.1 * L.side - hx) * ak * (1 - this.c); L.knee.rotation.x = kx + (0.5 - 0.12 * L.side - kx) * ak * (1 - this.c);
     }
+    // the jetpack flame: grows in fast, shrinks away fast, and flickers gently while it burns
+    this.jetK += ((s.jet ? 1 : 0) - this.jetK) * Math.min(1, dt * 16); this.flick += dt;
+    this.flame.visible = this.jetK > 0.03;
+    if (this.flame.visible) { const f = 1 + 0.1 * Math.sin(this.flick * 37) * Math.sin(this.flick * 23 + 1); this.flame.scale.set(0.6 + 0.4 * this.jetK, (0.3 + 0.7 * this.jetK) * f, 0.6 + 0.4 * this.jetK); }
     const drop = 0.86 * (1 - Math.cos(a)), bob = Math.abs(Math.cos(this.phase)) * 0.025 * sp;
     for (const L of this.legs) L.hip.position.y = HIP - drop + bob;
     this.upper.position.y = HIP - drop + bob;
     this.upper.rotation.x = (this.outT >= 0 ? 0 : -(s.pitch || 0) * 0.6) + 0.22 * this.c;
     if (this.outT >= 0) { this.outT += dt; if (this.outT > 3) this.group.visible = false; }
   }
+  // where the two nozzles are in the world (for exhaust puffs)
+  nozzles(out) { this.upper.updateWorldMatrix(true, false); out[0].set(-0.07, 0.05, -0.19); out[1].set(0.07, 0.05, -0.19); this.upper.localToWorld(out[0]); this.upper.localToWorld(out[1]); return out; }
   // paint left on this player where the ball broke
   addSplat(worldPoint, color, splatMat) {
     const local = this.upper.worldToLocal(worldPoint.clone());
@@ -178,7 +211,7 @@ export class Avatar {
   }
   clearSplats() { for (const m of this.splats) { m.parent?.remove(m); m.geometry.dispose(); m.material.dispose(); } this.splats.length = 0; }
   dispose() {
-    this.clearSplats();
+    this.clearSplats(); this.flame.parent?.remove(this.flame); // the flame's shape is shared by everyone: keep it
     for (const p of [this.poseHold, this.poseUp]) for (const k in p) p[k].dispose();
     this.group.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
     this.label.parent?.remove(this.label); this.label.material.map.dispose(); this.label.material.dispose();

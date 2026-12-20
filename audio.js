@@ -36,6 +36,20 @@ export class Sfx {
     g.connect(this.out); lfo.start(t); lfo.stop(t + dur);
   }
   beep(high = false) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.value = high ? 1046 : 660; this.env(g, t, 0.01, 0.2, high ? 0.45 : 0.18); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.6); }
+  // the jetpack's roar: one soft looping rush, louder while you burn and for jetpacks close by
+  jet(level) {
+    if (!this.ctx) return;
+    if (!this.jetG) {
+      const src = this.ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
+      const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 0.6;
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+      this.jetG = this.ctx.createGain(); this.jetG.gain.value = 0; this.jetF = bp;
+      src.connect(bp).connect(lp).connect(this.jetG).connect(this.out); src.start();
+    }
+    const t = this.ctx.currentTime, v = Math.max(0, Math.min(1, level));
+    this.jetG.gain.setTargetAtTime(0.32 * v, t, v > (this.jetV || 0) ? 0.04 : 0.12); this.jetF.frequency.setTargetAtTime(420 + 260 * v, t, 0.1); this.jetV = v;
+  }
+  land(hard) { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'lowpass', 260, 0.7, 0.25 + 0.3 * hard, 0.12); }
   click() { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'highpass', 3000, 0.7, 0.12, 0.02); }
   startAmbience() {
     const t = this.ctx.currentTime;

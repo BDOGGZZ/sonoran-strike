@@ -65,6 +65,7 @@ export class Park {
     this.buildGround();
     this.buildNet();
     this.buildBunkers();
+    this.buildSkyBunkers();
     this.buildTrees();
     this.buildStaging();
     this.buildHills();
@@ -306,14 +307,14 @@ export class Park {
       tomb: roundedExtrude((() => { const s = new THREE.Shape(); s.moveTo(-0.62, 0); s.lineTo(0.62, 0); s.lineTo(0.62, 1.15); s.absarc(0, 1.15, 0.62, 0, Math.PI, false); s.lineTo(-0.62, 0); return s; })(), 0.75, 0.09, 8),
     };
     G.brick.translate(0, 0.625, 0); H.brick.translate(0, 0.625, 0);
-    const shapeInfo = { can: ['c', 0.55, 1.5], pin: ['c', 0.42, 2.1], cake: ['c', 1.35, 1.0], brick: ['b', 0.95, 0.53, 1.25], dorito: ['b', 0.82, 0.48, 1.3], tomb: ['b', 0.64, 0.38, 1.77] };
+    const shapeInfo = { can: ['c', 0.55, 1.5], pin: ['c', 0.42, 2.1], cake: ['c', 1.35, 1.0], brick: ['b', 0.95, 0.53, 1.25], dorito: ['b', 0.82, 0.48, 1.3, 'tri'], tomb: ['b', 0.64, 0.38, 1.77, 'arch'] };
     const cols = { yellow: 0xe9bb36, black: 0x2a2e35, white: 0xe2e5e8, teal: 0x2a9c93 };
     // inflatable nylon with comic print: stitched seams, a bold double racing stripe, and halftone dots fading up from the ground
     const stripeOf = { yellow: 0x16181c, black: 0xe9bb36, white: 0x2f7cf6, teal: 0xf3f4f1 };
-    const seams = (m, stripe) => { m.userData.objectSpace = true; m.onBeforeCompile = (sh) => {
-      sh.uniforms.uStripe = { value: new THREE.Color(stripe) };
+    const seams = (m, stripe, dots = 1) => { m.userData.objectSpace = true; m.onBeforeCompile = (sh) => {
+      sh.uniforms.uStripe = { value: new THREE.Color(stripe) }; sh.uniforms.uDotK = { value: dots };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoc = position; vNo = normal;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vNo; uniform vec3 uStripe;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vNo; uniform vec3 uStripe; uniform float uDotK;')
         .replace('#include <color_fragment>', `#include <color_fragment>
         { float y = vLoc.y;
           float aw = fwidth(y) * 1.2 + 0.0005;
@@ -329,9 +330,10 @@ export class Park {
           float fa = fwidth(d) * 1.2 + 0.001;
           float fade = 1.0 - smoothstep(0.25, 0.6, length(fwidth(g)));
           float dots = (1.0 - smoothstep(rr - fa, rr + fa, d)) * fade * step(0.01, rr);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uStripe, dots * 0.85);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uStripe, dots * 0.85 * uDotK);
           float v = y * 2.2 + 0.5; float sv = 1.0 - smoothstep(0.0, 0.04 + fwidth(v) * 1.5, abs(fract(v) - 0.5)); diffuseColor.rgb *= 1.0 - 0.12 * sv; }`);
     }; return m; };
+    this.seams = seams; this.bunkerCols = { cols, stripeOf };
     const mats = {}; for (const k in cols) mats[k] = seams(new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.45 : 0.52, metalness: 0.0, envMapIntensity: 0.9 }), stripeOf[k]);
     // one half of the field (the blue side, +z); each is mirrored to the red side
     const half = [
@@ -353,12 +355,57 @@ export class Park {
       const m = new THREE.Mesh(G[type], mats[col]); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m);
       const hm = new THREE.Mesh(H[type]); hm.position.copy(m.position); hm.rotation.y = ry; hm.updateMatrixWorld(true); this.hitMeshes.push(hm);
       const info = shapeInfo[type];
-      const col2 = info[0] === 'c' ? { kind: 'c', x, z, r: info[1], h: info[2] } : { kind: 'b', x, z, hx: info[1], hz: info[2], h: info[3], c: Math.cos(ry), s: Math.sin(ry) };
+      const col2 = info[0] === 'c' ? { kind: 'c', x, z, r: info[1], h: info[2] } : { kind: 'b', x, z, hx: info[1], hz: info[2], h: info[3], c: Math.cos(ry), s: Math.sin(ry), top: info[4] };
       this.colliders.push(col2);
       const rad = info[0] === 'c' ? info[1] : Math.hypot(info[1], info[2]);
       this.coverSpots.push({ x, z, r: rad, h: col2.h, type });
       this.bunkers.push(m);
     }
+    this.mats = mats; this.G = G; this.H = H;
+  }
+  // ---------- sky bunkers: tethered inflatables floating over the field, to fly around, hide behind and land on ----------
+  buildSkyBunkers() {
+    const S = (n) => this.S(n), { cols, stripeOf } = this.bunkerCols, mats = {};
+    // the same printed nylon, minus the ground grime dots (these never touch the grass), and lifted a little so the
+    // undersides you look up at read as their own color in the shade rather than the green bounced off the lawn
+    for (const k of ['teal', 'white', 'yellow', 'black']) mats[k] = this.seams(new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.45 : 0.52, metalness: 0, envMapIntensity: 0.9, emissive: cols[k], emissiveIntensity: k === 'black' ? 0.05 : 0.13 }), stripeOf[k], 0);
+    const deck = {}, deckH = {}; // puffy floating decks (a few sizes), thick enough that the printed stripes sit on the rim
+    const deckGeo = (r) => deck[r] || (deck[r] = roundedLathe(r, 0.9, 0.34, S(80)));
+    const deckHit = (r) => deckH[r] || (deckH[r] = roundedLathe(r, 0.9, 0.34, 24));
+    const mini = roundedLathe(0.45, 1.0, 0.14, S(56)), miniH = roundedLathe(0.45, 1.0, 0.14, 18);
+    // [type, x, z, bottom, radius, color, single]; one half of the field, mirrored through the middle like the ground bunkers
+    const half = [
+      ['deck', 0, 0, 4.6, 2.6, 'teal', true],
+      ['mini', 0, 1.35, 5.5, 0.45, 'yellow'], // cover on top of the center deck, one for each side
+      ['deck', -10, 9, 3.8, 2.0, 'white'],
+      ['deck', 11.5, 14.5, 3.2, 1.7, 'yellow'],
+      ['can', -5.5, 4.5, 2.9, 0.55, 'black'],
+      ['can', 6.5, 10, 3.4, 0.55, 'white'],
+      ['can', 1.5, 17, 2.7, 0.55, 'black'],
+    ];
+    const list = [];
+    for (const [type, x, z, y0, r, col, single] of half) { list.push([type, x, z, y0, r, col]); if (!single) list.push([type, -x, -z, y0, r, col]); }
+    const ropes = [], pegs = [], line = [], ropeMat = new THREE.MeshStandardMaterial({ color: 0x24282c, roughness: 0.8 });
+    const tether = (ax, ay, az, bx, bz) => { // a thin rope from under the inflatable down to a stake in the grass
+      const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, 0.04, bz), d = new THREE.Vector3().subVectors(a, b), len = d.length();
+      const g = new THREE.CylinderGeometry(0.011, 0.011, len, 8, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+      g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); ropes.push(g);
+      pegs.push(new THREE.CylinderGeometry(0.035, 0.05, 0.08, 12).translate(bx, 0.04, bz)); line.push(a, b); // the stake is tiny: a few faces is plenty
+    };
+    for (const [type, x, z, y0, r, col] of list) {
+      const geo = type === 'deck' ? deckGeo(r) : type === 'mini' ? mini : this.G.can, hit = type === 'deck' ? deckHit(r) : type === 'mini' ? miniH : this.H.can;
+      const h = type === 'deck' ? 0.9 : type === 'mini' ? 1.0 : 1.5;
+      const m = new THREE.Mesh(geo, mats[col]); m.position.set(x, y0, z); m.castShadow = m.receiveShadow = true; this.scene.add(m);
+      const hm = new THREE.Mesh(hit); hm.position.copy(m.position); hm.updateMatrixWorld(true); this.hitMeshes.push(hm);
+      this.colliders.push({ kind: 'c', x, z, r, y0, h: y0 + h, sky: true });
+      if (type === 'deck') { for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.5 + x * 0.1; tether(x + Math.cos(a) * r * 0.62, y0 + 0.05, z + Math.sin(a) * r * 0.62, x + Math.cos(a) * (r + 1.1), z + Math.sin(a) * (r + 1.1)); } }
+      else if (type === 'can') tether(x, y0 + 0.03, z, x + 0.35, z + 0.25);
+    }
+    const rm = new THREE.Mesh(mergeGeometries(ropes), ropeMat); this.scene.add(rm);
+    const pm = new THREE.Mesh(mergeGeometries(pegs), ropeMat); this.scene.add(pm);
+    // the same thin-line trick as the net rope: one unbroken line when the rope is thinner than a pixel
+    const ls = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(line), new THREE.LineBasicMaterial({ color: 0x1c2024, transparent: true, depthWrite: false }));
+    ls.renderOrder = 3; this.scene.add(ls);
   }
   // the snake: a long segmented air tube lying along the side line, with round ends
   addSnake(x, z, ry, mat) {
@@ -521,8 +568,11 @@ export class Park {
 
   // ---------- queries ----------
   // push a walker (circle at x,z with radius r) out of everything solid, and keep it inside the net
+  // (height aware: someone flying over a bunker, standing on one, or passing under a floating one isn't pushed)
   collide(p, r, inField = true) {
+    const y = p.y || 0, top = y + (p.crouch ? 1.25 : 1.8);
     for (const c of this.colliders) {
+      if (y >= c.h - 0.3 || top <= (c.y0 || 0)) continue;
       if (c.kind === 'c') {
         const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r;
         if (d < m && d > 1e-5) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
@@ -545,6 +595,34 @@ export class Park {
     }
     if (inField) { const F = FIELD; p.x = Math.max(-F.hx + r, Math.min(F.hx - r, p.x)); p.z = Math.max(-F.hz + r, Math.min(F.hz - r, p.z)); }
   }
+  // where a box collider's top is at a point along its length: flat, a dorito's ridge, or a tombstone's arch
+  topOf(c, lx) {
+    if (c.top === 'tri') return c.h * Math.max(0, 1 - Math.abs(lx) / c.hx);
+    if (c.top === 'arch') { const R = c.hx; return c.h - R + Math.sqrt(Math.max(0, R * R - lx * lx)); }
+    return c.h;
+  }
+  // the highest thing under (x, z) that someone whose feet are at y can stand on; 0 is the grass
+  floorAt(x, z, y, r) {
+    let f = 0; const e = r * 0.6;
+    for (const c of this.colliders) {
+      if (c.h > y + 0.35 || c.h <= f) continue;
+      const dx = x - c.x, dz = z - c.z;
+      if (c.kind === 'c') { if (dx * dx + dz * dz < (c.r + e) * (c.r + e)) f = c.h; continue; }
+      const lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c;
+      if (Math.abs(lx) > c.hx + e || Math.abs(lz) > c.hz + e) continue;
+      const t = this.topOf(c, Math.min(c.hx, Math.abs(lx))); if (t <= y + 0.35 && t > f) f = t;
+    }
+    return f;
+  }
+  // the underside of the lowest floating bunker above a head at height top (for bumping into it from below)
+  ceilAt(x, z, top, r) {
+    let cy = Infinity; const e = r * 0.6;
+    for (const c of this.colliders) {
+      if (!c.y0 || c.y0 < top - 0.05 || c.y0 >= cy) continue;
+      const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < (c.r + e) * (c.r + e)) cy = c.y0;
+    }
+    return cy;
+  }
   // is the straight line from a to b blocked by cover? (used for bots seeing each other)
   blocked(a, b) {
     const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y;
@@ -555,7 +633,7 @@ export class Park {
         const fx = a.x - c.x, fz = a.z - c.z, A = dx * dx + dz * dz, B = 2 * (fx * dx + fz * dz), C = fx * fx + fz * fz - c.r * c.r, disc = B * B - 4 * A * C;
         if (disc < 0 || A < 1e-9) continue; const s = Math.sqrt(disc), t0 = (-B - s) / (2 * A), t1 = (-B + s) / (2 * A);
         if (t1 < 0 || t0 > 1) continue; t = Math.max(0, t0);
-        const y0 = a.y + dy * t, y1 = a.y + dy * Math.min(1, t1); if (Math.min(y0, y1) > c.h) continue;
+        const y0 = a.y + dy * t, y1 = a.y + dy * Math.min(1, t1); if (Math.min(y0, y1) > c.h || Math.max(y0, y1) < (c.y0 || 0)) continue;
         return true;
       } else {
         const ax = a.x - c.x, az = a.z - c.z, lx = ax * c.c - az * c.s, lz = ax * c.s + az * c.c, ldx = dx * c.c - dz * c.s, ldz = dx * c.s + dz * c.c;
@@ -565,7 +643,7 @@ export class Park {
           let u0 = (-h - o) / d, u1 = (h - o) / d; if (u0 > u1) [u0, u1] = [u1, u0]; t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); if (t0 > t1) break;
         }
         if (t0 > t1 || t0 > 1) continue;
-        const y0 = a.y + dy * t0, y1 = a.y + dy * t1; if (Math.min(y0, y1) > c.h) continue;
+        const y0 = a.y + dy * t0, y1 = a.y + dy * t1; if (Math.min(y0, y1) > c.h || Math.max(y0, y1) < (c.y0 || 0)) continue;
         return true;
       }
     }

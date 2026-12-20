@@ -129,7 +129,16 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 #aimBtn svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
 #aimBtn.on { background: rgba(255,255,255,0.85); }
 #aimBtn.on svg { stroke: #0e1218; }
-#touch.out #aimBtn, #touch.out #crouchBtn, #touch.out #stick { display: none; }
+#jetBtn { position: absolute; right: calc(max(26px, env(safe-area-inset-right)) + 100px); bottom: calc(max(30px, env(safe-area-inset-bottom)) + 80px); width: 64px; height: 64px; }
+#jetBtn svg { width: 28px; height: 28px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#jetBtn.down { background: rgba(255,255,255,0.85); transform: scale(0.95); }
+#jetBtn.down svg { stroke: #0e1218; }
+#touch.out #aimBtn, #touch.out #crouchBtn, #touch.out #jetBtn, #touch.out #stick { display: none; }
+/* jetpack fuel: a slim bar under the crosshair that only shows while you are using it or it is refilling */
+#fuel { position: absolute; left: 50%; top: calc(50% + 30px); width: 64px; height: 5px; margin-left: -32px; border-radius: 3px; background: rgba(12,16,22,0.4); overflow: hidden; opacity: 0; transition: opacity 0.25s; box-shadow: 0 0 2px rgba(0,0,0,0.3); }
+#fuel.on { opacity: 1; }
+#fuel i { position: absolute; inset: 0; border-radius: 3px; background: #fff; transform-origin: left center; }
+#fuel.low i { background: #ff9a3c; }
 
 #toast { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); padding: 12px 18px; border-radius: 14px; background: rgba(16,20,28,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 14px; font-weight: 600; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; transform: translateX(-50%); }
