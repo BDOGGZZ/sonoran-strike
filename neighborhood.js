@@ -767,7 +767,7 @@ export class Neighborhood {
   carMats() {
     if (this._carMats) return this._carMats;
     this._carMats = {
-      paint: new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.55, envMapIntensity: 1.3 }),
+      paint: new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.25, envMapIntensity: 1.2 }),
       glass: new THREE.MeshStandardMaterial({ color: 0x15191e, roughness: 0.05, metalness: 0.7, envMapIntensity: 1.5 }),
       tire: new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.85 }),
     };
