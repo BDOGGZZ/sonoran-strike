@@ -610,9 +610,28 @@ function updateHud(force) {
 
 // ---------------- main loop ----------------
 let T = 0, lastNow = performance.now(); const DTMAX = new URLSearchParams(location.search).has('fast') ? 0.15 : 0.05;
+// automatic resolution: if the phone can't keep up, draw a few less pixels until it can; if that doesn't
+// help (a phone on battery saver that caps the frame rate), put the sharpness back and leave it alone
+const dyn = { on: !new URLSearchParams(location.search).has('fast'), base: renderer.getPixelRatio(), cur: renderer.getPixelRatio(), acc: 0, n: 0, state: 'watch', good: 0, prevAvg: 0, prevRatio: 0 };
+function adaptResolution(raw) {
+  if (!dyn.on || S.mode !== 'game' || S.paused || document.hidden || raw > 1) return; // skip pauses like switching apps
+  dyn.acc += raw; dyn.n++; if (dyn.acc < 2) return;
+  const avg = dyn.acc / dyn.n; dyn.acc = 0; dyn.n = 0;
+  let next = dyn.cur;
+  if (dyn.state === 'check') {
+    if (avg < dyn.prevAvg * 0.93) dyn.state = 'watch'; // it helped: keep it
+    else { next = dyn.prevRatio; dyn.state = 'locked'; } // it didn't: not a drawing problem
+  } else if (dyn.state === 'watch' && avg > 1 / 45 && dyn.cur > dyn.base * 0.55) {
+    dyn.prevAvg = avg; dyn.prevRatio = dyn.cur; next = Math.max(dyn.base * 0.55, dyn.cur * 0.82); dyn.state = 'check';
+  } else if (avg < 1 / 57 && dyn.cur < dyn.base) {
+    if (++dyn.good >= 3) { dyn.good = 0; next = Math.min(dyn.base, dyn.cur * 1.12); if (dyn.state === 'locked') dyn.state = 'watch'; }
+  } else dyn.good = 0;
+  if (Math.abs(next - dyn.cur) > 0.01) { dyn.cur = next; renderer.setPixelRatio(next); resize(); }
+}
 function frame() {
   requestAnimationFrame(frame);
-  const now = performance.now(), dt = Math.min(DTMAX, (now - lastNow) / 1000); lastNow = now; T += dt;
+  const now = performance.now(), raw = (now - lastNow) / 1000, dt = Math.min(DTMAX, raw); lastNow = now; T += dt;
+  adaptResolution(raw);
   park.update(T);
   if (S.mode === 'game') {
     const live = !(S.paused && !S.online);
@@ -645,4 +664,4 @@ renderer.compile(scene, camera);
 frame();
 requestAnimationFrame(() => $('loading').classList.add('done'));
 if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-window.__pp = { S, scene, camera, renderer, park, paint, settings, vm, start: () => $('soloBtn').click() };
+window.__pp = { dyn, S, scene, camera, renderer, park, paint, settings, vm, start: () => $('soloBtn').click() };
