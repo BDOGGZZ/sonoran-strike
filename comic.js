@@ -21,13 +21,12 @@ void main() {
   float z = viewZ(vUv);
   float zl = viewZ(vUv - vec2(px.x, 0.0)), zr = viewZ(vUv + vec2(px.x, 0.0));
   float zd = viewZ(vUv - vec2(0.0, px.y)), zu = viewZ(vUv + vec2(0.0, px.y));
-  // the nearer side of a depth jump gets the line, so lines sit on the object's own silhouette
-  float jump = max(max(zl, zr), max(zd, zu)) - z;
-  float edge = smoothstep(0.03, 0.08, jump / max(z, 0.001));
-  // creases: 1/distance changes evenly across any flat surface, so a bump in it means a fold
+  // 1/distance changes perfectly evenly across any flat surface, even ground seen at a shallow angle,
+  // so a bend in it (checked across and down) means a silhouette or a fold: that is where ink goes
   float w = 1.0 / max(z, 0.001);
-  float lap = abs(1.0 / zl + 1.0 / zr + 1.0 / zd + 1.0 / zu - 4.0 * w) / w;
-  edge = max(edge, smoothstep(0.012, 0.04, lap) * 0.8);
+  float wl = 1.0 / max(zl, 0.001), wr = 1.0 / max(zr, 0.001), wd = 1.0 / max(zd, 0.001), wu = 1.0 / max(zu, 0.001);
+  float bend = max(abs(wl + wr - 2.0 * w), abs(wd + wu - 2.0 * w)) / w;
+  float edge = smoothstep(0.035, 0.1, bend);
   edge *= 1.0 - smoothstep(55.0, 140.0, z); // fade lines out far away, where they would only clutter
   if (z > uFar * 0.9) edge = 0.0;
   // halftone: dots grow in the shadows, on a 45 degree screen grid
@@ -64,7 +63,7 @@ export class Comic {
   setSize(w, h, pr) {
     const W = Math.max(1, Math.round(w * pr)), H = Math.max(1, Math.round(h * pr));
     this.rt.setSize(W, H); this.mat.uniforms.uRes.value.set(W, H);
-    this.mat.uniforms.uLine.value = Math.max(1, pr * 1.3); this.mat.uniforms.uDot.value = Math.max(5, 4.6 * pr);
+    this.mat.uniforms.uLine.value = Math.max(1, pr * 0.95); this.mat.uniforms.uDot.value = Math.max(5, 4.6 * pr);
   }
   render(scene, camera) {
     const r = this.renderer;
