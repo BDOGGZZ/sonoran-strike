@@ -68,6 +68,30 @@ export class Park {
     this.buildTrees();
     this.buildStaging();
     this.buildHills();
+    this.mergeStatic();
+  }
+
+  // ---------- fewer draw calls: small props that share a material (posts, legs, benches, bushes) become one mesh ----------
+  mergeStatic() {
+    const groups = new Map();
+    this.scene.updateMatrixWorld(true);
+    for (const o of this.scene.children) {
+      if (!o.isMesh || o.isInstancedMesh || o.children.length || o === this.ground || o === this.sky) continue;
+      const m = o.material; if (Array.isArray(m) || !m.isMeshStandardMaterial || !m.depthWrite || m.userData.objectSpace) continue;
+      const g = o.geometry, tris = (g.index ? g.index.count : g.attributes.position.count) / 3; if (tris > 4000) continue; // (face groups don't matter: one material draws the whole thing)
+      const key = [m.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!g.index, Object.keys(g.attributes).sort().join()].join('|');
+      if (!groups.has(key)) groups.set(key, []); groups.get(key).push(o);
+    }
+    let removed = 0;
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const merged = mergeGeometries(list.map(o => o.geometry.clone().applyMatrix4(o.matrixWorld)), false); if (!merged) continue;
+      merged.computeBoundingSphere();
+      const a = list[0], mesh = new THREE.Mesh(merged, a.material); mesh.castShadow = a.castShadow; mesh.receiveShadow = a.receiveShadow; mesh.renderOrder = a.renderOrder;
+      for (const o of list) this.scene.remove(o);
+      this.scene.add(mesh); removed += list.length - 1;
+    }
+    this.merged = removed;
   }
 
   // ---------- light ----------
@@ -271,7 +295,7 @@ export class Park {
     const cols = { yellow: 0xe9bb36, black: 0x2a2e35, white: 0xe2e5e8, teal: 0x2a9c93 };
     // inflatable nylon with comic print: stitched seams, a bold double racing stripe, and halftone dots fading up from the ground
     const stripeOf = { yellow: 0x16181c, black: 0xe9bb36, white: 0x2f7cf6, teal: 0xf3f4f1 };
-    const seams = (m, stripe) => { m.onBeforeCompile = (sh) => {
+    const seams = (m, stripe) => { m.userData.objectSpace = true; m.onBeforeCompile = (sh) => {
       sh.uniforms.uStripe = { value: new THREE.Color(stripe) };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoc = position; vNo = normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vNo; uniform vec3 uStripe;')

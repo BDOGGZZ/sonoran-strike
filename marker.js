@@ -105,6 +105,15 @@ export class Viewmodel {
     sl.push(capsuleBetween(V(-0.012, -0.03, 0.058), V(-0.26, -0.28, -0.41), 0.042, 32));
     cf.push(capsuleBetween(V(-0.01, -0.028, 0.06), V(-0.04, -0.06, 0.0), 0.037, 32));
     add(merge(gl), glove); add(merge(sl), sleeve); add(merge(cf), cuff);
+    // the parts never move against each other, so every part of one material becomes one mesh: far fewer draw calls
+    { const groups = new Map();
+      for (const m of [...this.gun.children]) { const k = m.material.uuid + '|' + m.renderOrder; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+      for (const list of groups.values()) {
+        if (list.length < 2) continue;
+        const g = merge(list.map(m => m.geometry)); if (!g) continue;
+        for (const m of list) this.gun.remove(m);
+        const mesh = add(g, list[0].material); mesh.renderOrder = list[0].renderOrder;
+      } }
     // comic ink outline: a slightly larger black copy of each part, drawn from the inside
     const ink = new THREE.MeshBasicMaterial({ color: 0x020305, side: THREE.BackSide });
     ink.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * 0.0014;'); };
