@@ -164,7 +164,7 @@ export class Paint {
     this.scene = scene; this.park = park;
     this.balls = [];
     const MAXB = 400;
-    this.ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(BALL.radius, 20, 14), new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0, emissive: 0x222222 }), MAXB);
+    this.ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(BALL.radius, 20, 14), new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0, emissive: 0x222222, transparent: true, depthWrite: false }), MAXB); // no depth: the ink pass would turn a far ball into a black speck
     this.ballMesh.count = 0; this.ballMesh.frustumCulled = false; this.ballMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.ballMesh.setColorAt(0, new THREE.Color()); scene.add(this.ballMesh);
     const tex = splatTexture();
@@ -173,7 +173,7 @@ export class Paint {
     this.splatMesh.count = 0; this.splatMesh.frustumCulled = false; this.splatMesh.setColorAt(0, new THREE.Color()); this.splatMesh.renderOrder = 1; this.splatMesh.receiveShadow = true;
     scene.add(this.splatMesh); this.splatN = 0;
     this.drops = []; this.MAXD = 360;
-    this.dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.012, 12, 8), new THREE.MeshStandardMaterial({ roughness: 0.25 }), this.MAXD);
+    this.dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.012, 12, 8), new THREE.MeshStandardMaterial({ roughness: 0.25, transparent: true, depthWrite: false }), this.MAXD); // likewise for the droplets
     this.dropMesh.count = 0; this.dropMesh.frustumCulled = false; this.dropMesh.setColorAt(0, new THREE.Color()); scene.add(this.dropMesh);
     this.ray = new THREE.Raycaster(); this.tmp = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), c: new THREE.Color(), up: new THREE.Vector3(0, 0, 1), d: new THREE.Vector3() };
     this.nextId = 1;
