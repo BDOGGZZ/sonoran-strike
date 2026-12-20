@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { Sfx } from './audio.js';
 import { Particles, Tracers, makeGlowTexture } from './fx.js';
 import { Drone, Soldier, Pickup, Bolt } from './entities.js';
@@ -61,14 +62,28 @@ const GradeShader = {
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a); }`,
 };
 function makeComposer(scene, camera) {
-  composer = null;
+  composer?.dispose?.(); composer = null;
   if (settings.quality === 'low') return;
-  composer = new EffectComposer(renderer);
+  const high = settings.quality === 'high', pr = renderer.getPixelRatio();
+  // HDR target with a depth texture, so ambient occlusion can reuse the main depth instead of drawing the scene twice
+  const rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { type: THREE.HalfFloatType, samples: high ? 4 : 2, depthTexture: new THREE.DepthTexture() });
+  composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
-
+  // screen-space ambient occlusion: contact shadows under eaves, in corners and around plants
+  const ao = new GTAOPass(scene, camera, innerWidth * pr, innerHeight * pr);
+  ao.setGBuffer(rt.depthTexture);
+  ao.updateGtaoMaterial({ radius: 3.0, distanceExponent: 1.4, thickness: 4.0, scale: 2.6, samples: high ? 16 : 8, distanceFallOff: 0.25 });
+  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: high ? 16 : 8 });
+  ao.blendIntensity = 1.0;
+  const aoSize = ao.setSize.bind(ao), div = high ? 1 : 2;
+  ao.setSize = (w, h) => aoSize(Math.ceil(w / div), Math.ceil(h / div));
+  ao.setSize(innerWidth * pr, innerHeight * pr);
+  const aoRender = ao.render.bind(ao);
+  ao.render = (r, wb, rb, dt, m) => { const d = rb.depthTexture; if (d) { ao.gtaoMaterial.uniforms.tDepth.value = d; ao.pdMaterial.uniforms.tDepth.value = d; } aoRender(r, wb, rb, dt, m); };
+  composer.addPass(ao); window.__ao = ao;
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass(GradeShader));
-  if (settings.quality === 'high') composer.addPass(new SMAAPass());
+  if (high) composer.addPass(new SMAAPass());
 }
 
 // ---------------- menu ----------------
