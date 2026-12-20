@@ -753,14 +753,15 @@ renderAccount(); account.init();
 // Android app: the back button steps back through the screens (shop, pause, menu) instead of closing the game,
 // and switching to another app pauses a game against bots
 {
-  const cap = window.Capacitor; let App = null;
+  const cap = window.Capacitor; let App = null, backAt = -1e9;
   try { if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.isPluginAvailable('App')) App = cap.registerPlugin('App'); } catch (e) { /* not in the app */ }
   if (App) {
     App.addListener('backButton', () => {
       if (shop.open) closeShop();
       else if (S.mode === 'game') { if (S.ended) leaveToMenu(); else if (S.paused) resume(); else pause(); }
       else if (S.mode === 'lobby') leaveToMenu();
-      else App.exitApp();
+      else if (performance.now() - backAt < 2200) App.exitApp(); // a second press closes the app
+      else { backAt = performance.now(); toast('Press back again to exit'); }
     });
     App.addListener('pause', () => { if (S.mode === 'game' && !S.online) pause(); });
   }
