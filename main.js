@@ -473,7 +473,7 @@ function onTouchStart(e) {
   for (const t of e.changedTouches) {
     const el = document.elementFromPoint(t.clientX, t.clientY);
     if (el && el.closest('#fireBtn')) { touch.fire = t.identifier; touch.fx = t.clientX; touch.fy = t.clientY; if (S.me && !S.me.alive) S.spec++; else S.firing = true; $('fireBtn').classList.add('down'); continue; }
-    if (el && el.closest('#aimBtn')) { S.aiming = !S.aiming; $('aimBtn').classList.toggle('on', S.aiming); continue; }
+    if (el && el.closest('#aimBtn')) { if (S.me && S.me.alive) { S.aiming = !S.aiming; $('aimBtn').classList.toggle('on', S.aiming); } continue; }
     if (el && el.closest('#crouchBtn')) { if (S.me && S.me.alive) { S.me.crouch = !S.me.crouch; $('crouchBtn').classList.toggle('on', S.me.crouch); } continue; }
     if (el && el.closest('#pauseBtn')) { pause(); continue; }
     if (t.clientX < innerWidth * 0.42 && touch.stick === null) { touch.stick = t.identifier; touch.sx = t.clientX; touch.sy = t.clientY; touch.mx = touch.my = 0; stickEl.style.left = (t.clientX - 64) + 'px'; stickEl.style.top = (t.clientY - 64) + 'px'; stickEl.style.bottom = 'auto'; stickEl.classList.add('on'); knob.style.transform = ''; }
@@ -539,6 +539,7 @@ function aimAssist() {
 }
 function updateCamera(dt) {
   const P = S.me;
+  const outNow = S.mode === 'game' && !!P && !P.alive; if (outNow !== S.wasOut) { S.wasOut = outNow; $('touch').classList.toggle('out', outNow); }
   if (S.mode === 'game' && P && P.alive) {
     S.eye += ((P.crouch ? 1.06 : 1.62) - S.eye) * Math.min(1, dt * 12);
     if (P.speed > 0.5) S.bobT += dt * P.speed * 1.9;

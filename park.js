@@ -335,6 +335,22 @@ export class Park {
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
     })();
     const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
+    // leafy clumps: soft light and dark clusters across each crown so it reads as foliage, not a smooth ball
+    leafMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vLeaf;
+        float h31(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+        float vn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        { float c1 = vn3(vLeaf * 1.6), c2 = vn3(vLeaf * 4.2 + 7.0);
+          float fade = 1.0 - smoothstep(0.25, 0.9, length(fwidth(vLeaf * 4.2)));
+          float clump = smoothstep(0.3, 0.75, c1 * 0.65 + c2 * 0.35 * fade);
+          diffuseColor.rgb *= mix(0.72, 1.12, clump);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.06, 0.82), smoothstep(0.7, 0.95, c2) * 0.4 * fade); }`);
+    };
     const barkMat = new THREE.MeshStandardMaterial({ color: 0x6e5440, roughness: 0.9 });
     const kinds = [canopyGeo(11, 'round'), canopyGeo(23, 'round'), canopyGeo(37, 'oval'), pineGeo];
     const spots = [];

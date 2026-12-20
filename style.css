@@ -111,6 +111,7 @@ h2 { margin: 0 0 4px; font-size: 26px; font-weight: 800; }
 #aimBtn svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
 #aimBtn.on { background: rgba(255,255,255,0.85); }
 #aimBtn.on svg { stroke: #0e1218; }
+#touch.out #aimBtn, #touch.out #crouchBtn, #touch.out #stick { display: none; }
 
 #toast { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); padding: 12px 18px; border-radius: 14px; background: rgba(16,20,28,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 14px; font-weight: 600; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; transform: translateX(-50%); }

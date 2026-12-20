@@ -57,7 +57,8 @@ export class Viewmodel {
     const lid = new THREE.MeshStandardMaterial({ color: 0x1d2024, metalness: 0.2, roughness: 0.4 });
     const paint = new THREE.MeshStandardMaterial({ color: team.paint, roughness: 0.18, emissive: team.paint, emissiveIntensity: 0.12 });
     const glove = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.9 });
-    const sleeve = new THREE.MeshStandardMaterial({ color: team.color, roughness: 0.85 });
+    const sc = new THREE.Color(team.color); { const h = {}; sc.getHSL(h); sc.setHSL(h.h, h.s * 0.78, h.l * 0.8); }
+    const sleeve = new THREE.MeshStandardMaterial({ color: sc, roughness: 0.9 });
     const cuff = new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.8 });
     const add = (g, m) => { const mesh = new THREE.Mesh(g, m); this.gun.add(mesh); return mesh; };
 

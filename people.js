@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 const HIP = 0.93;
-const mainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 });
+const mainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }); // fabric: soft and matte, not plastic
+const plasticMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0, envMapIntensity: 1.1 }); // mask shell and pods
 const shinyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.6, envMapIntensity: 1.1 });
 const lensMat = new THREE.MeshStandardMaterial({ color: 0x0d1a24, roughness: 0.05, metalness: 0.95, envMapIntensity: 1.6 });
 
@@ -54,8 +55,8 @@ export function makeLabel(text, css) {
 }
 
 const SKINS = [0xe7b996, 0xc68e6a, 0x8d5a3b, 0xf1c9a8, 0xa86f4c, 0x6b4430];
-const WRAPS = [0xffffff, 0x1d1f22, 0xf2c230, 0x22b8a8, 0xff7a2f, 0x8a5cf6, 0xe9e9e9];
-const PANTS = [0x1f2226, 0x2a2e34, 0x3a3f45, 0x26303a];
+const WRAPS = [0x1d1f22, 0x2b3440, 0x4a4f55, 0x3d4a33, 0x5a2a2a, 0xd9d9d6, 0x23272d];
+const PANTS = [0x1f2226, 0x2a2e34, 0x34383d, 0x26303a, 0x33352f];
 
 export class Avatar {
   constructor(opts, quality = 'high') {
@@ -64,11 +65,13 @@ export class Avatar {
     const seg = quality === 'high' ? 1 : quality === 'medium' ? 0.75 : 0.55, S = (n) => Math.max(10, Math.round(n * seg));
     const pick = (arr, k) => arr[(seed * 7 + k * 13) % arr.length];
     const skin = pick(SKINS, 1), wrap = pick(WRAPS, 2), pants = pick(PANTS, 3), maskC = seed % 2 ? 0x1a1c1f : 0xf1f2f4;
-    const jersey = team.color, accent = new THREE.Color(team.color).multiplyScalar(0.55).getHex(), pad = 0x17181a;
+    // real jersey colors: a deeper team color with charcoal side panels and pads, not a bright toy color
+    const jc = new THREE.Color(team.color); { const hsl = {}; jc.getHSL(hsl); jc.setHSL(hsl.h, hsl.s * 0.78, hsl.l * 0.8); }
+    const jersey = jc.getHex(), accent = 0x202328, pad = 0x17181a;
     this.group = new THREE.Group();
     // ----- upper body, in two poses: holding the marker, and hands up (out) -----
     const upper = (handsUp) => {
-      const B = new Builder(seg), SH = new Builder(seg), L = new Builder(seg);
+      const B = new Builder(seg), SH = new Builder(seg), L = new Builder(seg), PL = new Builder(seg);
       B.add(new THREE.SphereGeometry(1, S(36), S(18)), pants, T(0, 0.0, 0, 0, 0, 0, 0.165, 0.13, 0.118));
       B.add(new THREE.TorusGeometry(0.162, 0.024, 12, S(48)).rotateX(Math.PI / 2), pad, T(0, 0.07, 0, 0, 0, 0, 1, 1, 0.72));
       const prof = [[0.0, 0.03], [0.15, 0.05], [0.163, 0.12], [0.16, 0.2], [0.172, 0.3], [0.19, 0.38], [0.198, 0.43], [0.18, 0.48], [0.13, 0.52], [0.06, 0.545], [0.0, 0.552]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -77,7 +80,7 @@ export class Avatar {
       B.add(new THREE.LatheGeometry(band, S(48)), accent, T(0, 0, 0, 0, 0, 0, 1.01, 1, 0.668));
       // harness pack and pods on the back
       B.add(new THREE.CapsuleGeometry(0.05, 0.12, 6, S(20)).rotateZ(Math.PI / 2), pad, T(0, 0.1, -0.105, 0, 0, 0, 1, 1, 0.7));
-      for (let i = 0; i < 4; i++) { const x = -0.075 + i * 0.05; B.add(new THREE.CylinderGeometry(0.023, 0.023, 0.17, S(20)), 0xd9dde2, T(x, 0.2, -0.14)); B.add(new THREE.CylinderGeometry(0.025, 0.025, 0.025, S(20)), jersey, T(x, 0.29, -0.14)); }
+      for (let i = 0; i < 4; i++) { const x = -0.075 + i * 0.05; PL.add(new THREE.CylinderGeometry(0.023, 0.023, 0.17, S(20)), 0xd9dde2, T(x, 0.2, -0.14)); PL.add(new THREE.CylinderGeometry(0.025, 0.025, 0.025, S(20)), 0x1a1c1f, T(x, 0.29, -0.14)); }
       // neck, head, head wrap
       B.add(new THREE.CylinderGeometry(0.048, 0.056, 0.09, S(24)), skin, T(0, 0.585, 0));
       B.add(new THREE.SphereGeometry(0.105, S(40), S(28)), skin, T(0, 0.69, 0, 0, 0, 0, 1, 1.08, 1.05));
@@ -85,16 +88,16 @@ export class Avatar {
       B.add(new THREE.CapsuleGeometry(0.014, 0.06, 4, 12), wrap, T(0.02, 0.69, -0.115, 0.5, 0, 0.3));
       // mask: lower shell, goggle frame, visor and strap; the lens is its own glossy mesh
       const front = (r, t0, t1, half) => new THREE.SphereGeometry(r, S(48), S(14), Math.PI / 2 - half, half * 2, Math.PI * t0, Math.PI * (t1 - t0));
-      B.add(front(0.12, 0.45, 0.8, 1.3), maskC, T(0, 0.69, 0.012, 0, 0, 0, 1, 1.08, 1.08));
-      B.add(front(0.1215, 0.325, 0.46, 1.25), maskC, T(0, 0.69, 0.012, 0, 0, 0, 1, 1.08, 1.08));
+      PL.add(front(0.12, 0.45, 0.8, 1.3), maskC, T(0, 0.69, 0.012, 0, 0, 0, 1, 1.08, 1.08));
+      PL.add(front(0.1215, 0.325, 0.46, 1.25), maskC, T(0, 0.69, 0.012, 0, 0, 0, 1, 1.08, 1.08));
       L.add(front(0.1238, 0.355, 0.435, 1.05), 0xffffff, T(0, 0.69, 0.012, 0, 0, 0, 1, 1.08, 1.08));
-      B.add(front(0.132, 0.29, 0.33, 1.15), maskC, T(0, 0.69, 0.012, 0, 0, 0, 1, 1.08, 1.08));
+      PL.add(front(0.132, 0.29, 0.33, 1.15), maskC, T(0, 0.69, 0.012, 0, 0, 0, 1, 1.08, 1.08));
       B.add(new THREE.TorusGeometry(0.113, 0.011, 8, S(48)).rotateX(Math.PI / 2), pad, T(0, 0.705, -0.004, 0, 0, 0, 1, 1.05, 1.03));
-      for (let i = -2; i <= 2; i++) B.add(new THREE.CapsuleGeometry(0.004, 0.022, 3, 8), 0x0c0d0f, T(i * 0.016, 0.618, 0.126, 0.15));
+      for (let i = -2; i <= 2; i++) PL.add(new THREE.CapsuleGeometry(0.004, 0.022, 3, 8), 0x0c0d0f, T(i * 0.016, 0.618, 0.126, 0.15));
       // arms
       const arm = (sh, el, ha, r1 = 0.058, r2 = 0.05) => {
-        B.add(new THREE.SphereGeometry(0.066, S(28), S(18)), jersey, T(sh.x, sh.y, sh.z));
-        B.add(capsule(sh, el, r1, S(24)), jersey); B.add(capsule(el, ha, r2, S(24)), jersey);
+        B.add(new THREE.SphereGeometry(0.06, S(28), S(18)), jersey, T(sh.x, sh.y, sh.z));
+        B.add(capsule(sh, el, r1, S(24)), jersey); B.add(capsule(el, ha, r2, S(24)), 0x25282d);
         B.add(new THREE.SphereGeometry(0.06, S(24), S(16)), pad, T(el.x, el.y, el.z, 0, 0, 0, 1, 1, 1)); // elbow pad
         B.add(new THREE.SphereGeometry(0.046, S(24), S(16)), 0x2a2c30, T(ha.x, ha.y, ha.z, 0, 0, 0, 1, 0.9, 1.2)); // glove
       };
@@ -107,12 +110,12 @@ export class Avatar {
         arm(v3(-0.19, 0.45, 0), v3(-0.23, 0.21, 0.03), v3(-0.21, -0.01, 0.06));
         markerParts(SH, T(0.23, 1.02, 0.05, -Math.PI / 2), team, seg);
       }
-      return { main: B.build(), shiny: SH.build(), lens: L.build() };
+      return { main: B.build(), shiny: SH.build(), lens: L.build(), plastic: PL.build() };
     };
     this.poseHold = upper(false); this.poseUp = upper(true);
     this.upper = new THREE.Group(); this.upper.position.y = HIP; this.group.add(this.upper);
-    this.mMain = new THREE.Mesh(this.poseHold.main, mainMat); this.mShiny = new THREE.Mesh(this.poseHold.shiny, shinyMat); this.mLens = new THREE.Mesh(this.poseHold.lens, lensMat);
-    for (const m of [this.mMain, this.mShiny, this.mLens]) { m.castShadow = true; m.receiveShadow = true; this.upper.add(m); }
+    this.mMain = new THREE.Mesh(this.poseHold.main, mainMat); this.mShiny = new THREE.Mesh(this.poseHold.shiny, shinyMat); this.mLens = new THREE.Mesh(this.poseHold.lens, lensMat); this.mPlastic = new THREE.Mesh(this.poseHold.plastic, plasticMat);
+    for (const m of [this.mMain, this.mShiny, this.mLens, this.mPlastic]) { m.castShadow = true; m.receiveShadow = true; this.upper.add(m); }
     this.mLens.castShadow = false;
     // ----- legs: thigh under the hip, shin with knee pad and cleat under the knee -----
     this.legs = [];
@@ -135,7 +138,7 @@ export class Avatar {
   }
   setOut(out) {
     const pose = out ? this.poseUp : this.poseHold;
-    this.mMain.geometry = pose.main; this.mShiny.geometry = pose.shiny; this.mLens.geometry = pose.lens;
+    this.mMain.geometry = pose.main; this.mShiny.geometry = pose.shiny; this.mLens.geometry = pose.lens; this.mPlastic.geometry = pose.plastic;
     this.outT = out ? 0 : -1; this.group.visible = true;
   }
   // s: { x, z, yaw, pitch, crouch, speed }
