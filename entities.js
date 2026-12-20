@@ -175,22 +175,55 @@ export class Bolt {
 }
 
 // ---------- pickups ----------
+let BEAM_TEX = null;
+function beamTex() {
+  if (BEAM_TEX) return BEAM_TEX;
+  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.7, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,.9)');
+  c.fillStyle = g; c.fillRect(0, 0, 4, 64); BEAM_TEX = new THREE.CanvasTexture(cv); return BEAM_TEX;
+}
+const PK = {};
+function pkMats() {
+  if (PK.white) return PK;
+  PK.white = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.4, metalness: 0.05 });
+  PK.red = new THREE.MeshStandardMaterial({ color: 0xd8201c, roughness: 0.5, emissive: 0x600000, emissiveIntensity: 0.4 });
+  PK.olive = new THREE.MeshStandardMaterial({ color: 0x4f5a34, roughness: 0.55, metalness: 0.35 });
+  PK.dark = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5, metalness: 0.6 });
+  PK.yellow = new THREE.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.5, emissive: 0x403000, emissiveIntensity: 0.3 });
+  PK.brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, roughness: 0.3, metalness: 0.9 });
+  return PK;
+}
 export class Pickup {
-  constructor(kind) {
-    this.kind = kind; this.life = 30; this.t = 0;
-    const g = new THREE.Group(), health = kind === 'health';
-    this.mats = [
-      new THREE.MeshStandardMaterial({ color: health ? 0xf2f2f2 : 0x56603a, roughness: 0.5, metalness: 0.1 }),
-      new THREE.MeshStandardMaterial({ color: health ? 0xff2a2a : 0xffc020, emissive: health ? 0xff2020 : 0xffb000, emissiveIntensity: 1.2 }),
-    ];
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.45), this.mats[0]));
-    if (health) { g.add(box(0.36, 0.1, 0.47, this.mats[1], 0, 0, 0)); g.add(box(0.1, 0.36, 0.47, this.mats[1], 0, 0, 0)); }
-    else g.add(box(0.62, 0.08, 0.47, this.mats[1], 0, 0.08, 0));
-    g.children.forEach(c => c.castShadow = true);
-    this.inner = g; this.group = new THREE.Group(); this.group.add(g);
+  constructor(kind, persistent = false) {
+    this.kind = kind; this.life = persistent ? Infinity : 30; this.t = Math.random() * 6;
+    const g = new THREE.Group(), health = kind === 'health', P = pkMats();
+    if (health) { // first aid case
+      g.add(box(0.56, 0.34, 0.2, P.white, 0, 0, 0));
+      for (const z of [-0.102, 0.102]) { g.add(box(0.2, 0.06, 0.012, P.red, 0, 0, z)); g.add(box(0.06, 0.2, 0.012, P.red, 0, 0, z)); }
+      g.add(box(0.2, 0.035, 0.05, P.dark, 0, 0.2, 0)); g.add(box(0.03, 0.05, 0.04, P.dark, -0.09, 0.18, 0)); g.add(box(0.03, 0.05, 0.04, P.dark, 0.09, 0.18, 0));
+    } else { // two ammo cans
+      for (const [x, y, ry] of [[-0.14, 0, 0], [0.16, 0, 0.3]]) {
+        const c = new THREE.Group(); c.position.set(x, y, 0); c.rotation.y = ry; g.add(c);
+        c.add(box(0.26, 0.3, 0.14, P.olive, 0, 0, 0)); c.add(box(0.28, 0.04, 0.16, P.olive, 0, 0.165, 0));
+        c.add(box(0.14, 0.02, 0.03, P.dark, 0, 0.2, 0)); c.add(box(0.2, 0.035, 0.145, P.yellow, 0, 0.05, 0));
+      }
+      for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.07, 6), P.brass); b.position.set(-0.05 + i * 0.025, 0.21, 0.1); b.rotation.x = 0.3; g.add(b); }
+    }
+    g.traverse(c => { if (c.isMesh) c.castShadow = true; });
+    g.position.y = 0.45; this.inner = g;
+    this.group = new THREE.Group(); this.group.add(g);
+    const col = health ? 0x60ff80 : 0xffc040;
+    this.beamMat = new THREE.MeshBasicMaterial({ map: beamTex(), color: col, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 6, 10, 1, true), this.beamMat); beam.position.y = 3; this.group.add(beam);
+    this.ringMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32), this.ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; this.group.add(ring); this.ring = ring;
   }
-  update(dt) { this.t += dt; this.life -= dt; this.inner.rotation.y += dt * 1.5; this.inner.position.y = Math.sin(this.t * 3) * 0.12; }
-  dispose() { this.mats.forEach(m => m.dispose()); }
+  update(dt) {
+    this.t += dt; this.life -= dt; this.inner.rotation.y += dt * 1.2; this.inner.position.y = 0.45 + Math.sin(this.t * 2.5) * 0.07;
+    const pulse = 0.75 + Math.sin(this.t * 3) * 0.25; this.ringMat.opacity = 0.5 * pulse; this.ring.scale.setScalar(0.9 + pulse * 0.2);
+    if (this.life < 5) this.group.visible = Math.floor(this.t * 6) % 2 === 0;
+  }
+  dispose() { this.beamMat.dispose(); this.ringMat.dispose(); }
 }
 
 // ---------- human enemies (armed raiders) ----------
@@ -233,7 +266,7 @@ export class Soldier {
       { x: p.x, y: p.y + H * 0.28, z: p.z, r: 0.32, mult: 0.75 }, // legs
     ];
   }
-  hit(dmg) { this.hp -= dmg; this.hitT = 0.1; }
+  hit(dmg) { this.hp -= dmg; this.hitT = 0.1; this.flinch = 0.22; }
   update(dt, G, w, target, shoot) {
     this.t += dt; const p = this.group.position;
     if (this.dead) {
@@ -261,6 +294,7 @@ export class Soldier {
     p.y = w.heightAt(p.x, p.z);
     const fx = target.x - p.x, fz = target.z - p.z;
     this.group.rotation.y = Math.atan2(fx, fz);
+    this.flinch = Math.max(0, (this.flinch || 0) - dt); this.group.rotation.x = -this.flinch * 0.9;
     if (moving) this.walkT += dt * 8; else this.walkT *= 0.8;
     const sw = Math.sin(this.walkT) * (moving ? 0.55 : 0);
     this.legs[0].rotation.x = sw; this.legs[1].rotation.x = -sw;

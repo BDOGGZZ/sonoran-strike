@@ -25,7 +25,53 @@ export class Sfx {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
   }
-  shot() { if (!this.ok) return; this.noiseBurst({ dur: 0.16, freq: 2400, sweep: 400, gain: 0.9 }); this.tone({ freq: 140, to: 45, dur: 0.12, type: 'triangle', gain: 0.6 }); this.noiseBurst({ dur: 0.5, freq: 600, gain: 0.12, attack: 0.02 }); }
+  // outdoor slapback echo for gunshots
+  echoBus() {
+    if (this.echo) return this.echo;
+    const c = this.ctx, d = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter(), out = c.createGain();
+    d.delayTime.value = 0.16; fb.gain.value = 0.28; lp.type = 'lowpass'; lp.frequency.value = 1400; out.gain.value = 0.35;
+    d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(out); out.connect(this.master);
+    this.echo = d; return d;
+  }
+  layer(dest, { dur, freq, q = 0.7, type = 'lowpass', gain, sweep = null, attack = 0.001 }) {
+    const c = this.ctx, t = c.currentTime, src = c.createBufferSource(); src.buffer = this.noise; src.playbackRate.value = 0.85 + Math.random() * 0.3;
+    const f = c.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q; if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.master); if (dest) g.connect(dest); src.start(t, Math.random()); src.stop(t + dur + 0.05);
+  }
+  shot(kind = 'rifle') {
+    if (!this.ok) return; const e = this.echoBus();
+    if (kind === 'pistol') {
+      this.layer(e, { dur: 0.09, freq: 3800, sweep: 900, gain: 0.85, type: 'bandpass', q: 0.8 });
+      this.layer(e, { dur: 0.22, freq: 1400, sweep: 300, gain: 0.5 });
+      this.tone({ freq: 180, to: 60, dur: 0.08, type: 'triangle', gain: 0.45 });
+    } else if (kind === 'shotgun') {
+      this.layer(e, { dur: 0.35, freq: 2200, sweep: 200, gain: 1.0 });
+      this.layer(e, { dur: 0.8, freq: 500, sweep: 80, gain: 0.5, attack: 0.004 });
+      this.tone({ freq: 95, to: 32, dur: 0.3, type: 'sine', gain: 0.9 });
+      this.layer(null, { dur: 0.05, freq: 6000, gain: 0.4, type: 'highpass' });
+    } else {
+      this.layer(e, { dur: 0.13, freq: 3200, sweep: 500, gain: 0.85 });
+      this.layer(e, { dur: 0.45, freq: 900, sweep: 120, gain: 0.32, attack: 0.003 });
+      this.tone({ freq: 150, to: 42, dur: 0.11, type: 'triangle', gain: 0.65 });
+      this.layer(null, { dur: 0.03, freq: 7000, gain: 0.3, type: 'highpass' });
+    }
+  }
+  mech(kind) { // weapon handling sounds
+    if (!this.ok) return;
+    const click = (f, g = 0.35, d = 0.05) => { this.noiseBurst({ dur: d, freq: f, type: 'bandpass', q: 4, gain: g }); this.tone({ freq: f / 6, dur: 0.03, type: 'square', gain: 0.03 }); };
+    if (kind === 'magout') click(2200, 0.4, 0.06);
+    if (kind === 'magin') { click(1600, 0.5, 0.05); setTimeout(() => click(2600, 0.35, 0.04), 60); }
+    if (kind === 'bolt') { click(3000, 0.45, 0.05); setTimeout(() => click(2000, 0.55, 0.07), 110); }
+    if (kind === 'slide') { click(3400, 0.4, 0.04); setTimeout(() => click(2400, 0.5, 0.05), 80); }
+    if (kind === 'pump') { this.noiseBurst({ dur: 0.1, freq: 1200, type: 'bandpass', q: 2, gain: 0.5 }); setTimeout(() => this.noiseBurst({ dur: 0.09, freq: 1800, type: 'bandpass', q: 2, gain: 0.55 }), 170); }
+    if (kind === 'shell') click(1300, 0.4, 0.05);
+    if (kind === 'swap') { this.noiseBurst({ dur: 0.12, freq: 900, gain: 0.18 }); setTimeout(() => click(2500, 0.25, 0.04), 160); }
+    if (kind === 'dry') this.tone({ freq: 2600, dur: 0.025, type: 'square', gain: 0.07 });
+  }
+  headshot() { if (!this.ok) return; this.tone({ freq: 2400, to: 1900, dur: 0.12, type: 'sine', gain: 0.16 }); this.tone({ freq: 3600, dur: 0.08, type: 'sine', gain: 0.07 }); }
+  kill() { if (!this.ok) return; this.tone({ freq: 900, to: 600, dur: 0.12, type: 'triangle', gain: 0.12 }); }
+  casing() { if (!this.ok) return; const f = 4000 + Math.random() * 2500; setTimeout(() => this.tone({ freq: f, dur: 0.05, type: 'sine', gain: 0.025 }), 380 + Math.random() * 200); }
   hit() { if (!this.ok) return; this.tone({ freq: 1800, to: 1200, dur: 0.06, type: 'square', gain: 0.08 }); }
   explode(dist = 30) { if (!this.ok) return; const g = Math.min(1, 40 / (dist + 10)); this.noiseBurst({ dur: 1.4, freq: 900, sweep: 60, gain: g, attack: 0.005 }); this.tone({ freq: 70, to: 25, dur: 0.8, type: 'sine', gain: g * 0.8 }); }
   laser(dist = 30) { if (!this.ok) return; const g = Math.min(0.25, 8 / (dist + 10)); this.tone({ freq: 1400, to: 180, dur: 0.22, type: 'sawtooth', gain: g }); }

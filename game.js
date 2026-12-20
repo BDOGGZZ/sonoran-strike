@@ -8,7 +8,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Sfx } from './audio.js';
 import { Particles, Tracers, makeGlowTexture } from './fx.js';
-import { buildRifle, Drone, Soldier, Pickup, Bolt } from './entities.js';
+import { Drone, Soldier, Pickup, Bolt } from './entities.js';
+import { WEAPONS, ORDER, Viewmodel, Casings, Decals } from './weapons.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -114,7 +115,7 @@ async function startGame() {
   scene.add(camera);
   const world = new World(scene, renderer, meta, settings.quality);
   await world.load();
-  $('loading-text').textContent = 'Arming drones...';
+  $('loading-text').textContent = 'Placing supplies...';
   await new Promise(r => setTimeout(r, 10));
 
   const sp = world.spawnPoint();
@@ -123,15 +124,19 @@ async function startGame() {
     scene, camera, world, meta, glow,
     pos: new THREE.Vector3(sp.x, world.heightAt(sp.x, sp.z), sp.z), vel: new THREE.Vector3(),
     yaw: 0, pitch: 0, onGround: true, hp: 100, score: 0, wave: 0, kills: 0,
-    mag: 30, reserve: 180, reloading: 0, fireCd: 0, ads: 0, recoil: 0, bobT: 0, shake: 0,
+    wid: 'rifle', lastWid: 'pistol', ammo: Object.fromEntries(ORDER.map(k => [k, { mag: WEAPONS[k].mag, reserve: WEAPONS[k].reserve }])),
+    reloading: 0, reloadDur: 1, reloadEmpty: false, reloadEvents: [], fireCd: 0, ads: 0, adsE: 0, climb: 0, punch: 0, punchY: 0, bloom: 0,
+    sinceShot: 9, shots: 0, pumpT: 1, swapT: 0, triggerHeld: false, bobT: 0, shake: 0, sprintAmt: 0, spots: [],
     drones: [], bolts: [], pickups: [], toSpawn: [], spawnTimer: 0, waveTimer: 2.5, waveActive: false,
     particles: new Particles(scene, glow, settings.quality), tracers: new Tracers(scene),
     time: 0, dead: false,
   };
   // face the nearest landmark at start
   const poi = world.pois[0];
-  if (poi) G.yaw = Math.atan2(-(poi.x - sp.x), -(poi.z - sp.z));
-  G.rifle = buildRifle(glow); camera.add(G.rifle.group);
+  if (sp.yaw !== undefined) G.yaw = sp.yaw; else if (poi) G.yaw = Math.atan2(-(poi.x - sp.x), -(poi.z - sp.z));
+  G.addAmmo = (mult) => { for (const k of ORDER) { const w = WEAPONS[k], a = G.ammo[k]; a.reserve = Math.min(w.reserveMax, a.reserve + Math.max(1, Math.round(w.mag * mult))); } };
+  G.vm = new Viewmodel(camera); G.casings = new Casings(scene); G.decals = new Decals(scene);
+  placeStaticPickups();
   makeComposer(scene, camera);
   G.flashLight = new THREE.PointLight(0xffb060, 0, 12, 2); scene.add(G.flashLight);
   buildColliderGrid();
@@ -185,6 +190,8 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!running) return;
   if (e.code === 'KeyR') reload();
+  if (e.code === 'Digit1') switchWeapon('rifle'); if (e.code === 'Digit2') switchWeapon('pistol'); if (e.code === 'Digit3') switchWeapon('shotgun');
+  if (e.code === 'KeyQ' && G) switchWeapon(G.lastWid);
   if (e.code === 'KeyM') toggleBigMap();
   if (e.code === 'KeyE') talk();
   if (e.code === 'Escape' || e.code === 'KeyP') { if (paused) resume(); else pause(); }
@@ -196,6 +203,8 @@ addEventListener('mousemove', (e) => { if (document.pointerLockElement) { input.
 addEventListener('mousedown', (e) => { if (!document.pointerLockElement) return; if (e.button === 0) input.fire = true; if (e.button === 2) input.ads = true; });
 addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; if (e.button === 2) input.ads = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
+let wheelT = 0;
+addEventListener('wheel', (e) => { if (!running || !G || performance.now() - wheelT < 150) return; wheelT = performance.now(); const i = ORDER.indexOf(G.wid); switchWeapon(ORDER[(i + (e.deltaY > 0 ? 1 : ORDER.length - 1)) % ORDER.length]); }, { passive: true });
 
 // touch
 const touch = { stickId: null, sx: 0, sy: 0, lookId: null, lx: 0, ly: 0, fireId: null, fx: 0, fy: 0 };
@@ -207,6 +216,7 @@ function onTouchStart(e) {
     if (el.id === 'btn-fire') { touch.fireId = t.identifier; touch.fx = t.clientX; touch.fy = t.clientY; input.fire = true; el.classList.add('active'); e.preventDefault(); continue; }
     if (el.id === 'btn-jump') { input.jump = true; e.preventDefault(); continue; }
     if (el.id === 'btn-reload') { reload(); e.preventDefault(); continue; }
+    if (el.id === 'btn-swap') { if (G) switchWeapon(ORDER[(ORDER.indexOf(G.wid) + 1) % ORDER.length]); e.preventDefault(); continue; }
     if (el.id === 'btn-talk') { talk(); e.preventDefault(); continue; }
     if (el.id === 'btn-scope') { input.ads = !input.ads; el.classList.toggle('active', input.ads); e.preventDefault(); continue; }
     if (el.id === 'minimap') { toggleBigMap(); e.preventDefault(); continue; }
@@ -253,16 +263,19 @@ const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), fwd = new THREE.V
 function updatePlayer(dt) {
   const w = G.world;
   // look
-  const sens = 0.0022 * settings.sens * (G.ads > 0.5 ? 0.55 : 1);
+  const sens = 0.0022 * settings.sens * (1 - G.adsE * 0.42);
+  const lookDX = input.lookX, lookDY = input.lookY;
   G.yaw -= input.lookX * sens; G.pitch -= input.lookY * sens; input.lookX = input.lookY = 0;
+  if (input.lookY > 0 || lookDY > 0) G.climb = Math.max(0, G.climb - lookDY * sens); // pulling down counts against recoil climb
   G.pitch = Math.max(-1.5, Math.min(1.5, G.pitch));
   // move intent
   let mx = input.mx, mz = input.my;
   if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1;
   if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
   const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
-  const sprint = (keys.ShiftLeft || input.sprint) && mz < -0.3 && G.ads < 0.5;
-  const speed = (sprint ? 10.5 : 6.2) * (G.ads > 0.5 ? 0.6 : 1);
+  const wpn = WEAPONS[G.wid];
+  const sprint = (keys.ShiftLeft || input.sprint) && mz < -0.3 && G.ads < 0.3 && !input.fire;
+  const speed = (sprint ? 10.5 : 6.2) * (1 - G.adsE * 0.4) * wpn.moveMult;
   const sy = Math.sin(G.yaw), cy = Math.cos(G.yaw);
   const wx = (mx * cy + mz * sy) * speed, wz = (-mx * sy + mz * cy) * speed;
   const accel = G.onGround ? 12 : 2.5;
@@ -295,32 +308,59 @@ function updatePlayer(dt) {
   // camera
   const hspeed = Math.hypot(G.vel.x, G.vel.z);
   if (G.onGround) G.bobT += dt * hspeed * 1.25;
-  const bob = Math.sin(G.bobT) * 0.035 * Math.min(1, hspeed / 6) * (1 - G.ads * 0.8);
+  const bob = Math.sin(G.bobT) * 0.035 * Math.min(1, hspeed / 6) * (1 - G.adsE * 0.8);
   G.camera.position.set(G.pos.x, G.pos.y + 1.65 + bob, G.pos.z);
   G.shake = Math.max(0, G.shake - dt * 3);
-  G.camera.rotation.set(G.pitch + G.recoil + (Math.random() - 0.5) * G.shake * 0.04, G.yaw + (Math.random() - 0.5) * G.shake * 0.04, 0);
-  G.recoil *= Math.pow(0.0005, dt);
-  // ADS & weapon pose
-  const adsTarget = input.ads && !G.reloading && !sprint ? 1 : 0;
-  G.ads += (adsTarget - G.ads) * Math.min(1, dt * 12);
-  const fov = 75 - G.ads * 30;
+  // recoil: the view punch springs back fast; most of the aim climb recovers once you stop shooting
+  G.punch *= Math.pow(0.0003, dt); G.punchY *= Math.pow(0.0003, dt);
+  G.sinceShot += dt; if (G.sinceShot > 0.3) G.shots = 0;
+  if (G.sinceShot > 0.1 && G.climb > 0) { const rec = Math.min(G.climb, dt * (0.08 + G.climb * 7)); G.pitch -= rec * 0.8; G.climb -= rec; }
+  G.pitch = Math.max(-1.5, Math.min(1.5, G.pitch));
+  G.camera.rotation.set(G.pitch + G.punch + (Math.random() - 0.5) * G.shake * 0.04, G.yaw + G.punchY + (Math.random() - 0.5) * G.shake * 0.04, G.punchY * 0.6);
+  // aim down sights and weapon pose
+  const adsTarget = input.ads && !(G.reloading && !wpn.perShell) && !sprint && G.swapT <= 0 ? 1 : 0;
+  const step = dt / wpn.adsTime; G.ads += Math.max(-step, Math.min(step, adsTarget - G.ads));
+  G.adsE = G.ads * G.ads * (3 - 2 * G.ads);
+  const fov = 75 + (wpn.adsFov - 75) * G.adsE;
   if (Math.abs(G.camera.fov - fov) > 0.05) { G.camera.fov = fov; G.camera.updateProjectionMatrix(); }
-  const r = G.rifle.group;
-  const sway = Math.sin(G.bobT * 0.5) * 0.012 * Math.min(1, hspeed / 6);
-  const hip = tmpV.set(0.15 + sway, -0.165 + Math.abs(bob) * 0.5, -0.5), aim = tmpV2.set(0, -0.095, -0.3);
-  r.position.lerpVectors(hip, aim, G.ads);
-  r.position.z += G.rifle.kick; G.rifle.kick *= Math.pow(0.0001, dt);
-  const reloadDip = G.reloading > 0 ? Math.sin(Math.min(1, (1.8 - G.reloading) / 1.8) * Math.PI) : 0;
-  r.rotation.set(reloadDip * -0.6 + G.rifle.kick * 2, (sprint ? 0.5 : 0.03) * (1 - G.ads), sprint ? 0.25 : reloadDip * 0.4);
-  if (sprint) r.position.y -= 0.05;
-  $('crosshair').style.opacity = 1 - G.ads;
-  $('crosshair').style.transform = `scale(${1 + Math.min(1.5, hspeed / 6) * 0.5 + G.rifle.kick * 10})`;
+  G.sprintAmt += ((sprint ? 1 : 0) - G.sprintAmt) * Math.min(1, dt * 8);
+  if (G.swapT > 0) G.swapT -= dt;
+  if (G.pumpT < 1) G.pumpT = Math.min(1, G.pumpT + dt / 0.42);
+  const relT = G.reloading > 0 ? 1 - G.reloading / G.reloadDur : -1;
+  G.vm.update({ w: wpn, dt, ads: G.adsE, bob: G.bobT, bobAmt: Math.min(1, hspeed / 6) * (G.onGround ? 1 : 0.3), sprintAmt: G.sprintAmt, time: G.time,
+    reloadT: relT, empty: G.reloadEmpty, pumpT: G.pumpT, lookX: lookDX, lookY: lookDY, shellPhase: wpn.perShell && relT >= 0 ? ((G.reloadDur - G.reloading - 0.3) / wpn.reload) % 1 : 0 });
+  $('crosshair').style.opacity = 1 - G.adsE;
+  $('crosshair').style.transform = `scale(${0.6 + spreadNow(wpn) * 32})`;
 }
 
 // ---------------- shooting ----------------
+function spreadNow(w) {
+  const hs = Math.min(1, Math.hypot(G.vel.x, G.vel.z) / 6);
+  return w.spread + (w.adsSpread - w.spread) * G.adsE + w.moveSpread * hs * (1 - G.adsE * 0.6) + (G.onGround ? 0 : w.airSpread) + G.bloom;
+}
 function reload() {
-  if (!G || G.reloading || G.mag === 30 || G.reserve <= 0) return;
-  G.reloading = 1.8; sfx.reload(); $('reload-msg').textContent = 'RELOADING';
+  if (!G || G.dead) return;
+  const w = WEAPONS[G.wid], a = G.ammo[G.wid];
+  if (G.reloading || G.swapT > 0 || a.mag >= w.mag || a.reserve <= 0) return;
+  G.reloadEmpty = a.mag === 0; const ev = [];
+  if (w.perShell) {
+    const n = Math.min(w.mag - a.mag, a.reserve);
+    for (let i = 0; i < n; i++) ev.push({ t: 0.3 + (i + 1) * w.reload - 0.1, fn: () => { const b = G.ammo.shotgun; if (b.reserve > 0 && b.mag < w.mag) { b.mag++; b.reserve--; sfx.mech('shell'); } } });
+    G.reloadDur = 0.3 + n * w.reload + (G.reloadEmpty ? 0.45 : 0.1);
+    if (G.reloadEmpty) ev.push({ t: G.reloadDur - 0.4, fn: () => { G.pumpT = 0; sfx.mech('pump'); } });
+  } else {
+    G.reloadDur = G.reloadEmpty ? w.emptyReload : w.reload; const d = G.reloadDur, id = G.wid;
+    ev.push({ t: d * 0.22, fn: () => sfx.mech('magout') }, { t: d * 0.62, fn: () => sfx.mech('magin') });
+    ev.push({ t: d * 0.68, fn: () => { const b = G.ammo[id], take = Math.min(WEAPONS[id].mag - b.mag, b.reserve); b.mag += take; b.reserve -= take; } });
+    if (G.reloadEmpty) ev.push({ t: d * 0.84, fn: () => sfx.mech(id === 'pistol' ? 'slide' : 'bolt') });
+  }
+  G.reloading = G.reloadDur; G.reloadEvents = ev; G.ads = Math.min(G.ads, w.perShell ? 1 : 0.3);
+  $('reload-msg').textContent = 'RELOADING';
+}
+function switchWeapon(id) {
+  if (!G || G.dead || !WEAPONS[id] || id === G.wid) return;
+  G.lastWid = G.wid; G.wid = id; G.reloading = 0; G.reloadEvents = []; G.swapT = 0.34; G.ads = 0; G.climb = 0; G.bloom = 0; G.pumpT = 1;
+  $('reload-msg').textContent = ''; G.vm.show(id); sfx.mech('swap'); updateHud(true);
 }
 const ray = { o: new THREE.Vector3(), d: new THREE.Vector3() };
 function terrainHit(o, d, maxT) {
@@ -335,63 +375,91 @@ function terrainHit(o, d, maxT) {
   }
   return Infinity;
 }
+const camFwd = new THREE.Vector3(), camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), hitN = new THREE.Vector3();
 function fire(dt) {
-  G.fireCd -= dt;
-  if (G.reloading) { G.reloading -= dt; if (G.reloading <= 0) { const need = 30 - G.mag, take = Math.min(need, G.reserve); G.mag += take; G.reserve -= take; G.reloading = 0; $('reload-msg').textContent = ''; } return; }
-  if (!input.fire || G.fireCd > 0) return;
-  if (G.mag <= 0) { reload(); if (G.fireCd <= 0) { sfx.click(); G.fireCd = 0.3; } return; }
-  G.fireCd = 0.095; G.mag--;
+  const w = WEAPONS[G.wid], a = G.ammo[G.wid];
+  G.fireCd -= dt; G.bloom = Math.max(0, G.bloom - dt * w.spread * 3);
+  const fresh = input.fire && !G.triggerHeld;
+  if (!input.fire) G.triggerHeld = false;
+  if (G.reloading > 0) {
+    G.reloading -= dt; const el = G.reloadDur - G.reloading;
+    for (const ev of G.reloadEvents) if (!ev.done && el >= ev.t) { ev.done = true; ev.fn(); }
+    if (w.perShell && fresh && a.mag > 0) { G.reloading = 0; G.reloadEvents = []; $('reload-msg').textContent = ''; } // a shotgun reload can be interrupted to shoot
+    else if (G.reloading <= 0) { for (const ev of G.reloadEvents) if (!ev.done) { ev.done = true; ev.fn(); } G.reloading = 0; $('reload-msg').textContent = ''; }
+    return;
+  }
+  if (!input.fire || G.fireCd > 0 || G.swapT > 0 || G.sprintAmt > 0.5) return;
+  if (!w.auto && G.triggerHeld && !(isTouch && w.id === 'pistol' && G.sinceShot > 0.22)) return;
+  if (w.perShell && G.pumpT < 1) return;
+  G.triggerHeld = true;
+  if (a.mag <= 0) { sfx.mech('dry'); G.fireCd = 0.3; if (a.reserve > 0) reload(); else banner('', 'OUT OF AMMO. Switch weapons or find an ammo box.', 1.5); return; }
+  G.fireCd = 60 / w.rpm; a.mag--; G.sinceShot = 0; G.shots++;
   const cam = G.camera;
-  const moving = Math.hypot(G.vel.x, G.vel.z) / 6;
-  const spread = (0.012 + moving * 0.012) * (1 - G.ads * 0.85) + (G.onGround ? 0 : 0.02);
-  cam.getWorldPosition(ray.o); cam.getWorldDirection(ray.d);
-  ray.d.x += (Math.random() - 0.5) * spread; ray.d.y += (Math.random() - 0.5) * spread; ray.d.z += (Math.random() - 0.5) * spread; ray.d.normalize();
-  let tHit = terrainHit(ray.o, ray.d, 900), hitDrone = null;
-  if (G.world.nb) tHit = G.world.nb.rayBoxes(ray.o, ray.d, tHit);
-  const assist = isTouch ? 0.9 : 0.35;
-  let hitMult = 1;
-  for (const dr of G.drones) {
-    if (dr.dead) continue;
-    const spheres = dr.hitSpheres ? dr.hitSpheres() : [{ x: dr.group.position.x, y: dr.group.position.y, z: dr.group.position.z, r: dr.radius, mult: 1 }];
-    for (const s of spheres) {
-      tmpV.set(s.x - ray.o.x, s.y - ray.o.y, s.z - ray.o.z); const t = tmpV.dot(ray.d); if (t < 0 || t > tHit) continue;
-      const d2 = tmpV.lengthSq() - t * t, r = s.r + assist * 0.5 * Math.min(1, t / 40);
-      if (d2 < r * r) { tHit = t; hitDrone = dr; hitMult = s.mult; }
+  cam.updateMatrixWorld(); cam.getWorldPosition(ray.o); cam.getWorldDirection(camFwd);
+  camRight.setFromMatrixColumn(cam.matrixWorld, 0); camUp.setFromMatrixColumn(cam.matrixWorld, 1);
+  const spread = spreadNow(w), assist = (isTouch ? 0.9 : 0.35) * (w.pellets > 1 ? 0.3 : 1);
+  const muzzle = G.vm.muzzle.getWorldPosition(tmpV2).clone();
+  const dmgTo = new Map(); let hitNPC = null, npcDmg = 0, head = false;
+  for (let pl = 0; pl < w.pellets; pl++) {
+    const rr = spread * Math.sqrt(Math.random()) * (w.pellets > 1 ? 1 : 0.7), th = Math.random() * Math.PI * 2;
+    ray.d.copy(camFwd).addScaledVector(camRight, Math.cos(th) * rr).addScaledVector(camUp, Math.sin(th) * rr).normalize();
+    let tHit = terrainHit(ray.o, ray.d, w.range), surf = tHit < w.range ? 'ground' : null;
+    if (G.world.nb) { const tb = G.world.nb.rayBoxes(ray.o, ray.d, tHit); if (tb < tHit) { tHit = tb; surf = 'box'; hitN.copy(G.world.nb.hitN); } }
+    let hitDrone = null, hitMult = 1;
+    for (const dr of G.drones) {
+      if (dr.dead) continue;
+      const spheres = dr.hitSpheres ? dr.hitSpheres() : [{ x: dr.group.position.x, y: dr.group.position.y, z: dr.group.position.z, r: dr.radius, mult: 1 }];
+      for (const s of spheres) {
+        tmpV.set(s.x - ray.o.x, s.y - ray.o.y, s.z - ray.o.z); const t = tmpV.dot(ray.d); if (t < 0 || t > tHit) continue;
+        const d2 = tmpV.lengthSq() - t * t, r = s.r + assist * 0.5 * Math.min(1, t / 40) * (s.mult > 2 ? 0.3 : 1);
+        if (d2 < r * r) { tHit = t; hitDrone = dr; hitMult = s.mult; surf = null; }
+      }
+    }
+    let npc = null;
+    if (G.world.nb) for (const n of G.world.nb.npcs) {
+      if (n.down) continue;
+      for (const s of n.hitSpheres()) {
+        tmpV.set(s.x - ray.o.x, s.y - ray.o.y, s.z - ray.o.z); const t = tmpV.dot(ray.d); if (t < 0 || t > tHit) continue;
+        if (tmpV.lengthSq() - t * t < s.r * s.r) { tHit = t; npc = n; hitDrone = null; hitMult = s.mult; surf = null; }
+      }
+    }
+    const end = tmpV.copy(ray.o).addScaledVector(ray.d, Math.min(tHit, w.range));
+    if (pl < 3 && (w.pellets === 1 || pl % 3 === 0) && (G.shots % (w.auto ? 2 : 1) === 0 || pl > 0)) G.tracers.add(muzzle, end);
+    const fall = w.falloff ? Math.max(0.2, Math.min(1, 1 - (tHit - w.falloff) / (w.falloff * 2.5))) : 1;
+    const dmg = w.dmg * hitMult * fall;
+    if (npc) { hitNPC = npc; npcDmg += dmg; G.particles.dust(end, tmpV2.copy(ray.d).negate(), 4, 0xb0a080); }
+    else if (hitDrone) {
+      dmgTo.set(hitDrone, (dmgTo.get(hitDrone) || 0) + dmg); if (hitMult > 2) head = true;
+      G.particles.dust(end, tmpV2.copy(ray.d).negate(), w.pellets > 1 ? 2 : 5, 0x7a2a1e);
+    } else if (surf === 'ground') {
+      const n = G.world.normalAt(end.x, end.z); G.particles.dust(end, n, w.pellets > 1 ? 3 : 7, 0xb07050); G.decals.add(end, tmpV2.copy(n), 0.1);
+    } else if (surf === 'box') {
+      G.particles.dust(end, hitN, w.pellets > 1 ? 2 : 5, 0xd8cdb8); G.particles.sparks(end, 2, 0xffd8a0); G.decals.add(end, hitN, w.pellets > 1 ? 0.07 : 0.1);
     }
   }
-  // friendly fire: the family can be hit (and it hurts you too)
-  let hitNPC = null;
-  if (G.world.nb) for (const npc of G.world.nb.npcs) {
-    if (npc.down) continue;
-    for (const s of npc.hitSpheres()) {
-      tmpV.set(s.x - ray.o.x, s.y - ray.o.y, s.z - ray.o.z); const t = tmpV.dot(ray.d); if (t < 0 || t > tHit) continue;
-      if (tmpV.lengthSq() - t * t < s.r * s.r) { tHit = t; hitNPC = npc; hitDrone = null; hitMult = s.mult; }
-    }
-  }
-  // effects
-  const muzzle = G.rifle.muzzle.getWorldPosition(tmpV2);
-  const end = tmpV.copy(ray.o).addScaledVector(ray.d, Math.min(tHit, 900));
-  G.tracers.add(muzzle, end);
-  G.rifle.flash(); G.flashLight.position.copy(muzzle); G.flashLight.intensity = 25;
-  G.rifle.kick = 0.06; G.recoil += 0.012 * (1 - G.ads * 0.5);
-  sfx.shot();
+  // effects and recoil
+  G.vm.fire(w); G.flashLight.position.copy(muzzle); G.flashLight.intensity = w.id === 'shotgun' ? 45 : 25;
+  sfx.shot(w.id);
+  const adsK = 1 - G.adsE * 0.35, ramp = w.auto ? Math.min(1.35, 0.75 + G.shots * 0.05) : 1;
+  const v = w.recoilV * adsK * ramp * (0.85 + Math.random() * 0.3);
+  G.pitch += v; G.climb += v;
+  G.yaw -= (Math.random() - 0.4) * w.recoilH * adsK * 2;
+  G.punch += w.punch * (1 - G.adsE * 0.5); G.punchY += (Math.random() - 0.5) * w.punch * 0.5;
+  G.bloom = Math.min(w.spread * 1.5, G.bloom + w.spread * 0.22);
+  const ej = () => { const p = G.vm.eject.getWorldPosition(tmpV2); G.casings.emit(w.casing, p, tmpV.copy(camRight).multiplyScalar(2.2 + Math.random()).addScaledVector(camUp, 1.6 + Math.random()).addScaledVector(camFwd, -0.4).add(G.vel)); sfx.casing(); };
+  if (w.perShell) { G.pumpT = -0.25; setTimeout(() => { if (G && !G.dead) { sfx.mech('pump'); ej(); } }, 280); } else ej();
+  // damage
   if (hitNPC) {
-    const downed = hitNPC.hurt(26 * hitMult);
-    G.particles.dust(end, tmpV2.copy(ray.d).negate(), 6, 0xb0a080);
+    const downed = hitNPC.hurt(npcDmg);
     if (downed) { banner('', `You took down ${hitNPC.name}. -40 HEALTH`, 2.5); damagePlayer(40, null); }
     else { banner('', `You hit ${hitNPC.name}! -10 HEALTH`, 1.5); damagePlayer(10, null); }
-  } else if (hitDrone) {
-    const dmg = 26 * hitMult;
-    hitDrone.hit(dmg);
-    if (hitDrone.human) G.particles.dust(end, tmpV2.copy(ray.d).negate(), 5, 0x7a2a1e); else G.particles.sparks(end, 10);
-    hitmarker(hitDrone.hp <= 0); sfx.hit();
-    if (hitDrone.hp <= 0) killDrone(hitDrone);
-  } else if (tHit < 900) {
-    G.particles.dust(end, G.world.normalAt(end.x, end.z), 8, 0xb07050);
   }
+  let anyKill = false;
+  for (const [d, dmg] of dmgTo) { d.hit(dmg); if (d.hp <= 0 && !d.dead) { killDrone(d); anyKill = true; } }
+  if (dmgTo.size) { hitmarker(anyKill, head); if (head) sfx.headshot(); else sfx.hit(); if (anyKill) sfx.kill(); }
 }
 let hmTimer = 0;
-function hitmarker(kill) { const h = $('hitmarker'); h.style.opacity = 1; h.classList.toggle('kill', kill); hmTimer = kill ? 0.35 : 0.15; }
+function hitmarker(kill, head) { const h = $('hitmarker'); h.style.opacity = 1; h.classList.toggle('kill', kill); h.classList.toggle('head', !!head && !kill); hmTimer = kill ? 0.4 : head ? 0.25 : 0.15; }
 
 // ---------------- enemies ----------------
 function startWave() {
@@ -424,7 +492,7 @@ function killDrone(d) {
   if (Math.random() < (d.type === 'hunter' ? 0.8 : 0.3)) {
     const kind = G.hp < 60 && Math.random() < 0.6 ? 'health' : (Math.random() < 0.5 ? 'ammo' : 'health');
     const pk = new Pickup(kind); const gp = d.group.position;
-    pk.group.position.set(gp.x, G.world.heightAt(gp.x, gp.z) + 0.6, gp.z); G.scene.add(pk.group); G.pickups.push(pk);
+    pk.group.position.set(gp.x, G.world.heightAt(gp.x, gp.z), gp.z); G.scene.add(pk.group); G.pickups.push(pk);
   }
 }
 function hasLOS(a, b) {
@@ -440,8 +508,8 @@ function updateEnemies(dt) {
   if (!G.waveActive) { G.waveTimer -= dt; if (G.waveTimer <= 0) startWave(); }
   else if (G.toSpawn.length) { G.spawnTimer -= dt; if (G.spawnTimer <= 0 && G.drones.filter(d => !d.dead).length < 12) { spawnDrone(G.toSpawn.pop()); G.spawnTimer = 1.1; } }
   else if (!G.drones.some(d => !d.dead)) {
-    G.waveActive = false; G.waveTimer = 6; G.hp = Math.min(100, G.hp + 25); G.reserve += 60;
-    banner('WAVE CLEARED', '+25 health, +60 ammo'); sfx.clear();
+    G.waveActive = false; G.waveTimer = 7; G.hp = Math.min(100, G.hp + 25); G.addAmmo(1);
+    banner('WAVE CLEARED', '+25 health, ammo restocked'); sfx.clear();
   }
   let hum = 0;
   for (let i = G.drones.length - 1; i >= 0; i--) {
@@ -464,16 +532,51 @@ function updateEnemies(dt) {
     if (res === 'ground') G.particles.sparks(b.mesh.position, 6, 0xff4030);
     if (res) { G.scene.remove(b.mesh); b.dispose(); G.bolts.splice(i, 1); }
   }
-  // pickups
+  // pickups: walk over them. Health packs are left alone at full health, ammo when every gun is full.
+  const ammoFull = ORDER.every(k => G.ammo[k].reserve >= WEAPONS[k].reserveMax);
   for (let i = G.pickups.length - 1; i >= 0; i--) {
     const p = G.pickups[i]; p.update(dt);
-    const near = Math.hypot(p.group.position.x - G.pos.x, p.group.position.z - G.pos.z) < 2.2 && Math.abs(p.group.position.y - G.pos.y) < 3;
-    if (near) {
-      if (p.kind === 'health') G.hp = Math.min(100, G.hp + 35); else G.reserve += 60;
-      sfx.pickup(); banner('', p.kind === 'health' ? '+35 HEALTH' : '+60 AMMO', 1.2);
+    const near = !G.dead && Math.hypot(p.group.position.x - G.pos.x, p.group.position.z - G.pos.z) < 1.8 && Math.abs(p.group.position.y - G.pos.y) < 2.5;
+    const want = p.kind === 'health' ? G.hp < 100 : !ammoFull;
+    const take = near && want;
+    if (take) {
+      if (p.kind === 'health') { G.hp = Math.min(100, G.hp + 40); banner('', '+40 HEALTH', 1.2); } else { G.addAmmo(1); banner('', 'AMMO: +1 MAGAZINE FOR EVERY GUN', 1.4); }
+      sfx.pickup();
+    } else if (near && !p.warned) { p.warned = true; banner('', p.kind === 'health' ? 'Health is full' : 'Ammo is full', 0.9); }
+    if (!near) p.warned = false;
+    if (take || p.life <= 0) {
+      if (p.spot) { p.spot.pk = null; p.spot.t = 35; }
+      G.scene.remove(p.group); p.dispose(); G.pickups.splice(i, 1);
     }
-    if (near || p.life <= 0) { G.scene.remove(p.group); p.dispose(); G.pickups.splice(i, 1); }
   }
+  for (const s of G.spots) if (!s.pk) { s.t -= dt; if (s.t <= 0) spawnSpot(s); }
+}
+// ammo boxes and health packs lying around the map; each one comes back 35 s after you take it
+function placeStaticPickups() {
+  const w = G.world, sp = w.spawnPoint(), out = [];
+  const ok = (x, z) => out.every(o => Math.hypot(o.x - x, o.z - z) > (out.length < 2 ? 5 : w.nb ? 30 : 40));
+  if (w.nb) {
+    const nb = w.nb, pr = nb.play;
+    for (const [i, yp] of nb.yardPts.entries()) { const q = nb.openSpot(yp.x, yp.z, 3); out.push({ x: q.x, z: q.z, kind: i === 1 ? 'health' : 'ammo' }); }
+    for (let tries = 0; tries < 400 && out.length < 16; tries++) {
+      const x = pr.minx + 15 + Math.random() * (pr.maxx - pr.minx - 30), z = pr.minz + 15 + Math.random() * (pr.maxz - pr.minz - 30);
+      const q = nb.openSpot(x, z, 6); if (ok(q.x, q.z)) out.push({ x: q.x, z: q.z, kind: out.length % 5 < 2 ? 'health' : 'ammo' });
+    }
+  } else {
+    for (let tries = 0; tries < 600 && out.length < 14; tries++) {
+      const first = out.length < 2, a = Math.random() * Math.PI * 2, r = first ? 7 + Math.random() * 6 : 25 + Math.random() * 150;
+      const x = sp.x + Math.cos(a) * r, z = sp.z + Math.sin(a) * r, m = w.half - 80;
+      if (Math.abs(x) > m || Math.abs(z) > m || w.normalAt(x, z).y < 0.88) continue;
+      if (nearColliders(x, z).some(c => Math.hypot(c.x - x, c.z - z) < c.r + 1.2)) continue;
+      if (ok(x, z)) out.push({ x, z, kind: out.length === 1 || out.length % 5 === 3 || (out.length > 0 && out.length % 5 === 0) ? 'health' : 'ammo' });
+    }
+  }
+  G.spots = out.map(o => ({ ...o, pk: null, t: 0 }));
+  for (const s of G.spots) spawnSpot(s);
+}
+function spawnSpot(s) {
+  const pk = new Pickup(s.kind, true); pk.group.position.set(s.x, G.world.heightAt(s.x, s.z), s.z);
+  G.scene.add(pk.group); G.pickups.push(pk); s.pk = pk; pk.spot = s;
 }
 let dmgFlash = 0;
 function damagePlayer(dmg, from) {
@@ -487,7 +590,7 @@ function gameOver() {
   const best = Math.max(G.score, parseInt(localStorage.getItem('ss_best_' + G.meta.id) || '0'));
   localStorage.setItem('ss_best_' + G.meta.id, best);
   setTimeout(() => {
-    $('final').innerHTML = `Score <b>${G.score}</b>, wave ${G.wave}, ${G.kills} drones down.<br>Best on ${G.meta.name}: ${best}`;
+    $('final').innerHTML = `Score <b>${G.score}</b>, wave ${G.wave}, ${G.kills} raiders down.<br>Best on ${G.meta.name}: ${best}`;
     showScreen('gameover');
   }, 1200);
 }
@@ -542,7 +645,9 @@ function updateHud(force) {
     drawMinimap();
   }
   $('hp-fill').style.width = G.hp + '%';
-  $('ammo-mag').textContent = G.mag; $('ammo-res').textContent = G.reserve;
+  const am = G.ammo[G.wid], wp = WEAPONS[G.wid];
+  $('ammo-mag').textContent = am.mag; $('ammo-res').textContent = am.reserve; $('ammo-mag').classList.toggle('low', am.mag <= Math.ceil(wp.mag * 0.25));
+  if ($('weapon-name').textContent !== wp.name) { $('weapon-name').textContent = wp.name; document.querySelectorAll('#slots span').forEach((el, i) => el.classList.toggle('on', ORDER[i] === G.wid)); }
 }
 function drawMinimap() {
   const cv = $('minimap'), ctx = cv.getContext('2d'), W = cv.width, w = G.world, img = w.mapImage;
@@ -594,7 +699,7 @@ function frame() {
   else { G.camera.position.y += (G.pos.y + 0.4 - G.camera.position.y) * dt * 2; G.camera.rotation.z += dt * 0.3 * (0.6 - G.camera.rotation.z); }
   updateEnemies(dt);
   updateTalk(dt);
-  G.particles.update(dt); G.tracers.update(dt); G.rifle.update(dt);
+  G.particles.update(dt); G.tracers.update(dt); G.casings.update(dt, (x, z) => G.world.heightAt(x, z));
   G.flashLight.intensity *= Math.pow(0.00001, dt);
   G.world.updateSun(G.pos);
   dmgFlash = Math.max(0, dmgFlash - dt * 1.5); $('damage').style.opacity = dmgFlash;
@@ -612,4 +717,4 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPro
 $('install').onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $('install-row').classList.add('hidden'); };
 
 // debug hook for automated testing
-window.__ss = { get G() { return G; }, startGame, settings, input };
+window.__ss = { get G() { return G; }, get renderer() { return renderer; }, startGame, settings, input, switchWeapon, reload };

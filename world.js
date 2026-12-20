@@ -116,7 +116,7 @@ export class World {
     this.buildMapImage();
     if (this.meta.neighborhood) {
       this.nb = new Neighborhood(this, this.scene, this.quality);
-      this.nb.build();
+      await this.nb.build();
       this.colliders = [];
       this.minClear = 7;
       this.mapImage = this.nb.mapImage; this.mapRect = this.nb.mapRect;
@@ -309,7 +309,7 @@ export class World {
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     const detail = this.makeDetailTexture(); detail.repeat.set(this.size / 9, this.size / 9);
     const nmap = this.makeNormalTexture(); nmap.repeat.set(this.size / 5, this.size / 5);
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, normalMap: nmap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.96, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, normalMap: nmap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.96, metalness: 0 });
     // second, larger scale of detail to break up tiling
     mat.onBeforeCompile = (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `

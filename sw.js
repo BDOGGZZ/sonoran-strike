@@ -1,8 +1,8 @@
 // Offline cache so the installed app works without a connection.
-const VERSION = 'ss-v5';
-const ASSETS = ['./', 'index.html', 'style.css', 'game.js', 'world.js', 'entities.js', 'fx.js', 'audio.js', 'neighborhood.js', 'manifest.webmanifest',
+const VERSION = 'ss-v6';
+const ASSETS = ['./', 'index.html', 'style.css', 'game.js', 'world.js', 'entities.js', 'fx.js', 'audio.js', 'neighborhood.js', 'weapons.js', 'manifest.webmanifest',
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/Sky.js', 'vendor/BufferGeometryUtils.js', 'vendor/geometries/RoundedBoxGeometry.js', 'vendor/postprocessing/EffectComposer.js', 'vendor/postprocessing/MaskPass.js', 'vendor/postprocessing/Pass.js', 'vendor/postprocessing/RenderPass.js', 'vendor/postprocessing/ShaderPass.js', 'vendor/postprocessing/OutputPass.js', 'vendor/postprocessing/SMAAPass.js', 'vendor/shaders/CopyShader.js', 'vendor/shaders/OutputShader.js', 'vendor/shaders/SMAAShader.js',
-  'maps/maps.json', 'maps/home.bin', 'maps/sedona.bin', 'maps/grandcanyon.bin', 'maps/phoenix.bin', 'maps/monument.bin',
+  'maps/maps.json', 'maps/home.bin', 'maps/home_osm.json', 'maps/sedona.bin', 'maps/grandcanyon.bin', 'maps/phoenix.bin', 'maps/monument.bin',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

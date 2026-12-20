@@ -99,7 +99,7 @@ body.touch #help-desktop, body:not(.touch) #help-touch { display: none; }
 #btn-jump { right: max(150px, calc(env(safe-area-inset-right) + 140px)); bottom: max(50px, env(safe-area-inset-bottom)); }
 #btn-reload { right: max(150px, calc(env(safe-area-inset-right) + 140px)); bottom: max(120px, calc(env(safe-area-inset-bottom) + 110px)); }
 #btn-scope { right: max(150px, calc(env(safe-area-inset-right) + 140px)); bottom: max(184px, calc(env(safe-area-inset-bottom) + 174px)); }
-body.touch #ammo { bottom: auto; top: max(150px, calc(env(safe-area-inset-top) + 145px)); right: max(64px, calc(env(safe-area-inset-right) + 60px)); }
+body.touch #ammo { bottom: auto; top: max(8px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 142px); }
 body.touch #ammo-mag { font-size: 30px; }
 body.touch #vitals { left: 50%; transform: translateX(-50%); width: 180px; bottom: max(10px, env(safe-area-inset-bottom)); }
 
@@ -114,7 +114,7 @@ body.touch #vitals { left: 50%; transform: translateX(-50%); width: 180px; botto
   button.big { padding: 10px; margin: 8px 0 4px; }
   #minimap { width: 100px; height: 100px; }
   #pause-btn { top: max(118px, calc(env(safe-area-inset-top) + 114px)); }
-  body.touch #ammo { top: max(118px, calc(env(safe-area-inset-top) + 114px)); }
+  body.touch #ammo { top: max(6px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 112px); }
 }
 
 #talk { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,210,150,.5); font-weight: 700; font-size: 14px; }
@@ -122,3 +122,14 @@ body.touch #vitals { left: 50%; transform: translateX(-50%); width: 180px; botto
 #dialog b { display: block; color: #ffc68a; margin-bottom: 3px; }
 #dialog em { display: block; margin-top: 6px; color: #8dff8d; font-style: normal; font-weight: 800; letter-spacing: .1em; }
 #btn-talk { width: 76px; height: 76px; right: max(250px, calc(env(safe-area-inset-right) + 240px)); bottom: max(60px, calc(env(safe-area-inset-bottom) + 50px)); background: rgba(60,160,90,.45); }
+
+#weapon-name { font-size: 12px; letter-spacing: .14em; opacity: .85; margin-bottom: 2px; }
+#ammo-mag.low { color: #ff6a50; }
+#slots { display: flex; gap: 4px; justify-content: flex-end; margin-top: 3px; }
+#slots span { font-size: 10px; width: 16px; height: 16px; line-height: 16px; text-align: center; border: 1px solid rgba(255,255,255,.35); border-radius: 3px; opacity: .55; }
+#slots span.on { opacity: 1; background: rgba(255,210,122,.3); border-color: #ffd27a; }
+#hitmarker.head { filter: drop-shadow(0 0 3px #ffb000) sepia(1) saturate(6) hue-rotate(-10deg); }
+#btn-swap { right: max(250px, calc(env(safe-area-inset-right) + 240px)); bottom: max(150px, calc(env(safe-area-inset-bottom) + 140px)); }
+body.touch #weapon-name { font-size: 10px; }
+body.touch #banner { font-size: clamp(18px, 3.4vw, 34px); letter-spacing: .06em; padding: 0 12px; }
+body.touch #banner small { letter-spacing: .08em; }
