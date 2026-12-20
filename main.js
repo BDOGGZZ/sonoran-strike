@@ -19,6 +19,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoi
 const settings = {
   quality: localStorage.getItem('pp_quality') || (isTouch ? 'medium' : 'high'),
   sens: +(localStorage.getItem('pp_sens') || 1),
+  sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0',
   name: localStorage.getItem('pp_name') || '',
 };
 const BOTNAMES = { blue: ['Justin', 'Meg', 'Judah', 'Cohen', 'Ava', 'Leo'], red: ['Tyler', 'Marcus', 'Drew', 'Riley', 'Sam', 'Kai'] };
@@ -239,8 +240,8 @@ function outLocal(P, K, point) {
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
-  if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { earn(PAY.tag); sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
+  if (P === S.me) { sfx.tagged(); buzz([70, 50, 110]); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  else if (K && K === S.me) { earn(PAY.tag); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
 }
@@ -504,6 +505,16 @@ for (const b of $('quality').querySelectorAll('button')) {
   b.classList.toggle('on', b.dataset.q === settings.quality);
   b.onclick = () => { if (b.dataset.q === settings.quality) return; localStorage.setItem('pp_quality', b.dataset.q); location.reload(); };
 }
+// sound and vibration switches (on the menu and the pause screen); vibration only where the phone supports it
+const canBuzz = isTouch && typeof navigator.vibrate === 'function';
+function buzz(ms) { if (canBuzz && settings.vibe) try { navigator.vibrate(ms); } catch (e) { /* not allowed here */ } }
+function renderToggles() { for (const b of document.querySelectorAll('.tgl')) { b.classList.toggle('on', !!settings[b.dataset.k]); b.classList.toggle('hidden', b.dataset.k === 'vibe' && !canBuzz); } }
+for (const b of document.querySelectorAll('.tgl')) b.onclick = () => {
+  const k = b.dataset.k; settings[k] = !settings[k]; localStorage.setItem('pp_' + k, settings[k] ? '1' : '0');
+  if (k === 'sound') sfx.setMuted(!settings.sound); else buzz(30);
+  renderToggles();
+};
+sfx.setMuted(!settings.sound); renderToggles();
 $('sens').value = settings.sens; $('sens').oninput = (e) => { settings.sens = +e.target.value; localStorage.setItem('pp_sens', settings.sens); };
 $('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });

@@ -41,6 +41,14 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .seg button.on { background: rgba(255,255,255,0.9); color: #0e1218; }
 .slider { display: flex; align-items: center; gap: 12px; font-size: 13px; color: rgba(255,255,255,0.7); }
 .slider input { flex: 1; accent-color: #fff; }
+.toggles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.tgl { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 38px; padding: 0 10px 0 12px; border-radius: 12px; background: rgba(255,255,255,0.08); font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.75); }
+.tgl i { position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: rgba(255,255,255,0.22); transition: background 0.15s; }
+.tgl i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.tgl.on { color: #fff; }
+.tgl.on i { background: #ffd21f; }
+.tgl.on i::after { transform: translateX(12px); }
+.boardBtns .toggles { grid-auto-flow: row; }
 .help { margin: 0; font-size: 12px; color: rgba(255,255,255,0.5); line-height: 1.4; }
 
 /* ---------- coins, account and the outfit shop ---------- */
@@ -222,7 +230,7 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   .panel { padding: 16px 18px; gap: 9px; border-radius: 20px; }
   h1 { font-size: 26px; } .tag { font-size: 13px; }
   .btn { height: 42px; } .field input, .join input { height: 40px; }
-  .seg button { height: 30px; }
+  .seg button { height: 30px; } .tgl { height: 32px; } .help { font-size: 12px; line-height: 1.35; }
   #roomCode { font-size: 34px; }
   .team ul { min-height: 0; } .team li { height: 28px; font-size: 13px; }
   .board .row { height: 24px; font-size: 12.5px; } .board .hd { height: 20px; } .board { gap: 8px; margin-top: 0; }

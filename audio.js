@@ -1,10 +1,11 @@
 // Sounds made on the fly with Web Audio: the pneumatic pop of a marker, paint breaking, the ref's whistle, and a quiet park.
 export class Sfx {
-  constructor() { this.ctx = null; this.volume = 0.8; }
+  constructor() { this.ctx = null; this.volume = 0.8; this.muted = false; }
+  setMuted(m) { this.muted = !!m; if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03); }
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      this.ctx = new AC(); this.out = this.ctx.createGain(); this.out.gain.value = this.volume; this.out.connect(this.ctx.destination);
+      this.ctx = new AC(); this.out = this.ctx.createGain(); this.out.gain.value = this.muted ? 0 : this.volume; this.out.connect(this.ctx.destination);
       const n = this.ctx.sampleRate; this.noise = this.ctx.createBuffer(1, n, n); const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
       this.startAmbience();
     }
