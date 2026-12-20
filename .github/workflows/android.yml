@@ -32,7 +32,7 @@ jobs:
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7
           # Google sign in goes in once the app has its own signing key and the Firebase file (see SIGNIN-SETUP.md)
           if [ "$HAS_SIGNING" = "true" ] && [ -f ../google-services.json ]; then
-            echo "Google sign in: on"; echo "SIGNIN=1" >> "$GITHUB_ENV"
+            SIGNIN=1; echo "Google sign in: on"
             npm install @capacitor-firebase/authentication@7 firebase@11
           else echo "Google sign in: off (needs the ANDROID_SIGNING secret and google-services.json)"; fi
           # the app runs the web game as is; Capacitor's small runtime lets it reach the back button and sign in
