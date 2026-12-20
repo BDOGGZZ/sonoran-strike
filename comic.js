@@ -52,7 +52,7 @@ void main() {
 export class Comic {
   constructor(renderer, quality) {
     this.renderer = renderer;
-    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === 'high' ? 4 : 2 });
+    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === 'high' ? 4 : quality === 'medium' ? 2 : 0 });
     this.rt.depthTexture = new THREE.DepthTexture(1, 1); this.rt.depthTexture.type = THREE.UnsignedIntType;
     this.mat = new THREE.ShaderMaterial({
       vertexShader: vert, fragmentShader: frag, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,

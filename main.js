@@ -38,7 +38,8 @@ const paint = new Paint(scene, park);
 const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
 const ray = new THREE.Raycaster();
-const comic = settings.quality === 'low' ? null : new Comic(renderer, settings.quality); // ink outlines and halftone shading
+// ink outlines and halftone shading, on every setting; only a GPU that can't draw into a half float image goes without
+const comic = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Comic(renderer, settings.quality) : null;
 
 const view = { baseFov: 60, zoom: 0 };
 function resize() {
