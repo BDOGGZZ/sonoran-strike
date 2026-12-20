@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export const WEAPONS = {
   rifle: {
     id: 'rifle', name: 'M4 CARBINE', slot: 1, auto: true, rpm: 720, dmg: 30, mag: 30, reserveMax: 270, reserve: 150,
-    spread: 0.012, adsSpread: 0.0015, moveSpread: 0.016, airSpread: 0.03, recoilV: 0.0095, recoilH: 0.0035, punch: 0.011, kick: 0.045,
+    spread: 0.012, adsSpread: 0.0015, moveSpread: 0.016, airSpread: 0.03, recoilV: 0.0078, recoilH: 0.003, punch: 0.011, kick: 0.045,
     reload: 2.0, emptyReload: 2.45, range: 900, pellets: 1, headMult: 2.4, falloff: 0, adsFov: 46, adsTime: 0.2, moveMult: 0.95,
     hip: [0.17, -0.185, -0.52], aim: [0, -0.0935, -0.3], casing: 'brass',
   },

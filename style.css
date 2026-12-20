@@ -123,6 +123,8 @@ body.touch #vitals { left: 50%; transform: translateX(-50%); width: 180px; botto
 #dialog em { display: block; margin-top: 6px; color: #8dff8d; font-style: normal; font-weight: 800; letter-spacing: .1em; }
 #btn-talk { width: 76px; height: 76px; right: max(250px, calc(env(safe-area-inset-right) + 240px)); bottom: max(60px, calc(env(safe-area-inset-bottom) + 50px)); background: rgba(60,160,90,.45); }
 
+#dmgdir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; pointer-events: none; }
+#dmgdir i { position: absolute; left: -70px; top: -150px; width: 140px; height: 40px; border-radius: 50% 50% 0 0 / 100% 100% 0 0; border-top: 7px solid rgba(255,40,30,.85); filter: drop-shadow(0 0 6px rgba(255,0,0,.7)); }
 #weapon-name { font-size: 12px; letter-spacing: .14em; opacity: .85; margin-bottom: 2px; }
 #ammo-mag.low { color: #ff6a50; }
 #slots { display: flex; gap: 4px; justify-content: flex-end; margin-top: 3px; }

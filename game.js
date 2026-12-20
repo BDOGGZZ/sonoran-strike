@@ -440,7 +440,7 @@ function fire(dt) {
   // effects and recoil
   G.vm.fire(w); G.flashLight.position.copy(muzzle); G.flashLight.intensity = w.id === 'shotgun' ? 45 : 25;
   sfx.shot(w.id);
-  const adsK = 1 - G.adsE * 0.35, ramp = w.auto ? Math.min(1.35, 0.75 + G.shots * 0.05) : 1;
+  const adsK = (1 - G.adsE * 0.35) * (isTouch ? 0.65 : 1), ramp = w.auto ? Math.min(1.35, 0.75 + G.shots * 0.05) : 1;
   const v = w.recoilV * adsK * ramp * (0.85 + Math.random() * 0.3);
   G.pitch += v; G.climb += v;
   G.yaw -= (Math.random() - 0.4) * w.recoilH * adsK * 2;
@@ -578,10 +578,11 @@ function spawnSpot(s) {
   const pk = new Pickup(s.kind, true); pk.group.position.set(s.x, G.world.heightAt(s.x, s.z), s.z);
   G.scene.add(pk.group); G.pickups.push(pk); s.pk = pk; pk.spot = s;
 }
-let dmgFlash = 0;
+let dmgFlash = 0, dirFlash = 0;
 function damagePlayer(dmg, from) {
   if (G.dead) return;
   G.hp -= dmg; dmgFlash = Math.min(1, dmgFlash + dmg / 25); G.shake = Math.min(1, G.shake + dmg / 20); sfx.hurt();
+  if (from) { G.dmgFrom = from.clone(); dirFlash = 1.2; }
   if (G.hp <= 0) { G.hp = 0; gameOver(); }
 }
 function gameOver() {
@@ -703,6 +704,10 @@ function frame() {
   G.flashLight.intensity *= Math.pow(0.00001, dt);
   G.world.updateSun(G.pos);
   dmgFlash = Math.max(0, dmgFlash - dt * 1.5); $('damage').style.opacity = dmgFlash;
+  if (dirFlash > 0) { // arc on a ring pointing at whoever shot you, kept up to date as you turn
+    dirFlash -= dt; const a = Math.atan2(G.dmgFrom.x - G.pos.x, G.dmgFrom.z - G.pos.z), rel = a - Math.atan2(-Math.sin(G.yaw), -Math.cos(G.yaw));
+    const el = $('dmgdir'); el.style.opacity = Math.min(1, dirFlash); el.style.transform = `rotate(${-rel}rad)`;
+  }
   if (hmTimer > 0) { hmTimer -= dt; if (hmTimer <= 0) $('hitmarker').style.opacity = 0; }
   if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('banner').style.opacity = 0; }
   updateHud();

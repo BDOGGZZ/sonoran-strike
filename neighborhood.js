@@ -240,7 +240,7 @@ export class Neighborhood {
       ac: new Batch(unit, std({ color: 0xb9bcbf, roughness: 0.45, metalness: 0.5 })),
       water: new Batch(unit, new THREE.MeshStandardMaterial({ color: 0x3ab8dc, roughness: 0.05, metalness: 0.1, emissive: 0x0b4058, emissiveIntensity: 0.5, envMapIntensity: 1.6 })),
       coping: new Batch(unit, surface(std({ color: 0xd8d0c0, roughness: 0.9 }), { scale: 1, strength: 0.3 })),
-      gravel: new Batch(unit, surface(std({ roughness: 1 }), { scale: 2.2, strength: 0.75 })),
+      gravel: new Batch(unit, surface(std({ roughness: 1 }), { scale: 1.6, strength: 0.45 })),
       lawn: new Batch(unit, surface(std({ roughness: 1 }), { scale: 2.6, strength: 0.6, grass: true })),
       pole: new Batch(new THREE.CylinderGeometry(0.09, 0.13, 1, 8).translate(0, 0.5, 0), std({ color: 0x8d9094, metalness: 0.6, roughness: 0.4 })),
       lamp: new Batch(unit, std({ color: 0xfff4d8, emissive: 0xffe7b0, emissiveIntensity: 0.6 })),
