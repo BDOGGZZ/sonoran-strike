@@ -1,6 +1,7 @@
 // Weapons: stats, first person viewmodels with hands, animation, muzzle flash, shell casings and bullet holes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 export const WEAPONS = {
   rifle: {
@@ -37,19 +38,48 @@ const mats = {
   brass: M({ color: 0xc8a050, metalness: 0.9, roughness: 0.3 }),
   red: M({ color: 0xa01c18, metalness: 0.1, roughness: 0.6 }),
 };
-function box(w, h, d, mat, x, y, z, r = 0.22) { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * r), mat); m.position.set(x, y, z); return m; }
-function cylZ(r1, r2, len, mat, x, y, z, seg = 14) { const g = new THREE.CylinderGeometry(r1, r2, len, seg); g.rotateX(Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); return m; }
+function box(w, h, d, mat, x, y, z, r = 0.22) { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, Math.min(w, h, d) * r), mat); m.position.set(x, y, z); return m; }
+function cylZ(r1, r2, len, mat, x, y, z, seg = 28) { const g = new THREE.CylinderGeometry(r1, r2, len, seg); g.rotateX(Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); return m; }
+// side profile (z along the gun, y up) extruded across the gun's width, with rounded edges
+function prof(pts, width, mat, bevel = 0.004, x = 0) {
+  const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) { const q = pts[i]; if (q.length === 4) s.quadraticCurveTo(q[0], q[1], q[2], q[3]); else s.lineTo(q[0], q[1]); }
+  const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 12 });
+  g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(-Math.PI / 2);
+  const m = new THREE.Mesh(g, mat); m.position.x = x; return m;
+}
+// merge the fixed parts of a gun into one mesh per material (moving parts and hands stay separate)
+function mergeStatic(g, keep) {
+  const by = new Map(), drop = [];
+  for (const c of g.children) {
+    if (!c.isMesh || keep.has(c)) continue;
+    c.updateMatrix(); const geo = (c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone()).applyMatrix4(c.matrix);
+    for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+    (by.get(c.material) || by.set(c.material, []).get(c.material)).push(geo); drop.push(c);
+  }
+  for (const c of drop) g.remove(c);
+  for (const [mat, list] of by) g.add(new THREE.Mesh(mergeGeometries(list), mat));
+}
 
-// Gloved hand with fingers wrapped around a grip, plus a sleeve running back out of view.
+// Gloved hand: palm, knuckles, three-joint fingers curled around the grip, thumb, and a sleeve with a cuff
 function hand(g, x, y, z, rotX, rotZ, flip = 1) {
   const h = new THREE.Group(); h.position.set(x, y, z); h.rotation.set(rotX, 0, rotZ); g.add(h);
-  h.add(box(0.05, 0.075, 0.085, mats.glove, 0, 0, 0, 0.4)); // palm
-  for (let i = 0; i < 4; i++) h.add(box(0.019, 0.02, 0.05, mats.glove, flip * 0.035, 0.028 - i * 0.02, 0.012, 0.45)); // fingers
-  const th = box(0.02, 0.02, 0.05, mats.glove, -flip * 0.022, 0.035, -0.02, 0.45); th.rotation.y = flip * 0.5; h.add(th);
+  h.add(box(0.05, 0.078, 0.082, mats.glove, 0, 0, 0, 0.45)); // palm
+  const capX = (r, len, px, py, pz, rx, ry, rz) => { const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 12), mats.glove); c.rotation.set(rx, ry, rz); c.position.set(px, py, pz); h.add(c); return c; };
+  const H2 = Math.PI / 2;
+  for (let i = 0; i < 4; i++) { // each finger: knuckle, then three joints wrapping around the grip
+    const fy = 0.03 - i * 0.02, r = i === 3 ? 0.0075 : 0.0088;
+    capX(r * 1.2, 0.004, flip * 0.026, fy, 0.014, 0, 0, H2);
+    capX(r, 0.018, flip * 0.04, fy, 0.014, 0, 0, H2);
+    capX(r * 0.95, 0.016, flip * 0.052, fy, -0.002, H2, 0, 0);
+    capX(r * 0.9, 0.01, flip * 0.044, fy, -0.019, 0, 0, H2);
+  }
+  capX(0.0098, 0.02, -flip * 0.02, 0.038, -0.016, H2 * 0.6, 0, 0.5 * flip); capX(0.009, 0.016, -flip * 0.014, 0.046, -0.038, H2, 0, 0); // thumb
   // forearm angles down and back so it leaves the bottom of the screen instead of running into the camera
-  const half = 0.16, piv = new THREE.Group(); piv.position.set(0, -0.02, 0.04); piv.rotation.order = 'YXZ'; piv.rotation.set(0.5 - rotX, flip * 0.55, 0); h.add(piv);
-  piv.add(box(0.08, 0.078, half * 2, mats.sleeve, 0, 0, half, 0.4));
-  const cuff = box(0.07, 0.07, 0.05, mats.black, 0, -0.005, 0.055, 0.35); h.add(cuff);
+  const half = 0.17, piv = new THREE.Group(); piv.position.set(0, -0.02, 0.04); piv.rotation.order = 'YXZ'; piv.rotation.set(0.5 - rotX, flip * 0.55, 0); h.add(piv);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.04, half * 2, 24, 6).rotateX(Math.PI / 2), mats.sleeve); arm.position.z = half; piv.add(arm);
+  { const p = arm.geometry.attributes.position; for (let k = 0; k < p.count; k++) { const zz = p.getZ(k), a = Math.atan2(p.getY(k), p.getX(k)), f = 1 + 0.06 * Math.sin(zz * 60 + a * 3) * Math.max(0, zz + 0.05); p.setX(k, p.getX(k) * f); p.setY(k, p.getY(k) * f); } arm.geometry.computeVertexNormals(); } // fabric folds
+  const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.012, 10, 24), mats.black); cuff.position.set(0, -0.004, 0.06); h.add(cuff);
   return h;
 }
 
@@ -73,74 +103,102 @@ function makeFlash(parent, size) {
 
 // ---------- viewmodels ----------
 function buildRifleModel() {
-  const g = new THREE.Group(), p = {};
-  g.add(box(0.058, 0.064, 0.27, mats.steel, 0, 0, 0.01));            // lower/upper receiver
-  g.add(box(0.05, 0.016, 0.42, mats.dark, 0, 0.04, -0.06));          // picatinny rail
-  for (let i = 0; i < 12; i++) g.add(box(0.054, 0.006, 0.012, mats.dark, 0, 0.05, 0.1 - i * 0.03, 0.1));
-  g.add(box(0.068, 0.07, 0.25, mats.poly, 0, -0.002, -0.27));         // handguard
-  for (let i = 0; i < 6; i++) g.add(box(0.072, 0.014, 0.024, mats.dark, 0, 0.0, -0.17 - i * 0.04, 0.2)); // vents
-  g.add(cylZ(0.0115, 0.0115, 0.2, mats.steel, 0, 0.004, -0.49));       // barrel
-  g.add(cylZ(0.019, 0.017, 0.07, mats.dark, 0, 0.004, -0.61, 8));      // flash hider
-  g.add(box(0.03, 0.05, 0.03, mats.dark, 0, 0.03, -0.37));            // front sight base
-  p.mag = box(0.032, 0.17, 0.07, mats.dark, 0, -0.105, -0.03); p.mag.rotation.x = 0.16; g.add(p.mag);
-  const grip = box(0.034, 0.11, 0.048, mats.poly, 0, -0.075, 0.1); grip.rotation.x = -0.32; g.add(grip);
-  g.add(box(0.03, 0.012, 0.07, mats.dark, 0, -0.04, 0.05));           // trigger guard
-  g.add(cylZ(0.016, 0.016, 0.14, mats.dark, 0, -0.005, 0.21));         // buffer tube
-  g.add(box(0.045, 0.08, 0.13, mats.poly, 0, -0.018, 0.3));           // stock
-  g.add(box(0.048, 0.1, 0.025, mats.black, 0, -0.022, 0.37));          // butt pad
-  p.bolt = box(0.014, 0.014, 0.05, mats.steel, 0.032, 0.012, 0.02); g.add(p.bolt); // charging handle / bolt carrier peeking out
-  // red dot optic
-  g.add(box(0.032, 0.022, 0.06, mats.dark, 0, 0.058, -0.02));
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.07, 20, 1, true).rotateX(Math.PI / 2), M({ color: 0x1b1c1f, metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide }));
+  const g = new THREE.Group(), p = {}, keep = new Set();
+  // upper receiver with ejection port and forward assist
+  g.add(prof([[-0.13, 0], [0.13, 0], [0.135, 0.016], [0.128, 0.031], [-0.13, 0.031]], 0.054, mats.steel, 0.005));
+  g.add(box(0.004, 0.018, 0.06, mats.dark, 0.028, 0.014, 0.0, 0.3)); // dust cover
+  g.add(cylZ(0.008, 0.008, 0.035, mats.steel, 0.026, 0.024, 0.085)); g.add(cylZ(0.009, 0.009, 0.008, mats.dark, 0.026, 0.024, 0.1));
+  // lower receiver: magwell, trigger guard and take-down pins
+  g.add(prof([[-0.085, 0.002], [0.125, 0.002], [0.13, -0.014], [0.11, -0.03], [0.0, -0.03], [-0.012, -0.064], [-0.075, -0.064], [-0.09, -0.028]], 0.05, mats.steel, 0.005));
+  g.add(prof([[-0.005, -0.03], [0.07, -0.03], [0.075, -0.046], [0.07, -0.05], [0.0, -0.05], [-0.006, -0.042]], 0.012, mats.dark, 0.002));
+  const trig = prof([[0.025, -0.03], [0.032, -0.03], [0.03, -0.044, 0.024, -0.05]], 0.006, mats.steel, 0.001); g.add(trig);
+  for (const zz of [-0.07, 0.11]) { const pin = cylZ(0.004, 0.004, 0.003, mats.dark, 0.027, -0.012, zz, 12); pin.rotation.y = Math.PI / 2; g.add(pin); }
+  // top rail with teeth
+  g.add(box(0.046, 0.012, 0.5, mats.dark, 0, 0.037, -0.1, 0.25));
+  for (let i = 0; i < 24; i++) g.add(box(0.05, 0.006, 0.01, mats.dark, 0, 0.046, 0.13 - i * 0.021, 0.15));
+  // free-float handguard: round tube with slots
+  const hg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.29, 32, 1).rotateX(Math.PI / 2), mats.poly); hg.position.set(0, 0.003, -0.28); g.add(hg);
+  for (let i = 0; i < 5; i++) for (const sd of [-1, 1]) { const sl = box(0.006, 0.012, 0.032, mats.black, sd * 0.034, 0.003, -0.17 - i * 0.05, 0.5); g.add(sl); }
+  g.add(cylZ(0.037, 0.037, 0.012, mats.dark, 0, 0.003, -0.135)); // barrel nut
+  g.add(cylZ(0.0115, 0.0115, 0.22, mats.steel, 0, 0.004, -0.52)); g.add(box(0.024, 0.026, 0.03, mats.dark, 0, 0.006, -0.45, 0.3)); // barrel, gas block
+  // flash hider with prongs
+  g.add(cylZ(0.016, 0.016, 0.022, mats.dark, 0, 0.004, -0.635));
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4, pr = box(0.008, 0.008, 0.045, mats.dark, Math.cos(a) * 0.012, 0.004 + Math.sin(a) * 0.012, -0.665, 0.3); g.add(pr); }
+  // curved magazine with ribs and a base plate
+  p.mag = new THREE.Group(); p.mag.position.set(0, -0.064, -0.044); g.add(p.mag);
+  p.mag.add(prof([[-0.03, 0.004], [0.028, 0.004], [0.022, -0.1, 0.004, -0.17], [-0.058, -0.162], [-0.04, -0.09, -0.03, 0.004]], 0.03, mats.dark, 0.004));
+  for (let i = 0; i < 5; i++) p.mag.add(box(0.032, 0.006, 0.05, mats.black, 0, -0.03 - i * 0.022, -0.004 - i * 0.004, 0.4));
+  { const bp = box(0.036, 0.012, 0.07, mats.black, 0, -0.168, -0.026, 0.35); bp.rotation.x = 0.28; p.mag.add(bp); }
+  keep.add(p.mag);
+  // pistol grip with finger grooves
+  g.add(prof([[0.08, -0.028], [0.118, -0.028], [0.15, -0.135, 0.148, -0.14], [0.112, -0.143], [0.104, -0.12, 0.1, -0.11], [0.096, -0.09, 0.092, -0.08], [0.088, -0.06, 0.084, -0.05]], 0.034, mats.poly, 0.006));
+  // buffer tube and collapsible stock
+  g.add(cylZ(0.016, 0.016, 0.16, mats.dark, 0, 0.004, 0.21));
+  g.add(prof([[0.2, 0.024], [0.36, 0.03], [0.372, 0.02], [0.375, -0.07], [0.35, -0.08], [0.32, -0.074, 0.29, -0.04], [0.24, -0.02], [0.2, -0.016]], 0.046, mats.poly, 0.006));
+  g.add(box(0.05, 0.11, 0.022, mats.black, 0, -0.024, 0.382, 0.4));
+  p.bolt = box(0.016, 0.012, 0.05, mats.steel, 0.012, 0.028, 0.11); g.add(p.bolt); keep.add(p.bolt); // charging handle
+  // red dot optic on a riser
+  g.add(box(0.034, 0.024, 0.06, mats.dark, 0, 0.058, -0.02, 0.3));
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.07, 32, 1, true).rotateX(Math.PI / 2), M({ color: 0x1b1c1f, metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide }));
   tube.position.set(0, 0.0935, -0.02); g.add(tube);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 20), new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.1, depthWrite: false }));
+  for (const zz of [-0.054, 0.014]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0035, 10, 32), mats.dark); ring.position.set(0, 0.0935, zz); g.add(ring); }
+  { const knob = cylZ(0.007, 0.007, 0.016, mats.dark, 0.03, 0.094, -0.02); knob.rotation.set(0, Math.PI / 2, 0); g.add(knob); }
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 32), new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.1, depthWrite: false }));
   lens.position.set(0, 0.0935, -0.054); g.add(lens);
   const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0016, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2020).multiplyScalar(6), toneMapped: false }));
-  dot.position.set(0, 0.0935, -0.058); g.add(dot);
+  dot.position.set(0, 0.0935, -0.058); g.add(dot); keep.add(lens); keep.add(dot);
+  mergeStatic(g, keep);
   hand(g, 0.005, -0.07, 0.1, -0.35, 0.05, 1);         // right hand on the grip
   p.lhand = hand(g, -0.012, -0.05, -0.26, 0.15, -0.3, -1); // left hand on the handguard
-  p.muzzle = new THREE.Object3D(); p.muzzle.position.set(0, 0.004, -0.65); g.add(p.muzzle);
+  p.muzzle = new THREE.Object3D(); p.muzzle.position.set(0, 0.004, -0.68); g.add(p.muzzle);
   p.eject = new THREE.Object3D(); p.eject.position.set(0.035, 0.015, 0.0); g.add(p.eject);
   p.flash = makeFlash(p.muzzle, 0.26);
   return { group: g, parts: p };
 }
 function buildPistolModel() {
-  const g = new THREE.Group(), p = {};
+  const g = new THREE.Group(), p = {}, keep = new Set();
   p.slide = new THREE.Group(); g.add(p.slide);
-  p.slide.add(box(0.034, 0.036, 0.2, mats.dark, 0, 0.02, -0.06));
-  for (let i = 0; i < 6; i++) p.slide.add(box(0.036, 0.024, 0.005, mats.black, 0, 0.022, 0.02 + i * 0.008 - 0.02, 0.1)); // serrations
-  p.slide.add(box(0.006, 0.01, 0.006, mats.dark, 0, 0.043, -0.15, 0.1));  // front sight
-  p.slide.add(box(0.026, 0.01, 0.008, mats.dark, 0, 0.043, 0.025, 0.1)); // rear sight
+  p.slide.add(prof([[-0.16, 0.004], [0.035, 0.004], [0.038, 0.03], [0.03, 0.039], [-0.15, 0.039], [-0.16, 0.03]], 0.032, mats.dark, 0.004));
+  for (let i = 0; i < 7; i++) p.slide.add(box(0.0335, 0.026, 0.0035, mats.black, 0, 0.022, 0.0 + i * 0.0045, 0.2));
+  p.slide.add(box(0.012, 0.004, 0.03, mats.black, 0.016, 0.03, -0.04, 0.2)); // ejection port
+  p.slide.add(box(0.006, 0.01, 0.006, mats.dark, 0, 0.043, -0.15, 0.1)); p.slide.add(box(0.026, 0.01, 0.008, mats.dark, 0, 0.043, 0.025, 0.1));
   const dotM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7dff6a).multiplyScalar(2), toneMapped: false });
   const fd = new THREE.Mesh(new THREE.SphereGeometry(0.0016, 6, 4), dotM); fd.position.set(0, 0.047, -0.153); p.slide.add(fd);
-  g.add(box(0.032, 0.024, 0.18, mats.black, 0, -0.004, -0.06));       // frame
-  const grip = box(0.032, 0.11, 0.052, mats.black, 0, -0.065, 0.015); grip.rotation.x = -0.22; g.add(grip);
-  p.mag = box(0.026, 0.1, 0.042, mats.dark, 0, -0.07, 0.02); p.mag.rotation.x = -0.22; g.add(p.mag);
-  g.add(box(0.026, 0.01, 0.05, mats.black, 0, -0.028, -0.03));         // trigger guard
+  p.slide.add(cylZ(0.006, 0.006, 0.01, mats.steel, 0, 0.022, -0.163, 20));
+  // polymer frame with accessory rail, trigger guard and a textured grip
+  g.add(prof([[-0.15, 0.004], [0.03, 0.004], [0.03, -0.02], [-0.03, -0.018], [-0.06, -0.012], [-0.15, -0.012]], 0.03, mats.black, 0.004));
+  g.add(prof([[-0.06, -0.012], [-0.005, -0.018], [0.0, -0.048], [-0.008, -0.052], [-0.055, -0.05], [-0.064, -0.03]], 0.008, mats.black, 0.002));
+  g.add(prof([[-0.02, -0.018], [0.035, -0.018], [0.062, -0.118, 0.058, -0.125], [0.012, -0.128], [0.0, -0.06, -0.02, -0.018]], 0.031, mats.black, 0.006));
+  for (let i = 0; i < 9; i++) for (const sd of [-1, 1]) g.add(box(0.002, 0.004, 0.03, mats.dark, sd * 0.0165, -0.04 - i * 0.009, 0.012 + i * 0.0035, 0.4));
+  p.mag = box(0.024, 0.012, 0.044, mats.dark, 0, -0.13, 0.034); g.add(p.mag); keep.add(p.mag); // magazine base plate
+  mergeStatic(g, keep);
   hand(g, 0.004, -0.065, 0.03, -0.25, 0.04, 1);
   p.lhand = hand(g, -0.024, -0.072, 0.015, -0.2, -0.45, -1);
-  p.muzzle = new THREE.Object3D(); p.muzzle.position.set(0, 0.02, -0.17); g.add(p.muzzle);
+  p.muzzle = new THREE.Object3D(); p.muzzle.position.set(0, 0.022, -0.17); g.add(p.muzzle);
   p.eject = new THREE.Object3D(); p.eject.position.set(0.02, 0.03, -0.03); g.add(p.eject);
   p.flash = makeFlash(p.muzzle, 0.17);
   return { group: g, parts: p };
 }
 function buildShotgunModel() {
-  const g = new THREE.Group(), p = {};
-  g.add(box(0.05, 0.07, 0.22, mats.dark, 0, 0, 0.0));                  // receiver
-  g.add(cylZ(0.014, 0.014, 0.5, mats.steel, 0, 0.022, -0.36));          // barrel
-  g.add(cylZ(0.013, 0.013, 0.4, mats.dark, 0, -0.012, -0.31));          // magazine tube
-  g.add(box(0.012, 0.01, 0.46, mats.dark, 0, 0.04, -0.34, 0.2));         // vent rib
-  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff0c0 })); bead.position.set(0, 0.0475, -0.59); g.add(bead);
+  const g = new THREE.Group(), p = {}, keep = new Set();
+  g.add(prof([[-0.11, -0.03], [0.11, -0.03], [0.115, 0.0], [0.105, 0.036], [-0.1, 0.036], [-0.11, 0.02]], 0.05, mats.dark, 0.005));
+  g.add(box(0.003, 0.02, 0.06, mats.black, 0.026, 0.008, -0.01, 0.3)); // ejection port
+  g.add(cylZ(0.014, 0.014, 0.52, mats.steel, 0, 0.022, -0.37)); g.add(cylZ(0.013, 0.013, 0.42, mats.dark, 0, -0.012, -0.32));
+  g.add(cylZ(0.016, 0.016, 0.02, mats.dark, 0, -0.012, -0.535)); // magazine cap
+  g.add(box(0.012, 0.008, 0.48, mats.dark, 0, 0.038, -0.35, 0.3));
+  for (let i = 0; i < 16; i++) g.add(box(0.004, 0.006, 0.006, mats.dark, 0, 0.034, -0.14 - i * 0.03, 0.2)); // rib posts
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff0c0 })); bead.position.set(0, 0.0455, -0.6); g.add(bead);
   p.pump = new THREE.Group(); g.add(p.pump);
-  p.pump.add(box(0.05, 0.045, 0.16, mats.wood, 0, -0.012, -0.26));
-  for (let i = 0; i < 6; i++) p.pump.add(box(0.052, 0.004, 0.012, mats.black, 0, -0.012, -0.21 - i * 0.02, 0.1));
-  const grip = box(0.034, 0.1, 0.05, mats.wood, 0, -0.065, 0.12); grip.rotation.x = -0.4; g.add(grip);
-  g.add(box(0.045, 0.085, 0.22, mats.wood, 0, -0.03, 0.27));           // stock
-  g.add(box(0.047, 0.1, 0.025, mats.black, 0, -0.04, 0.385));
-  g.add(box(0.028, 0.012, 0.07, mats.dark, 0, -0.045, 0.06));
+  const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.17, 28).rotateX(Math.PI / 2), mats.wood); fore.position.set(0, -0.012, -0.26); fore.scale.set(1, 0.95, 1); p.pump.add(fore);
+  for (let i = 0; i < 9; i++) { const gr = new THREE.Mesh(new THREE.TorusGeometry(0.0252, 0.0022, 6, 28), mats.black); gr.position.set(0, -0.012, -0.2 - i * 0.015); p.pump.add(gr); }
+  g.add(prof([[0.09, -0.03], [0.125, -0.03], [0.16, -0.12, 0.158, -0.126], [0.122, -0.128], [0.11, -0.07, 0.092, -0.03]], 0.034, mats.wood, 0.006));
+  g.add(prof([[0.11, 0.03], [0.37, 0.0], [0.38, -0.008], [0.38, -0.1], [0.36, -0.1], [0.24, -0.07, 0.15, -0.05], [0.11, -0.03]], 0.044, mats.wood, 0.006));
+  g.add(box(0.047, 0.1, 0.024, mats.black, 0, -0.05, 0.392, 0.4));
+  g.add(prof([[0.0, -0.03], [0.075, -0.03], [0.08, -0.046], [0.074, -0.05], [0.004, -0.05], [-0.004, -0.04]], 0.012, mats.dark, 0.002));
+  keep.add(bead); mergeStatic(g, keep);
   hand(g, 0.004, -0.07, 0.11, -0.4, 0.05, 1);
   p.lhand = hand(g, -0.01, -0.05, -0.26, 0.1, -0.35, -1); p.pump.attach(p.lhand);
-  p.muzzle = new THREE.Object3D(); p.muzzle.position.set(0, 0.022, -0.62); g.add(p.muzzle);
+  p.muzzle = new THREE.Object3D(); p.muzzle.position.set(0, 0.022, -0.635); g.add(p.muzzle);
   p.eject = new THREE.Object3D(); p.eject.position.set(0.03, 0.01, -0.02); g.add(p.eject);
   p.flash = makeFlash(p.muzzle, 0.36);
   return { group: g, parts: p };

@@ -82,6 +82,7 @@ Sky.SkyShader = {
 		'mieCoefficient': { value: 0.005 },
 		'mieDirectionalG': { value: 0.8 },
 		'sunPosition': { value: new Vector3() },
+		'skyGain': { value: 1.0 },
 		'cloudScale': { value: 0.0002 },
 		'cloudSpeed': { value: 0.00002 },
 		'cloudCoverage': { value: 0.4 },
@@ -171,6 +172,7 @@ Sky.SkyShader = {
 
 		uniform float mieDirectionalG;
 		uniform float cloudScale;
+		uniform float skyGain;
 		uniform float cloudSpeed;
 		uniform float cloudCoverage;
 		uniform float cloudDensity;
@@ -330,7 +332,7 @@ Sky.SkyShader = {
 
 			}
 
-			gl_FragColor = vec4( texColor, 1.0 );
+			gl_FragColor = vec4( texColor * skyGain, 1.0 );
 
 			#include <tonemapping_fragment>
 			#include <colorspace_fragment>

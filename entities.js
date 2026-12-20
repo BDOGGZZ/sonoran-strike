@@ -289,7 +289,12 @@ export class Soldier {
     // move around the player on the ground
     this.orbit += dt * this.orbitDir * (this.type === 'hunter' ? 0.08 : 0.16);
     if (Math.random() < dt * 0.2) this.orbitDir *= -1;
-    const tx = target.x + Math.cos(this.orbit) * this.dist, tz = target.z + Math.sin(this.orbit) * this.dist;
+    const L = w.nb && w.nb.lane;
+    let tx = target.x + Math.cos(this.orbit) * this.dist, tz = target.z + Math.sin(this.orbit) * this.dist;
+    if (L) { // stay on the street: spread out along it, keeping the chosen distance from the player along the road
+      tx = Math.max(L.x0, Math.min(L.x1, target.x + (Math.cos(this.orbit) >= 0 ? 1 : -1) * Math.max(8, Math.abs(Math.cos(this.orbit)) * this.dist)));
+      tz = L.z + Math.sin(this.orbit) * (L.road - 0.6);
+    }
     const dx = tx - p.x, dz = tz - p.z, dl = Math.hypot(dx, dz);
     let moving = false;
     if (dl > 0.8) {
@@ -300,6 +305,7 @@ export class Soldier {
     }
     if (w.nb) w.nb.pushOut(p, 0.4);
     w.clampToMap(p);
+    if (L) { p.x = Math.max(L.x0, Math.min(L.x1, p.x)); p.z = Math.max(L.z - L.road, Math.min(L.z + L.road, p.z)); }
     p.y = w.heightAt(p.x, p.z);
     const fx = target.x - p.x, fz = target.z - p.z;
     this.group.rotation.y = Math.atan2(fx, fz);

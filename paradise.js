@@ -8,41 +8,41 @@ import * as THREE from 'three';
 const W = 0xf0ece4; // white trim
 export const STREET = {
   // ---- north side (even numbers), east to west ----
-  659: { addr: 3302, wall: 0x8e6050, trim: W, roof: 0x7d7062, roofType: 'gable', fg: 0x5a3a28, gar: 'garage', door: 0xf4f4f0, yard: 'lawn', x: ['goal', 'chimney', 'hedge'] },
-  734: { addr: 3308, wall: 0x6f8090, trim: W, roof: 0x6b6e70, roofType: 'gable', fg: 0x66788a, gar: 'carport', yard: 'dirt', x: ['hedge', 'cooler', 'trailer'] },
-  735: { addr: 3314, wall: 0x7c8a94, trim: W, roof: 0x707274, roofType: 'gable', gar: 'garage', door: 0xeeeeea, yard: 'lawn', x: ['dead', 'bins'] },
-  733: { addr: 3320, wall: 0xcdb08a, trim: W, roof: 0x7a6e62, roofType: 'gable', fg: 0xc4a680, gar: 'carport', yard: 'dirt', x: ['chimney', 'dead'] },
-  732: { addr: 3326, wall: 0x8a9a8a, trim: W, roof: 0x6c6e6a, roofType: 'gable', gar: 'garage', door: 0xeeeeea, yard: 'lawn', grille: 0xf4f4f0, x: ['rust', 'hoop'] },
-  730: { addr: 3332, wall: 0xb39a7e, trim: W, roof: 0x7a6a5a, roofType: 'hip', gar: 'carport', yard: 'dirt', x: ['boat'] },
-  731: { addr: 3338, wall: 0xe2e0da, trim: W, roof: 0x9a9a96, roofType: 'gable', fg: 0xe8e6e0, gar: 'garage', door: 0xf4f4f0, yard: 'red', x: ['porthole', 'bins', 'sunburst'] },
-  724: { addr: 3344, wall: 0x8798a4, trim: W, roof: 0x5e6062, roofType: 'gable', gar: 'garage', door: 0x4a4e52, yard: 'dirt', x: ['boxtruck'] },
-  725: { addr: 3350, wall: 0xeeeeea, trim: W, roof: 0x9aa094, roofType: 'gable', gar: 'carport', yard: 'dirt', grille: 0x2a2a2a, x: ['brick'] },
-  189: { addr: 3402, wall: 0xe6e4dc, trim: W, roof: 0x8a8478, roofType: 'gable', fg: 0xe6e4dc, gar: 'carport', yard: 'lawn', x: ['porthole'] },
-  188: { addr: 3408, wall: 0xd8ccb4, trim: W, roof: 0x8c7864, roofType: 'gable', gar: 'open', yard: 'dirt', fence: 'picket', x: ['hedge', 'tree'] },
-  186: { addr: 3414, wall: 0xe0d4bc, trim: W, roof: 0x806e5c, roofType: 'gable', fg: 0xe8dcc4, gar: 'garage', door: 0xf0ece4, yard: 'lawn', x: ['porch', 'hedge'] },
-  187: { addr: 3420, wall: 0x8a5242, trim: W, roof: 0x6e6258, roofType: 'hip', gar: 'carport', yard: 'dirt', x: ['hoop', 'tree', 'tree', 'planters'] },
-  159: { addr: 3426, wall: 0xc9ad88, trim: W, roof: 0x7a7064, roofType: 'gable', gar: 'garage', door: 0xf4f4f0, yard: 'dirt', x: [] },
-  160: { addr: 3432, wall: 0xc4bcae, trim: W, roof: 0x6c6c6a, roofType: 'gable', gar: 'carport', yard: 'dirt', x: ['bins', 'chain'] },
-  158: { addr: 3438, wall: 0xd2a08c, trim: W, roof: 0x5c5c5c, roofType: 'gable', gar: 'garage', door: 0x2a4a8a, yard: 'dirt', x: ['tree'] },
-  157: { addr: 3442, wall: 0x9a9c9e, trim: W, roof: 0x6a6a6a, roofType: 'gable', gar: 'garage', door: 0xd8d8d4, yard: 'dirt', fence: 'block', x: ['boarded', 'olive'] },
+  659: { addr: 3302, wall: 0x8e6050, trim: W, roof: 0x7d7062, roofType: 'gable', fg: 0x5a3a28, gar: 'garage', door: 0xf4f4f0, yard: 'lawn', x: ['goal', 'chimney', 'hedge'], cars: [['drive', 'sedan', 0xb8bcc2], ['drive2', 'sedan', 0x3a3d42]] },
+  734: { addr: 3308, wall: 0x6f8090, trim: W, roof: 0x6b6e70, roofType: 'gable', fg: 0x66788a, gar: 'carport', yard: 'dirt', x: ['hedge', 'cooler', 'trailer'], cars: [['drive2', 'sedan', 0xb4b8bc]] },
+  735: { addr: 3314, wall: 0x7c8a94, trim: W, roof: 0x707274, roofType: 'gable', gar: 'garage', door: 0xeeeeea, yard: 'lawn', x: ['dead', 'bins'], cars: [['drive', 'suv', 0x2b2b2e]] },
+  733: { addr: 3320, wall: 0xcdb08a, trim: W, roof: 0x7a6e62, roofType: 'gable', fg: 0xc4a680, gar: 'carport', yard: 'dirt', x: ['chimney', 'dead'], cars: [['curb', 'truck', 0xf2f2f0], ['port', 'suv', 0x8a8d92]] },
+  732: { addr: 3326, wall: 0x8a9a8a, trim: W, roof: 0x6c6e6a, roofType: 'gable', gar: 'garage', door: 0xeeeeea, yard: 'lawn', grille: 0xf4f4f0, x: ['rust', 'hoop', 'worktruck'], cars: [['drive', 'suv', 0xc0c4c8]] },
+  730: { addr: 3332, wall: 0xb39a7e, trim: W, roof: 0x7a6a5a, roofType: 'hip', gar: 'carport', yard: 'dirt', x: ['boat'], cars: [] },
+  731: { addr: 3338, wall: 0xe2e0da, trim: W, roof: 0x9a9a96, roofType: 'gable', fg: 0xe8e6e0, gar: 'garage', door: 0xf4f4f0, yard: 'red', x: ['porthole', 'bins', 'sunburst'], cars: [['curb', 'suv', 0xeeeeea]] },
+  724: { addr: 3344, wall: 0x8798a4, trim: W, roof: 0x5e6062, roofType: 'gable', gar: 'garage', door: 0x4a4e52, yard: 'dirt', x: ['boxtruck'], cars: [['drive2', 'suv', 0x2050c0]] },
+  725: { addr: 3350, wall: 0xeeeeea, trim: W, roof: 0x9aa094, roofType: 'gable', gar: 'carport', yard: 'dirt', grille: 0x2a2a2a, x: ['brick'], cars: [['port', 'sedan', 0xf2f2f2], ['curb', 'suv', 0x55575a]] },
+  189: { addr: 3402, wall: 0xe6e4dc, trim: W, roof: 0x8a8478, roofType: 'gable', fg: 0xe6e4dc, gar: 'carport', yard: 'lawn', x: ['porthole'], cars: [['curb', 'suv', 0xf0f0ee], ['port', 'sedan', 0x8a8d92]] },
+  188: { addr: 3408, wall: 0xd8ccb4, trim: W, roof: 0x8c7864, roofType: 'gable', gar: 'open', yard: 'dirt', fence: 'picket', x: ['hedge', 'tree', 'inflatables'], cars: [['curb', 'sedan', 0xf4f4f4], ['curb2', 'suv', 0xf0f0f0]] },
+  186: { addr: 3414, wall: 0xe0d4bc, trim: W, roof: 0x806e5c, roofType: 'gable', fg: 0xe8dcc4, gar: 'garage', door: 0xf0ece4, yard: 'lawn', x: ['porch', 'hedge'], cars: [['drive', 'sedan', 0x1d3a6e], ['curb', 'sedan', 0xb8bcc2]] },
+  187: { addr: 3420, wall: 0x8a5242, trim: W, roof: 0x6e6258, roofType: 'hip', gar: 'carport', yard: 'dirt', x: ['hoop', 'tree', 'tree', 'planters', 'patio'], cars: [['port', 'sedan', 0x3a3c40], ['curb', 'sedan', 0x2b2b2e]] },
+  159: { addr: 3426, wall: 0xc9ad88, trim: W, roof: 0x7a7064, roofType: 'gable', gar: 'garage', door: 0xf4f4f0, yard: 'dirt', x: [], cars: [['drive', 'truck', 0x8a8d92], ['curb', 'sedan', 0xe5e5e0]] },
+  160: { addr: 3432, wall: 0xc4bcae, trim: W, roof: 0x6c6c6a, roofType: 'gable', gar: 'carport', yard: 'dirt', x: ['bins', 'chain'], cars: [['port', 'suv', 0x7a1418], ['curb', 'sedan', 0xf2f2f2]] },
+  158: { addr: 3438, wall: 0xd2a08c, trim: W, roof: 0x5c5c5c, roofType: 'gable', gar: 'garage', door: 0x2a4a8a, yard: 'dirt', x: ['tree'], cars: [['drive', 'sedan', 0xc0141c], ['curb', 'suv', 0x1a1a1c]] },
+  157: { addr: 3442, wall: 0x9a9c9e, trim: W, roof: 0x6a6a6a, roofType: 'gable', gar: 'garage', door: 0xd8d8d4, yard: 'dirt', fence: 'block', x: ['boarded', 'olive'], cars: [['drive', 'suv', 0xf2f2f2], ['curb', 'sedan', 0x8a8d92]] },
   // ---- south side (odd numbers), east to west ----
   692: { addr: 3301, wall: 0xd9a597, trim: W, roof: 0xa9a9a4, roofType: 'gable', gar: 'carport', yard: 'gravel', awn: true, fence: 'wood', x: ['logs'] },
-  693: { addr: 3307, wall: 0xd6b48e, trim: W, roof: 0xa4a29c, roofType: 'gable', gar: 'carport', yard: 'dirt', x: ['palm', 'tree'] },
-  694: { addr: 3315, wall: 0xece6d8, trim: 0x9a4a3a, roof: 0xa8a8a4, roofType: 'gable', gar: 'carport', yard: 'dirt', x: ['tree', 'palm'] },
-  695: { addr: 3321, wall: 0xe8e6e0, trim: W, roof: 0x8a8680, roofType: 'gable', gar: 'garage', door: 0x9ab4c4, yard: 'gravel', x: ['bins'] },
-  696: { addr: 3327, wall: 0xeeeeea, trim: 0x3a8a8a, roof: 0x8e8e88, roofType: 'gable', fg: 0xeeeeea, gar: 'carport', yard: 'gravel', x: ['mesq'] },
-  720: { addr: 3333, wall: 0xc8ab86, trim: W, roof: 0x7e6e5e, roofType: 'gable', fg: 0x4a3428, gar: 'garage', door: 0xf4f4f0, yard: 'gravel', solar: true, x: [] },
-  721: { addr: 3339, wall: 0xd2b892, trim: W, roof: 0x847462, roofType: 'gable', gar: 'garage', door: 0xf4f4f0, yard: 'dirt', solar: true, x: ['porch', 'organ'] },
-  722: { addr: 3345, wall: 0xd8dcdc, trim: W, roof: 0x7a7a78, roofType: 'gable', gar: 'carport', yard: 'dirt', fence: 'iron', x: [] },
-  723: { addr: 3351, wall: 0xc8a882, trim: W, roof: 0x7c6c5c, roofType: 'hip', gar: 'carport', carportC: 0x6a4a32, yard: 'dirt', x: ['planters', 'organ'] },
-  190: { addr: 3401, wall: 0xece4d2, trim: W, roof: 0x7e6a58, roofType: 'hip', gar: 'garage', door: 0xeeeeea, yard: 'red', x: ['breeze'] },
-  191: { addr: 3407, wall: 0xd4a888, trim: 0x9a3a2a, roof: 0x7a6250, roofType: 'gable', gar: 'carport', yard: 'dirt', x: [] },
-  196: { addr: 3415, wall: 0x9a5a44, trim: W, roof: 0x7a6a5c, roofType: 'gable', gar: 'carport', yard: 'lawn', x: ['tree', 'hydrant'] },
-  197: { addr: 3421, wall: 0xf2f0ea, trim: 0xd88a9a, roof: 0xb8988a, roofType: 'gable', fg: 0xf2f0ea, gar: 'garage', door: 0xf4f4f0, yard: 'gravel', solar: true, shutters: 0xd8788a, x: [] },
-  198: { addr: 3427, wall: 0x8e9c8c, trim: W, roof: 0x6a6c6a, roofType: 'gable', fg: 0x85948a, gar: 'carport', yard: 'lawn', fence: 'picket', x: [] },
-  199: { addr: 3433, wall: 0xf0eeea, trim: W, roof: 0x8a8a86, roofType: 'gable', gar: 'carport', yard: 'dirt', wains: 0x8a4a3a, x: ['sail', 'bins'] },
-  200: { addr: 3437, wall: 0xeeeae2, trim: W, roof: 0x8a847c, roofType: 'gable', gar: 'garage', door: 0xf4f4f0, yard: 'lawn', solar: true, x: ['mesq'] },
-  201: { addr: 3443, wall: 0xc9a090, trim: W, roof: 0x7a6252, roofType: 'gable', gar: 'converted', yard: 'dirt', x: [] },
+  693: { addr: 3307, wall: 0xd6b48e, trim: W, roof: 0xa4a29c, roofType: 'gable', gar: 'carport', yard: 'dirt', x: ['palm', 'tree'], cars: [['port', 'suv', 0x1f4fa0]] },
+  694: { addr: 3315, wall: 0xece6d8, trim: 0x9a4a3a, roof: 0xa8a8a4, roofType: 'gable', gar: 'carport', yard: 'dirt', x: ['tree', 'palm'], cars: [['port', 'sedan', 0x3a3c40], ['port2', 'suv', 0x6a6e72]] },
+  695: { addr: 3321, wall: 0xe8e6e0, trim: W, roof: 0x8a8680, roofType: 'gable', gar: 'garage', door: 0x9ab4c4, yard: 'gravel', x: ['bins'], cars: [['drive', 'suv', 0x9a1c24]] },
+  696: { addr: 3327, wall: 0xeeeeea, trim: 0x3a8a8a, roof: 0x8e8e88, roofType: 'gable', fg: 0xeeeeea, gar: 'carport', yard: 'gravel', x: ['mesq'], cars: [['port', 'sedan', 0xb8bcc2]] },
+  720: { addr: 3333, wall: 0xc8ab86, trim: W, roof: 0x7e6e5e, roofType: 'gable', fg: 0x4a3428, gar: 'garage', door: 0xf4f4f0, yard: 'gravel', solar: true, x: [], cars: [['drive', 'sedan', 0xc0141c], ['drive2', 'sedan', 0x8a8d92]] },
+  721: { addr: 3339, wall: 0xd2b892, trim: W, roof: 0x847462, roofType: 'gable', gar: 'garage', door: 0xf4f4f0, yard: 'dirt', solar: true, x: ['porch', 'organ'], cars: [['drive', 'suv', 0x5a1a24]] },
+  722: { addr: 3345, wall: 0xd8dcdc, trim: W, roof: 0x7a7a78, roofType: 'gable', gar: 'carport', yard: 'dirt', fence: 'iron', x: [], cars: [['drive', 'suv', 0x2a4ec0], ['curb', 'sedan', 0xf2f2f2]] },
+  723: { addr: 3351, wall: 0xc8a882, trim: W, roof: 0x7c6c5c, roofType: 'hip', gar: 'carport', carportC: 0x6a4a32, yard: 'dirt', x: ['planters', 'organ'], cars: [['port', 'truck', 0x2b2b2e], ['curb', 'sedan', 0xb8bcc2]] },
+  190: { addr: 3401, wall: 0xece4d2, trim: W, roof: 0x7e6a58, roofType: 'hip', gar: 'garage', door: 0xeeeeea, yard: 'red', x: ['breeze'], cars: [['drive', 'suv', 0x5a5a5c], ['curb', 'sedan', 0xf2f2f2]] },
+  191: { addr: 3407, wall: 0xd4a888, trim: 0x9a3a2a, roof: 0x7a6250, roofType: 'gable', gar: 'carport', yard: 'dirt', x: [], cars: [['port', 'sedan', 0x2b2b2e], ['curb', 'sedan', 0x7a1418]] },
+  196: { addr: 3415, wall: 0x9a5a44, trim: W, roof: 0x7a6a5c, roofType: 'gable', gar: 'carport', yard: 'lawn', x: ['tree', 'hydrant'], cars: [['drive', 'truck', 0x8a8d92], ['curb', 'sedan', 0x1d3a6e]] },
+  197: { addr: 3421, wall: 0xf2f0ea, trim: 0xd88a9a, roof: 0xb8988a, roofType: 'gable', fg: 0xf2f0ea, gar: 'garage', door: 0xf4f4f0, yard: 'gravel', solar: true, shutters: 0xd8788a, x: [], cars: [['curb', 'sedan', 0xf0f0f0], ['drive', 'sedan', 0x2b2b2e]] },
+  198: { addr: 3427, wall: 0x8e9c8c, trim: W, roof: 0x6a6c6a, roofType: 'gable', fg: 0x85948a, gar: 'carport', yard: 'lawn', fence: 'picket', x: [], cars: [['port', 'suv', 0xe5e5e0], ['curb', 'sedan', 0xc0141c]] },
+  199: { addr: 3433, wall: 0xf0eeea, trim: W, roof: 0x8a8a86, roofType: 'gable', gar: 'carport', yard: 'dirt', wains: 0x8a4a3a, x: ['sail', 'bins'], cars: [['drive', 'sedan', 0x2050c8], ['curb', 'sedan', 0xf2f2f2]] },
+  200: { addr: 3437, wall: 0xeeeae2, trim: W, roof: 0x8a847c, roofType: 'gable', gar: 'garage', door: 0xf4f4f0, yard: 'lawn', solar: true, x: ['mesq'], cars: [['drive', 'suv', 0xf2f2f2], ['curb', 'truck', 0xb8bcc2]] },
+  201: { addr: 3443, wall: 0xc9a090, trim: W, roof: 0x7a6252, roofType: 'gable', gar: 'converted', yard: 'dirt', x: [], cars: [['curb', 'sedan', 0x8a8d92]] },
 };
 
 // the playable strip: Paradise Dr from 33rd Ave to 35th Ave, with the front and back yards on both sides
@@ -79,7 +79,7 @@ function breezeTex() {
 // things (soccer goal, boat, box truck, shade sail, hoop), and the trees and cactus seen in each yard.
 export class StreetDetail {
   constructor(nb) {
-    this.nb = nb; this.solar = []; this.awn = []; this.breeze = []; this.extraTrees = [];
+    this.nb = nb; this.solar = []; this.awn = []; this.breeze = []; this.extraTrees = []; this.cars = [];
   }
   // frame for a house: front normal n, tangent t, half sizes, and a point helper P(t, n) measured from the front wall
   frame(h) {
@@ -106,10 +106,52 @@ export class StreetDetail {
       if (st.wains) { // brick wainscot along the front
         const p = P(0, 0.05); B.trim.add(p.x, h.base + 0.25, p.z, halfT * 2, 0.85, 0.12, fry, st.wains);
       }
+      if (st.gar === 'carport') this.carport(F, st, gt, h);
+      if (st.cars) this.park(F, st, gt, h);
       if (st.fence) this.fence(F, st.fence, gt, curb, h);
+      this.rocks(F, st, gt, h);
       for (const k of st.x || []) this.extra(k, F, gt, curb, h, plants);
     }
     this.finish();
+  }
+  // carport: a flat roof out over the driveway on thin posts, as most of these houses have
+  carport(F, st, gt, h) {
+    const nb = this.nb, B = nb.B, { P, fry } = F, top = h.base + h.wallH - 0.05, depth = 5.6, wdt = 5.9;
+    const c = P(gt, depth / 2 - 0.2); B.trim.add(c.x, top - 0.16, c.z, wdt, 0.16, depth, fry, 0xe9e6e0);
+    const fa = P(gt, depth - 0.2); B.trim.add(fa.x, top - 0.3, fa.z, wdt + 0.1, 0.3, 0.07, fry, st.carportC || st.trim);
+    for (const sd of [-1, 1]) {
+      const q = P(gt + sd * (wdt / 2 - 0.15), depth - 0.35), y = nb.y(q.x, q.z);
+      B.trim.add(q.x, y, q.z, 0.13, top - y, 0.13, fry, st.carportC || st.trim); nb.addBox(q.x, q.z, 0.08, 0.08, 0, y, top - y);
+    }
+  }
+  // the cars parked at each house in the video: under the carport, in the driveway, or at the curb
+  park(F, st, gt, h) {
+    const nb = this.nb, L = nb.lane, { P, nx, nz, side, halfT } = F, inAng = Math.atan2(-nx, -nz);
+    const has = (w) => st.cars.some(c => c[0] === w), open = st.gar === 'carport' || st.gar === 'open';
+    const busy = (st.x || []).some(k => ['boat', 'boxtruck', 'trailer'].includes(k));
+    for (const [where, kind, col] of st.cars) {
+      let p, ang = inAng;
+      if (where === 'port') p = P(has('port2') ? gt + side * 1.35 : gt, 2.7);
+      else if (where === 'port2') p = P(gt - side * 1.35, 2.7);
+      else if (where === 'drive') p = P(has('drive2') && !busy ? gt + side * 1.35 : gt, open ? 3.0 : 3.4);
+      else if (where === 'drive2') p = P(has('drive') || busy ? gt - side * (busy ? 3.0 : 1.35) : gt, 3.6);
+      else { // curb, in the parking lane in front of the yard, facing the way traffic goes on that side
+        const q = P(-side * halfT * (where === 'curb2' ? 0.9 : 0.35), 0), sgn = Math.sign(q.z - L.z) || 1;
+        p = { x: q.x, z: L.z + sgn * 3.55 }; ang = sgn > 0 ? Math.PI / 2 : -Math.PI / 2;
+      }
+      this.cars.push([kind, p.x, p.z, ang, col]);
+    }
+  }
+  // gravel and river rock scattered over desert yards, plus a few landscape boulders
+  rocks(F, st, gt, h) {
+    const nb = this.nb, B = nb.B, { P, halfT, side } = F, q = nb.q; if (q === 'low' || st.yard === 'lawn') return;
+    const n = q === 'high' ? 90 : 40, tint = st.yard === 'red' ? [0x9a5a44, 0x8a4a38, 0xa86a52] : st.yard === 'gravel' ? [0xc8c0b2, 0xa8a094, 0x8a8478, 0xd8d0c2] : [0xa08a70, 0x8a7660, 0xb8a284];
+    for (let i = 0; i < n; i++) {
+      const t = (Math.random() * 2 - 1) * (halfT + 1.2); if (Math.abs(t - gt) < 3.2) continue;
+      const p = P(t, 0.6 + Math.random() * 6.4), y = nb.y(p.x, p.z), sz = 0.04 + Math.pow(Math.random(), 3) * 0.14;
+      B.rock.add(p.x, y + sz * 0.2, p.z, sz * (0.8 + Math.random() * 0.6), sz * 0.6, sz * (0.8 + Math.random() * 0.6), Math.random() * 6.3, tint[i % tint.length]);
+    }
+    for (let i = 0; i < 3; i++) { const t = -side * (halfT * (0.2 + Math.random() * 0.7)); if (Math.abs(t - gt) < 3.5) continue; const p = P(t, 1.5 + Math.random() * 4.5), sz = 0.25 + Math.random() * 0.35; B.rock.add(p.x, nb.y(p.x, p.z), p.z, sz * 1.3, sz * 0.75, sz, Math.random() * 6.3, 0x8a7a68); }
   }
   fence(F, kind, gt, curb, h) {
     const nb = this.nb, B = nb.B, { P, fry, halfT, side } = F;
@@ -197,6 +239,21 @@ export class StreetDetail {
       case 'planters': { for (const t of [-halfT * 0.7, -halfT * 0.2]) { const q = at(t * side * -1, 1.4); B.trim.add(q.x, q.y, q.z, 2.2, 0.45, 0.8, fry, 0x9a4a36); } break; }
       case 'brick': { const q = P(0, 0.05); B.trim.add(q.x, h.base + 0.25, q.z, halfT * 2, 0.6, 0.1, fry, 0xd8d4cc); break; }
       case 'chain': { const m = at(0, curb - 1.6); B.net.add(m.x, m.y, m.z, halfT * 2 + 3, 1.2, 0.02, fry, 0xb0b4b8); break; }
+      case 'inflatables': { // the folded bounce house piled on the driveway
+        for (let i = 0; i < 9; i++) { const q = at(gt + side * (0.5 + (i % 3) * 0.9 - 1.2), 4.2 + Math.floor(i / 3) * 0.8); B.lump.add(q.x, q.y, q.z, 0.7 + Math.random() * 0.4, 0.35 + Math.random() * 0.25, 0.6 + Math.random() * 0.4, Math.random() * 6, [0x3ac43a, 0xe88ab8, 0x8a8e94, 0x3ac43a, 0x2a2a2e][i % 5]); }
+        break;
+      }
+      case 'worktruck': { // white utility truck with ladder racks parked at the curb
+        const L = nb.L || nb.lane, q = P(-side * halfT * 0.75, 0), sgn = Math.sign(q.z - L.z) || 1, x = q.x, z = L.z + sgn * 3.5, y = nb.y(x, z), ry = sgn > 0 ? 0 : Math.PI;
+        this.cars.push(['truck', x + (sgn > 0 ? 0 : 0), z, sgn > 0 ? Math.PI / 2 : -Math.PI / 2, 0xf2f2f0]);
+        B.trim.add(x - (sgn > 0 ? 1.4 : -1.4), y + 0.9, z, 2.9, 1.15, 2.1, ry, 0xf4f4f2);
+        for (const o of [-0.85, 0.85]) B.trim.add(x - (sgn > 0 ? 1.0 : -1.0), y + 2.2, z + o, 4.2, 0.08, 0.08, ry, 0xb02020);
+        break;
+      }
+      case 'patio': { // patio chairs and a bench on the brick pavers
+        for (const [t, n] of [[-1.2, 2.2], [0.6, 2.4], [1.8, 2.0]]) { const tt = -side * halfT * 0.35 + t, q = at(tt, n), b = P(tt, n - 0.32); B.trim.add(q.x, q.y, q.z, 0.75, 0.45, 0.7, fry, 0xe8e2d4); B.trim.add(b.x, q.y + 0.45, b.z, 0.75, 0.45, 0.1, fry, 0xe8e2d4); }
+        const pv = at(-side * halfT * 0.35, 2.2); B.trim.add(pv.x, pv.y - 0.06, pv.z, 6, 0.08, 3.2, fry, 0x9a4a3a); break;
+      }
       case 'logs': { // landscape timbers edging the home's gravel parking pad
         const q = at(gt - side * 5.5, 5.5); B.trim.add(q.x, q.y, q.z, 0.2, 0.22, 6.5, fry, 0x6a4a30); break;
       }

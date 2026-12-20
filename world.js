@@ -44,7 +44,7 @@ const SPAWNS = {
   monument: { lat: 36.9830, lon: -110.1115 },
 };
 const LOOK = {
-  home: { sunElev: 19, sunAz: 252, turbidity: 7, fog: 0xdcc3a2, fogDensity: 0.00042, ground: [0.70, 0.60, 0.46] },
+  home: { sunElev: 54, sunAz: 340, turbidity: 2.6, fog: 0xc9d5e2, fogDensity: 0.00034, ground: [0.70, 0.60, 0.46], clouds: [0.36, 0.75], rayleigh: 2.0, mie: 0.0022, skyGain: 0.42, hemi: 0.95, env: 1.0 }, // a bright March midday, like the street video
   sedona: { sunElev: 14, sunAz: 250, turbidity: 6, fog: 0xd9a582, fogDensity: 0.00022, ground: [0.62, 0.30, 0.17] },
   grandcanyon: { sunElev: 22, sunAz: 225, turbidity: 4, fog: 0xbcc8d8, fogDensity: 0.00016, ground: [0.55, 0.45, 0.35] },
   phoenix: { sunElev: 30, sunAz: 200, turbidity: 8, fog: 0xd8c3a5, fogDensity: 0.00020, ground: [0.70, 0.60, 0.46] },
@@ -159,10 +159,12 @@ export class World {
     const L = this.look, scene = this.scene;
     const sky = new Sky(); sky.scale.setScalar(45000);
     const u = sky.material.uniforms;
-    u.turbidity.value = L.turbidity; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.0035; u.mieDirectionalG.value = 0.8;
+    u.turbidity.value = L.turbidity; u.rayleigh.value = L.rayleigh || 1.6; u.mieCoefficient.value = L.mie || 0.0035; u.mieDirectionalG.value = 0.8;
     const phi = THREE.MathUtils.degToRad(90 - L.sunElev), theta = THREE.MathUtils.degToRad(L.sunAz);
     this.sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
     u.sunPosition.value.copy(this.sunDir);
+    if (L.skyGain && u.skyGain) u.skyGain.value = L.skyGain;
+    if (L.clouds && u.cloudCoverage) { u.cloudCoverage.value = L.clouds[0]; u.cloudDensity.value = L.clouds[1]; }
     scene.add(sky); this.sky = sky;
     // Environment lighting from the sky
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -178,7 +180,7 @@ export class World {
     envScene.add(dome);
     this.envRT = pmrem.fromScene(envScene, 0.02, 0.1, 500);
     dome.geometry.dispose(); dome.material.dispose();
-    scene.environment = this.envRT.texture; scene.environmentIntensity = 0.7;
+    scene.environment = this.envRT.texture; scene.environmentIntensity = L.env || 0.7;
     pmrem.dispose();
 
     scene.fog = new THREE.FogExp2(L.fog, L.fogDensity);
@@ -193,7 +195,7 @@ export class World {
       sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
     }
     scene.add(sun); scene.add(sun.target); this.sun = sun;
-    scene.add(new THREE.HemisphereLight(0xbfd6ff, new THREE.Color(...L.ground), 0.55));
+    scene.add(new THREE.HemisphereLight(0xbfd6ff, new THREE.Color(...L.ground), L.hemi || 0.55));
   }
   updateSun(playerPos) {
     // keep the shadow box centered on the player, snapped to texels to avoid shimmering

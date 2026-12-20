@@ -51,7 +51,7 @@ addEventListener('resize', () => {
 // ---------------- post-processing (color grade, vignette, antialiasing) ----------------
 let composer = null;
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.32 }, uSat: { value: 1.12 }, uContrast: { value: 1.07 }, uWarm: { value: 0.03 } },
+  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.3 }, uSat: { value: 1.14 }, uContrast: { value: 1.11 }, uWarm: { value: 0.02 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uVignette, uSat, uContrast, uWarm; varying vec2 vUv;
     void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
@@ -72,9 +72,9 @@ function makeComposer(scene, camera) {
   // screen-space ambient occlusion: contact shadows under eaves, in corners and around plants
   const ao = new GTAOPass(scene, camera, innerWidth * pr, innerHeight * pr);
   ao.setGBuffer(rt.depthTexture);
-  ao.updateGtaoMaterial({ radius: 3.0, distanceExponent: 1.4, thickness: 4.0, scale: 2.6, samples: high ? 16 : 8, distanceFallOff: 0.25 });
-  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: high ? 16 : 8 });
-  ao.blendIntensity = 1.0;
+  ao.updateGtaoMaterial({ radius: 1.5, distanceExponent: 1.0, thickness: 1.5, scale: 1.2, samples: high ? 16 : 8, distanceFallOff: 0.5 });
+  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 10, rings: 2, samples: 16 });
+  ao.blendIntensity = 0.8;
   const aoSize = ao.setSize.bind(ao), div = high ? 1 : 2;
   ao.setSize = (w, h) => aoSize(Math.ceil(w / div), Math.ceil(h / div));
   ao.setSize(innerWidth * pr, innerHeight * pr);
@@ -490,7 +490,17 @@ function startWave() {
 function spawnDrone(type) {
   const w = G.world;
   let p = new THREE.Vector3();
+  const L = w.nb && w.nb.lane;
   for (let tries = 0; tries < 12; tries++) {
+    if (L) { // raiders walk in on Paradise Dr itself, 50 to 90 m up or down the street, mostly from behind the player
+      const px = Math.max(L.x0, Math.min(L.x1, G.pos.x)), behind = Math.sin(G.yaw) > 0 ? 1 : -1; // facing -x means +x is behind
+      let side = Math.random() < 0.7 ? behind : -behind;
+      const room = (sd) => (sd > 0 ? L.x1 - px : px - L.x0);
+      if (room(side) < 35) side = -side; // near one end of the street: come from the other way
+      const x = Math.max(L.x0, Math.min(L.x1, px + side * Math.min(room(side), 50 + Math.random() * 40)));
+      p.set(x, 0, L.z + (Math.random() - 0.5) * 2 * L.road * 0.75); p.y = w.heightAt(p.x, p.z);
+      if (!w.nb.pointInBox(tmpV.set(p.x, p.y + 1, p.z))) break; else continue;
+    }
     const a = Math.random() * Math.PI * 2, r = w.nb ? 45 + Math.random() * 45 : 60 + Math.random() * 60;
     p.set(G.pos.x + Math.cos(a) * r, 0, G.pos.z + Math.sin(a) * r); w.clampToMap(p, w.nb ? 0 : 60);
     p.y = w.heightAt(p.x, p.z);
