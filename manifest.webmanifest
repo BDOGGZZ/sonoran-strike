@@ -1,13 +1,13 @@
 {
-  "name": "Sonoran Strike",
-  "short_name": "Sonoran Strike",
-  "description": "First person shooter on real Arizona terrain.",
+  "name": "Paintball Park",
+  "short_name": "Paintball Park",
+  "description": "Paintball in the park with your friends. One hit and you're out.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#120a06",
-  "theme_color": "#1a0f0a",
+  "background_color": "#0e1218",
+  "theme_color": "#0e1218",
   "categories": ["games"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1a0f0a">
+<meta name="theme-color" content="#0e1218">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Sonoran Strike">
-<meta name="description" content="A first person shooter set on real Arizona terrain: Sedona, the Grand Canyon, Camelback Mountain and Monument Valley.">
-<title>Sonoran Strike</title>
+<meta name="apple-mobile-web-app-title" content="Paintball Park">
+<meta name="description" content="Paintball in the park with your friends. Pick a team, take cover, one hit and you're out.">
+<title>Paintball Park</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -17,94 +17,86 @@
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/" } }
 </script>
+<script src="vendor/peerjs.min.js" defer></script>
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="vignette"></div>
 
-<!-- HUD -->
 <div id="hud" class="hidden">
-  <div id="crosshair"><span></span><span></span><span></span><span></span></div>
-  <div id="hitmarker"></div>
-  <div id="damage"></div>
-  <div id="dmgdir"><i></i></div>
-  <div id="topbar">
-    <div id="compass"><div id="compass-strip"></div><div id="compass-needle"></div></div>
-    <div id="locinfo"><b id="loc-name"></b><span id="loc-coords"></span><span id="loc-near"></span></div>
+  <div id="top">
+    <div id="score"><b id="sb" class="blue">0</b><span id="timer">2:30</span><b id="sr" class="red">0</b></div>
+    <div id="dots"><div id="dotsB"></div><div id="dotsR"></div></div>
   </div>
-  <div id="stats">
-    <div id="wave">WAVE 1</div>
-    <div id="score">0</div>
-    <div id="enemies">ENEMIES 0</div>
-  </div>
-  <canvas id="minimap" width="320" height="320" title="Tap for full map"></canvas>
-  <div id="vitals">
-    <div id="hp-label">HEALTH</div>
-    <div id="hp-bar"><div id="hp-fill"></div></div>
-  </div>
-  <div id="ammo"><div id="weapon-name">M4 CARBINE</div><span id="ammo-mag">30</span><small>/<span id="ammo-res">150</span></small><div id="slots"><span class="on">1</span><span>2</span><span>3</span></div><div id="reload-msg"></div></div>
+  <div id="feed"></div>
+  <div id="cross"><i></i></div>
   <div id="banner"></div>
-  <div id="talk" class="hidden"></div>
-  <div id="dialog" class="hidden"></div>
-  <button id="pause-btn" aria-label="Pause">II</button>
-
-  <!-- touch controls -->
+  <div id="sub"></div>
+  <button id="pauseBtn" class="glass round" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="7" y="6" width="3.2" height="12" rx="1.6"/><rect x="13.8" y="6" width="3.2" height="12" rx="1.6"/></svg></button>
   <div id="touch" class="hidden">
-    <div id="stick-base"><div id="stick-knob"></div></div>
-    <button id="btn-fire" class="tbtn">FIRE</button>
-    <button id="btn-jump" class="tbtn small">JUMP</button>
-    <button id="btn-reload" class="tbtn small">R</button>
-    <button id="btn-scope" class="tbtn small">AIM</button>
-    <button id="btn-swap" class="tbtn small">GUN</button>
-    <button id="btn-talk" class="tbtn hidden">TALK</button>
+    <div id="stick"><div id="knob"></div></div>
+    <button id="fireBtn" class="glass round" aria-label="Fire"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="10"/><circle cx="20.5" cy="20.5" r="3" class="hl"/></svg></button>
+    <button id="crouchBtn" class="glass round" aria-label="Crouch"><svg viewBox="0 0 24 24"><path d="M6 8.5l6 5 6-5" /><path d="M6 13l6 5 6-5" /></svg></button>
   </div>
 </div>
 
-<!-- Big map -->
-<div id="bigmap" class="hidden"><canvas id="bigmap-canvas" width="1024" height="1024"></canvas><div class="hint">Real elevation, 6 km square. Tap anywhere to close.</div></div>
-
-<!-- Menus -->
 <div id="menu" class="screen">
   <div class="panel">
-    <h1>SONORAN<span>STRIKE</span></h1>
-    <p class="tag">Armed raiders have taken over Arizona. Defend four real locations, built from real elevation data.</p>
-    <div id="map-list"></div>
-    <div class="row">
-      <label>Graphics
-        <select id="quality">
-          <option value="low">Low (battery saver)</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-        </select>
-      </label>
-      <label>Look speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+    <h1>Paintball <span>Park</span></h1>
+    <p class="tag">Grab your buddies, pick a team, and play in the park. One hit and you're out.</p>
+    <label class="field"><span>Your name</span><input id="name" maxlength="14" placeholder="Player" autocomplete="off" spellcheck="false"></label>
+    <button id="soloBtn" class="btn primary">Play with bots</button>
+    <div class="two">
+      <button id="hostBtn" class="btn">Host online game</button>
+      <div class="join"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="joinBtn" class="btn">Join</button></div>
     </div>
-    <button id="play" class="big">DEPLOY</button>
-    <div id="install-row" class="hidden"><button id="install">Install as app</button></div>
-    <p class="help" id="help-desktop">Click to lock mouse. WASD move, Shift sprint, Space jump, R reload, right click aim, 1 2 3 or wheel to switch guns, Q last gun, E talk, M map, Esc pause. Walk over ammo boxes and medkits (look for the light beams).</p>
-    <p class="help" id="help-touch">Left thumb: move (push to edge to sprint). Right thumb: look. Hold FIRE and drag it to aim while shooting. GUN switches weapons. Walk over ammo boxes and medkits to pick them up.</p>
+    <div class="settings">
+      <div class="seg" id="quality"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+      <label class="slider"><span>Look speed</span><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+    </div>
+    <p class="help" id="help"></p>
+  </div>
+</div>
+
+<div id="lobby" class="screen hidden">
+  <div class="panel wide">
+    <div class="lobbyHead">
+      <div><div class="small">Room code</div><div id="roomCode">----</div></div>
+      <p class="tag" id="lobbyTip">Friends open the game, type this code and tap Join.</p>
+    </div>
+    <div class="teams">
+      <div class="team blue"><div class="th"><i></i>Blue team</div><ul id="listB"></ul><button class="btn" id="toBlue">Join Blue</button></div>
+      <div class="team red"><div class="th"><i></i>Red team</div><ul id="listR"></ul><button class="btn" id="toRed">Join Red</button></div>
+    </div>
+    <div class="lobbyFoot">
+      <label class="toggle" id="fillWrap"><input type="checkbox" id="fill" checked><span></span>Fill empty spots with bots</label>
+      <div class="grow"></div>
+      <button class="btn" id="leaveBtn">Leave</button>
+      <button class="btn primary" id="startBtn">Start match</button>
+      <div id="waitHost" class="small hidden">Waiting for the host to start</div>
+    </div>
   </div>
 </div>
 
 <div id="pause" class="screen hidden">
-  <div class="panel small">
-    <h2>PAUSED</h2>
-    <button id="resume" class="big">RESUME</button>
-    <button id="quit">MAIN MENU</button>
+  <div class="panel narrow">
+    <h2>Paused</h2>
+    <button id="resumeBtn" class="btn primary">Resume</button>
+    <button id="quitBtn" class="btn">Leave match</button>
   </div>
 </div>
 
-<div id="gameover" class="screen hidden">
-  <div class="panel small">
-    <h2>DOWN IN THE DESERT</h2>
-    <p id="final"></p>
-    <button id="retry" class="big">TRY AGAIN</button>
-    <button id="quit2">MAIN MENU</button>
+<div id="end" class="screen hidden">
+  <div class="panel narrow">
+    <h2 id="endTitle">Victory</h2>
+    <p class="tag" id="endSub"></p>
+    <button id="againBtn" class="btn primary">Play again</button>
+    <button id="menuBtn" class="btn">Main menu</button>
   </div>
 </div>
 
-<div id="loading" class="screen hidden"><div class="loader"></div><p id="loading-text">Loading terrain...</p></div>
-<div id="rotate" class="hidden">Turn your phone sideways for the best experience</div>
-
-<script type="module" src="game.js"></script>
+<div id="toast"></div>
+<div id="loading"><div class="spin"></div></div>
+<script type="module" src="main.js"></script>
 </body>
 </html>

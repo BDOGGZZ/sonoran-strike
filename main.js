@@ -1,0 +1,609 @@
+// Paintball Park: rounds, players, controls, online play and the HUD.
+import * as THREE from 'three';
+import { Park, FIELD, TEAM } from './park.js';
+import { Avatar } from './people.js';
+import { Bot, eyeY, chestY } from './bots.js';
+import { Viewmodel, Paint, BALL } from './marker.js';
+import { Net } from './net.js';
+import { Sfx } from './audio.js';
+
+TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+const settings = {
+  quality: localStorage.getItem('pp_quality') || (isTouch ? 'medium' : 'high'),
+  sens: +(localStorage.getItem('pp_sens') || 1),
+  name: localStorage.getItem('pp_name') || '',
+};
+const BOTNAMES = { blue: ['Justin', 'Meg', 'Judah', 'Cohen', 'Ava', 'Leo'], red: ['Tyler', 'Marcus', 'Drew', 'Riley', 'Sam', 'Kai'] };
+const TEAM_SIZE = 5, MAX_HUMANS = 5, WIN_ROUNDS = 3, ROUND_TIME = 150;
+const SLOTS = [0, -3, 3, -6, 6, -1.5, 1.5, -4.5, 4.5, -7.5];
+
+// ---------------- renderer, scene, world ----------------
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, settings.quality === 'high' ? 2 : settings.quality === 'medium' ? 1.5 : 1));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = settings.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.autoClear = false;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 2500); camera.rotation.order = 'YXZ';
+const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer);
+const paint = new Paint(scene, park);
+const sfx = new Sfx();
+const vm = new Viewmodel(TEAM.blue);
+const ray = new THREE.Raycaster();
+
+function resize() {
+  const w = innerWidth, h = innerHeight, a = w / h;
+  renderer.setSize(w, h);
+  // keep a steady sideways view on wide phones and on desktop
+  const vfov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(48)) / a) * 180 / Math.PI, 52, 74);
+  camera.aspect = a; camera.fov = vfov; camera.updateProjectionMatrix(); vm.setAspect(a, vfov);
+}
+addEventListener('resize', resize); resize();
+
+// ---------------- state ----------------
+const S = {
+  mode: 'menu', online: false, host: true, net: null, myId: 'h',
+  players: [], me: null, phase: 'idle', phaseT: 0, time: ROUND_TIME, scores: { blue: 0, red: 0 }, round: 0,
+  fill: true, paused: false, spec: 0, eye: 1.62, bobT: 0, lastFire: 0, firing: false, sendT: 0, snapT: 0, hudT: 0, pending: null, botN: 1, orbit: 0, ended: false,
+};
+const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir) };
+const hashSeed = (s) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 997 + 1; };
+function makePlayer(id, name, team, isBot) {
+  return { id, name, team, isBot, x: 0, z: 0, rx: 0, rz: 0, yaw: 0, ryaw: 0, pitch: 0, crouch: false, alive: true, speed: 0, vx: 0, vz: 0, avatar: null, brain: null, seed: hashSeed(name + id), lastSt: 0 };
+}
+function ensureAvatar(P) {
+  if (P === S.me) { if (P.avatar) { P.avatar.dispose(); P.avatar = null; } return; }
+  if (P.avatar && P.avatar.team === TEAM[P.team] && P.avatar.name === P.name) return;
+  P.avatar?.dispose();
+  P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed }, settings.quality);
+  P.avatar.setOut(!P.alive); if (!P.alive) P.avatar.group.visible = false;
+  P.rx = P.x; P.rz = P.z; P.ryaw = P.yaw; scene.add(P.avatar.group);
+}
+function removePlayer(P) { P.avatar?.dispose(); P.avatar = null; S.players = S.players.filter(o => o !== P); }
+const byId = (id) => S.players.find(p => p.id === id);
+const aliveOn = (t) => S.players.filter(p => p.team === t && p.alive).length;
+
+// host: keep each team topped up with bots when filling is on
+function hostRoster() {
+  const humans = S.players.filter(p => !p.isBot);
+  for (const team of ['blue', 'red']) {
+    const want = S.fill ? Math.max(0, TEAM_SIZE - humans.filter(p => p.team === team).length) : 0;
+    const mine = S.players.filter(p => p.isBot && p.team === team);
+    while (mine.length > want) removePlayer(mine.pop());
+    const used = new Set(S.players.map(p => p.name));
+    while (mine.length < want) {
+      const nm = BOTNAMES[team].find(n => !used.has(n)) || 'Bot ' + S.botN; used.add(nm);
+      const b = makePlayer('b' + S.botN++, nm, team, true); b.brain = new Bot(b, game, 0.9 + Math.random() * 0.25); S.players.push(b); mine.push(b);
+    }
+  }
+}
+function placeTeams() {
+  for (const team of ['blue', 'red']) {
+    const list = S.players.filter(p => p.team === team).sort((a, b) => (a.isBot - b.isBot) || (a.id < b.id ? -1 : 1));
+    const sz = team === 'blue' ? 1 : -1;
+    list.forEach((p, i) => {
+      p.x = p.rx = SLOTS[i % SLOTS.length]; p.z = p.rz = sz * (FIELD.hz - 2.5 - Math.floor(i / SLOTS.length) * 1.2);
+      p.yaw = p.ryaw = team === 'blue' ? 0 : Math.PI; p.pitch = 0; p.crouch = false; p.vx = p.vz = 0; p.speed = 0;
+    });
+  }
+}
+const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0 })), fill: S.fill, sc: S.scores });
+function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if (S.mode === 'lobby') { renderLobby(); for (const p of S.players) ensureAvatar(p); } }
+
+// ---------------- rounds (the host runs these; everyone shows them) ----------------
+function startMatch() { S.scores = { blue: 0, red: 0 }; S.round = 0; S.ended = false; startRound(); }
+function startRound() {
+  S.round++; hostRoster(); placeTeams();
+  for (const p of S.players) p.alive = true;
+  ['blue', 'red'].forEach(team => S.players.filter(p => p.team === team && p.isBot).forEach((b, i) => b.brain.reset([-1, 1, 0, -1, 1][i % 5])));
+  if (S.online) { S.net.broadcast(rosterMsg()); S.net.broadcast({ t: 'round', r: S.round, sc: S.scores, sp: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3)]) }); }
+  roundStartLocal();
+}
+function roundStartLocal() {
+  S.phase = 'countdown'; S.phaseT = 3.2; S.time = ROUND_TIME; S.lastCount = 4;
+  paint.clear(); S.spec = 0; S.firing = false;
+  for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
+  if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
+  $('sub').textContent = ''; banner('Round ' + S.round, 1.4); updateHud(true);
+}
+function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); }
+function endRound(w) {
+  if (w) S.scores[w]++;
+  if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores });
+  roundEndLocal(w);
+}
+function roundEndLocal(w) {
+  S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
+  const mine = S.me && w === S.me.team;
+  banner(!w ? 'Draw' : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
+  $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name; updateHud(true);
+}
+function endMatch() {
+  const w = S.scores.blue > S.scores.red ? 'blue' : 'red';
+  if (S.online) S.net.broadcast({ t: 'match', w, sc: S.scores });
+  matchEndLocal(w);
+}
+function matchEndLocal(w) {
+  S.phase = 'matchEnd'; S.ended = true; S.firing = false; document.exitPointerLock?.();
+  const won = S.me && S.me.team === w;
+  $('endTitle').textContent = won ? 'Victory' : 'Defeat';
+  $('endSub').textContent = 'Blue ' + S.scores.blue + '  :  ' + S.scores.red + ' Red';
+  $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
+  $('againBtn').classList.toggle('hidden', S.online && !S.host);
+  $('menuBtn').textContent = S.online ? 'Leave' : 'Main menu';
+  show('end'); $('sub').textContent = '';
+}
+function hostPhases(dt) {
+  if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); if (S.phaseT <= 0) { if (S.online) S.net.broadcast({ t: 'go' }); onGo(); } }
+  else if (S.phase === 'play') {
+    S.time -= dt;
+    for (const p of S.players) if (p.brain && p.alive) p.brain.update(dt);
+    const b = aliveOn('blue'), r = aliveOn('red');
+    if (b === 0 || r === 0 || S.time <= 0) endRound(b > r ? 'blue' : r > b ? 'red' : null);
+  } else if (S.phase === 'roundEnd') {
+    S.phaseT -= dt;
+    if (S.phaseT <= 0) { if (S.scores.blue >= WIN_ROUNDS || S.scores.red >= WIN_ROUNDS) endMatch(); else startRound(); }
+  }
+}
+function countdownTick() {
+  const n = Math.ceil(S.phaseT - 0.2);
+  if (n < S.lastCount && n >= 1 && n <= 3) { S.lastCount = n; banner(String(n), 0.8); sfx.beep(false); }
+}
+
+// ---------------- paint and hits ----------------
+const qa = new THREE.Vector3(), qb = new THREE.Vector3();
+function segSeg(p1, q1, p2, q2) { // closest approach between two segments: squared distance and where along the first
+  const d1x = q1.x - p1.x, d1y = q1.y - p1.y, d1z = q1.z - p1.z, d2x = q2.x - p2.x, d2y = q2.y - p2.y, d2z = q2.z - p2.z, rx = p1.x - p2.x, ry = p1.y - p2.y, rz = p1.z - p2.z;
+  const a = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, f = d2x * rx + d2y * ry + d2z * rz;
+  const cl = (v) => Math.max(0, Math.min(1, v)); let s, t;
+  if (a < 1e-9) { s = 0; t = cl(f / e); }
+  else { const c = d1x * rx + d1y * ry + d1z * rz, b = d1x * d2x + d1y * d2y + d1z * d2z, den = a * e - b * b; s = den > 1e-9 ? cl((b * f - c * e) / den) : 0; t = (b * s + f) / e; if (t < 0) { t = 0; s = cl(-c / a); } else if (t > 1) { t = 1; s = cl((b - c) / a); } }
+  const cx = p1.x + d1x * s - (p2.x + d2x * t), cy = p1.y + d1y * s - (p2.y + d2y * t), cz = p1.z + d1z * s - (p2.z + d2z * t);
+  return { d2: cx * cx + cy * cy + cz * cz, s };
+}
+function hitPlayer(ball, p0, p1) {
+  let best = null; const len = p0.distanceTo(p1), R = 0.27 + BALL.radius;
+  for (const P of S.players) {
+    if (!P.alive || P.id === ball.owner) continue;
+    const x = ball.auth ? P.x : P.rx, z = ball.auth ? P.z : P.rz;
+    if (Math.abs(x - p1.x) > 3 || Math.abs(z - p1.z) > 3) continue;
+    qa.set(x, 0.25, z); qb.set(x, (P.crouch ? 1.32 : 1.8) - 0.22, z);
+    const r = segSeg(p0, p1, qa, qb);
+    if (r.d2 < R * R && (!best || r.s * len < best.dist)) { const pt = p0.clone().lerp(p1, r.s); best = { player: P, dist: r.s * len, point: pt, normal: new THREE.Vector3(pt.x - x, 0, pt.z - z).normalize() }; }
+  }
+  return best;
+}
+function onPaint(kind, ball, hit) {
+  const d = camera.position.distanceTo(hit.point);
+  if (kind === 'splat') { if (d < 30) sfx.splat(d); return; }
+  const P = hit.player;
+  if (ball.auth && P.team !== ball.team) eliminate(P, ball.owner, hit.point);
+  else paint.burst(hit.point, hit.normal, ball.color, 6);
+}
+function eliminate(P, killerId, point) {
+  if (!P.alive || S.phase !== 'play') return;
+  if (S.online) S.net.broadcast({ t: 'out', id: P.id, by: killerId, p: [+point.x.toFixed(2), +point.y.toFixed(2), +point.z.toFixed(2)] });
+  outLocal(P, byId(killerId), point);
+}
+function outLocal(P, K, point) {
+  if (!P) return; P.alive = false; P.crouch = false; P.speed = 0;
+  const col = K ? TEAM[K.team].paint : 0xffffff;
+  if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
+  if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
+  addFeed(K, P);
+  if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); $('sub').textContent = isTouch ? 'Watching your team. Tap the screen to switch.' : 'Watching your team. Click to switch.'; S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  else if (K && K === S.me) { sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); }
+  else if (point) sfx.splat(camera.position.distanceTo(point));
+  updateHud(true);
+}
+function flashTag(col) {
+  const c = new THREE.Color(col), el = $('vignette');
+  el.style.transition = 'none'; el.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(${c.r * 255 | 0},${c.g * 255 | 0},${c.b * 255 | 0},0.45) 100%)`;
+  setTimeout(() => { el.style.transition = 'background 1.2s'; el.style.background = ''; }, 80);
+}
+const fwdOf = (yaw) => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+function muzzleOf(P) { const f = fwdOf(P.yaw); return new THREE.Vector3(P.x + f.x * 0.62 - f.z * 0.05, eyeY(P) - 0.22, P.z + f.z * 0.62 + f.x * 0.05); }
+// a bot (on the host) or the host's own marker fires a real ball and tells everyone
+function shoot(P, dir, origin, exceptPeer) {
+  if (S.phase !== 'play' || !P.alive) return;
+  const o = origin || muzzleOf(P);
+  paint.fire(o, dir, TEAM[P.team], P.id, S.host);
+  if (S.online && S.host) S.net.broadcast({ t: 'f', id: P.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] }, exceptPeer);
+  if (P !== S.me) sfx.shot(camera.position.distanceTo(o));
+}
+const fwdV = new THREE.Vector3(), tmpV = new THREE.Vector3();
+function localFire() {
+  const P = S.me; if (!P || !P.alive || S.phase !== 'play') return;
+  const now = performance.now(); if (now - S.lastFire < 120) return; S.lastFire = now;
+  camera.getWorldDirection(fwdV);
+  ray.set(camera.position, fwdV); ray.far = 90;
+  const h = ray.intersectObjects(park.hitMeshes, false);
+  let d = h.length ? Math.max(2.5, h[0].distance) : 70; if (fwdV.y < -0.01) d = Math.min(d, Math.max(2.5, camera.position.y / -fwdV.y));
+  const aim = camera.position.clone().addScaledVector(fwdV, d), o = vm.muzzleWorld(camera, new THREE.Vector3());
+  const dir = aim.sub(o).normalize(), sp = (P.speed > 1 ? 0.016 : 0.006) * (P.crouch ? 0.8 : 1);
+  dir.x += (Math.random() - 0.5) * 2 * sp; dir.y += (Math.random() - 0.5) * 2 * sp * 0.6; dir.z += (Math.random() - 0.5) * 2 * sp; dir.normalize();
+  paint.fire(o, dir, TEAM[P.team], P.id, S.host);
+  vm.kick(); sfx.shot(0);
+  if (S.online) { const m = { t: 'f', id: P.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] }; if (S.host) S.net.broadcast(m); else S.net.toHost(m); }
+}
+
+// ---------------- online messages ----------------
+function setupNet() {
+  const net = S.net = new Net();
+  net.onMessage = (from, m) => { if (m && typeof m === 'object') (S.host ? hostMsg : clientMsg)(from, m); };
+  net.onJoin = () => {};
+  net.onLeave = (id) => { const P = byId(id); if (P) { toast(P.name + ' left'); removePlayer(P); if (S.mode === 'lobby') { hostRoster(); placeTeams(); } sendRoster(); } };
+  net.onClosed = () => { if (S.mode !== 'menu') { toast('The host ended the game'); leaveToMenu(); } };
+  return net;
+}
+function hostMsg(from, m) {
+  const P = byId(from);
+  switch (m.t) {
+    case 'hello': {
+      if (P) return;
+      const humans = S.players.filter(p => !p.isBot);
+      if (humans.length >= MAX_HUMANS * 2) { S.net.send(from, { t: 'full' }); return; }
+      const nb = humans.filter(p => p.team === 'blue').length, nr = humans.filter(p => p.team === 'red').length;
+      const name = String(m.name || 'Player').replace(/[^\w .'-]/g, '').slice(0, 14) || 'Player';
+      // join the team with fewer people (friends usually end up against the host)
+      const N = makePlayer(from, name, nr <= nb ? (nr < MAX_HUMANS ? 'red' : 'blue') : (nb < MAX_HUMANS ? 'blue' : 'red'), false);
+      S.players.push(N);
+      if (S.mode === 'game') { N.alive = false; ensureAvatar(N); } else { hostRoster(); placeTeams(); }
+      S.net.send(from, { t: 'welcome', id: from, mode: S.mode, ph: S.phase, r: S.round, sc: S.scores, tm: S.time });
+      sendRoster(); toast(name + ' joined');
+      break;
+    }
+    case 'team': {
+      if (!P || S.mode !== 'lobby' || (m.team !== 'blue' && m.team !== 'red')) return;
+      if (S.players.filter(p => !p.isBot && p.team === m.team).length >= MAX_HUMANS) return;
+      P.team = m.team; hostRoster(); placeTeams(); sendRoster(); break;
+    }
+    case 'st': {
+      if (!P || !P.alive) return;
+      const now = performance.now(), dt = Math.max(0.03, (now - (P.lastSt || now - 50)) / 1000); P.lastSt = now;
+      const x = THREE.MathUtils.clamp(+m.x || 0, -FIELD.hx, FIELD.hx), z = THREE.MathUtils.clamp(+m.z || 0, -FIELD.hz, FIELD.hz);
+      P.vx = (x - P.x) / dt; P.vz = (z - P.z) / dt; P.x = x; P.z = z; P.yaw = +m.yaw || 0; P.pitch = +m.pitch || 0; P.crouch = !!m.c;
+      break;
+    }
+    case 'f': {
+      if (!P || !P.alive || S.phase !== 'play' || !Array.isArray(m.o) || !Array.isArray(m.d)) return;
+      let o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]); const dir = new THREE.Vector3(+m.d[0], +m.d[1], +m.d[2]);
+      if (!isFinite(o.x + o.y + o.z + dir.x + dir.y + dir.z) || dir.lengthSq() < 0.5) return;
+      if (Math.hypot(o.x - P.x, o.z - P.z) > 1.6 || o.y < 0.3 || o.y > 2.2) o = muzzleOf(P);
+      shoot(P, dir.normalize(), o, from); break;
+    }
+  }
+}
+function clientMsg(from, m) {
+  switch (m.t) {
+    case 'welcome': S.myId = m.id; S.scores = m.sc || S.scores; S.round = m.r || 0; S.pending = m; break;
+    case 'roster': applyRoster(m); break;
+    case 'start': enterGame(); break;
+    case 'round': {
+      S.round = m.r; S.scores = m.sc;
+      for (const [id, x, z, yaw] of m.sp) { const P = byId(id); if (P) { P.x = P.rx = x; P.z = P.rz = z; P.yaw = P.ryaw = yaw; P.pitch = 0; P.vx = P.vz = 0; } }
+      roundStartLocal(); break;
+    }
+    case 'go': onGo(); break;
+    case 's': {
+      S.time = m.tm;
+      for (const e of m.ps) {
+        const P = byId(e[0]); if (!P || P === S.me) continue;
+        P.x = e[1]; P.z = e[2]; P.yaw = e[3]; P.pitch = e[4]; P.crouch = !!e[5];
+        if (!e[6] && P.alive) outLocal(P, null, null);
+      }
+      break;
+    }
+    case 'f': {
+      if (m.id === S.myId) return; const P = byId(m.id);
+      const o = new THREE.Vector3(m.o[0], m.o[1], m.o[2]), d = new THREE.Vector3(m.d[0], m.d[1], m.d[2]);
+      paint.fire(o, d, TEAM[P ? P.team : 'red'], m.id, false); sfx.shot(camera.position.distanceTo(o)); break;
+    }
+    case 'out': outLocal(byId(m.id), byId(m.by), m.p ? new THREE.Vector3(m.p[0], m.p[1], m.p[2]) : null); break;
+    case 'end': S.scores = m.sc; roundEndLocal(m.w); break;
+    case 'match': S.scores = m.sc; matchEndLocal(m.w); break;
+    case 'lobby': showLobby(); break;
+    case 'full': toast('That game is full'); leaveToMenu(); break;
+  }
+}
+function applyRoster(m) {
+  const ids = new Set(m.list.map(e => e.id));
+  for (const P of [...S.players]) if (!ids.has(P.id)) removePlayer(P);
+  for (const e of m.list) {
+    let P = byId(e.id);
+    if (!P) { P = makePlayer(e.id, e.name, e.team, !!e.bot); P.seed = e.seed; S.players.push(P); }
+    if (e.id === S.myId) S.me = P;
+    P.name = e.name; if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team]); }
+    if (S.mode !== 'game') P.alive = !!e.alive;
+  }
+  S.fill = !!m.fill; if (m.sc) S.scores = m.sc;
+  if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; $('sub').textContent = 'You will join at the start of the next round.'; } }
+  if (S.mode === 'lobby') { placeTeams(); renderLobby(); }
+  if (S.mode !== 'menu') for (const p of S.players) ensureAvatar(p);
+}
+function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0]) }); }
+
+// ---------------- screens ----------------
+function show(id) { for (const s of ['menu', 'lobby', 'pause', 'end']) $(s).classList.toggle('hidden', s !== id); }
+function hideScreens() { for (const s of ['menu', 'lobby', 'pause', 'end']) $(s).classList.add('hidden'); }
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
+let bannerT = 0;
+function banner(text, secs) { const b = $('banner'); b.textContent = text; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), secs * 1000); }
+function addFeed(K, P) {
+  const f = $('feed'), d = document.createElement('div');
+  const nm = (p) => p ? `<b class="${p.team}">${p.name.replace(/</g, '')}</b>` : '';
+  d.innerHTML = K ? `${nm(K)} tagged ${nm(P)}` : `${nm(P)} is out`;
+  f.prepend(d); while (f.children.length > 4) f.lastChild.remove(); setTimeout(() => d.remove(), 5000);
+}
+function goFullscreen() {
+  if (!isTouch) return;
+  try { const r = document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); r && r.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch (e) { /* not supported */ }
+}
+function lockPointer() { if (!isTouch && S.mode === 'game') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } }
+function enterGame() {
+  S.mode = 'game'; S.paused = false; S.ended = false; hideScreens(); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
+  if (S.me) vm.setTeam(TEAM[S.me.team]);
+  for (const p of S.players) ensureAvatar(p);
+  S.phase = 'idle'; updateHud(true);
+}
+function showLobby() {
+  S.mode = 'lobby'; S.phase = 'idle'; S.paused = false; document.exitPointerLock?.();
+  $('hud').classList.add('hidden'); show('lobby'); paint.clear();
+  for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
+  if (S.host) { hostRoster(); placeTeams(); sendRoster(); } else placeTeams();
+  for (const p of S.players) ensureAvatar(p);
+  renderLobby();
+}
+function renderLobby() {
+  $('roomCode').textContent = S.net ? S.net.code : '----';
+  for (const [team, el] of [['blue', $('listB')], ['red', $('listR')]]) {
+    el.innerHTML = '';
+    const list = S.players.filter(p => p.team === team).sort((a, b) => (a.isBot - b.isBot));
+    for (const p of list) { const li = document.createElement('li'); li.className = (p.isBot ? 'bot' : '') + (p === S.me ? ' me' : ''); li.textContent = p.name; const em = document.createElement('em'); em.textContent = p === S.me ? 'you' : p.isBot ? 'bot' : p.id === 'h' ? 'host' : ''; li.appendChild(em); el.appendChild(li); }
+  }
+  const myTeam = S.me ? S.me.team : null, humans = (t) => S.players.filter(p => !p.isBot && p.team === t).length;
+  $('toBlue').disabled = myTeam === 'blue' || humans('blue') >= MAX_HUMANS; $('toRed').disabled = myTeam === 'red' || humans('red') >= MAX_HUMANS;
+  $('fill').checked = S.fill; $('fill').disabled = !S.host; $('fillWrap').style.opacity = S.host ? 1 : 0.5;
+  $('startBtn').classList.toggle('hidden', !S.host); $('waitHost').classList.toggle('hidden', S.host);
+  $('startBtn').disabled = !(S.players.some(p => p.team === 'blue') && S.players.some(p => p.team === 'red'));
+}
+function leaveToMenu() {
+  if (S.net) { S.net.close(); S.net = null; }
+  for (const p of S.players) p.avatar?.dispose();
+  S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
+  paint.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; show('menu');
+}
+function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false; show('pause'); }
+function resume() { hideScreens(); S.paused = false; lockPointer(); }
+
+// ---------------- menu wiring ----------------
+const nameIn = $('name'); nameIn.value = settings.name;
+nameIn.addEventListener('input', () => { settings.name = nameIn.value.trim(); localStorage.setItem('pp_name', settings.name); });
+const myName = () => (settings.name || 'Player').slice(0, 14);
+for (const b of $('quality').querySelectorAll('button')) {
+  b.classList.toggle('on', b.dataset.q === settings.quality);
+  b.onclick = () => { if (b.dataset.q === settings.quality) return; localStorage.setItem('pp_quality', b.dataset.q); location.reload(); };
+}
+$('sens').value = settings.sens; $('sens').oninput = (e) => { settings.sens = +e.target.value; localStorage.setItem('pp_sens', settings.sens); };
+$('help').textContent = isTouch ? 'Left thumb moves, right thumb aims, the big button shoots. Tap the arrows to crouch behind cover.' : 'WASD to move, mouse to aim, click to shoot, C to crouch. Esc pauses.';
+$('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
+$('soloBtn').onclick = () => {
+  sfx.unlock(); goFullscreen();
+  S.online = false; S.host = true; S.myId = 'h'; S.players = []; S.fill = true;
+  S.me = makePlayer('h', myName(), 'blue', false); S.players.push(S.me);
+  hostRoster(); enterGame(); lockPointer(); startMatch();
+};
+$('hostBtn').onclick = async () => {
+  sfx.unlock(); goFullscreen();
+  const net = setupNet(); if (!net.available()) { toast('Online play could not load. Check your connection.'); S.net = null; return; }
+  $('hostBtn').disabled = true; toast('Opening a room...');
+  try {
+    await net.host();
+    S.online = true; S.host = true; S.myId = 'h'; S.players = []; S.fill = true;
+    S.me = makePlayer('h', myName(), 'blue', false); S.players.push(S.me);
+    showLobby(); $('toast').classList.remove('show');
+  } catch (e) { toast(e.message); net.close(); S.net = null; }
+  $('hostBtn').disabled = false;
+};
+$('joinBtn').onclick = async () => {
+  const code = $('code').value.trim(); if (code.length !== 4) { toast('Type the 4 letter room code first'); return; }
+  sfx.unlock(); goFullscreen();
+  const net = setupNet(); if (!net.available()) { toast('Online play could not load. Check your connection.'); S.net = null; return; }
+  $('joinBtn').disabled = true; toast('Joining ' + code.toUpperCase() + '...');
+  try { S.online = true; S.host = false; S.players = []; await net.join(code); net.toHost({ t: 'hello', name: myName() }); }
+  catch (e) { toast(e.message); net.close(); S.net = null; S.online = false; S.host = true; }
+  $('joinBtn').disabled = false;
+};
+$('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
+$('toBlue').onclick = () => switchTeam('blue'); $('toRed').onclick = () => switchTeam('red');
+function switchTeam(team) {
+  if (!S.me) return;
+  if (S.host) { if (S.players.filter(p => !p.isBot && p.team === team).length >= MAX_HUMANS) return; S.me.team = team; vm.setTeam(TEAM[team]); hostRoster(); placeTeams(); sendRoster(); }
+  else S.net.toHost({ t: 'team', team });
+}
+$('fill').onchange = (e) => { if (!S.host) return; S.fill = e.target.checked; hostRoster(); placeTeams(); sendRoster(); };
+$('startBtn').onclick = () => { if (!S.host) return; goFullscreen(); if (S.online) S.net.broadcast({ t: 'start' }); enterGame(); lockPointer(); startMatch(); };
+$('leaveBtn').onclick = () => leaveToMenu();
+$('pauseBtn').onclick = () => pause();
+$('resumeBtn').onclick = () => resume();
+$('quitBtn').onclick = () => leaveToMenu();
+$('againBtn').onclick = () => { if (S.online) { if (S.host) { S.net.broadcast({ t: 'lobby' }); showLobby(); } } else { enterGame(); lockPointer(); startMatch(); } };
+$('menuBtn').onclick = () => leaveToMenu();
+
+// ---------------- controls ----------------
+const keys = {};
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  keys[e.code] = true;
+  if (S.mode === 'game' && (e.code === 'KeyC' || e.code === 'ControlLeft') && S.me && S.me.alive) { S.me.crouch = !S.me.crouch; }
+});
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+canvas.addEventListener('mousedown', (e) => {
+  if (S.mode !== 'game' || isTouch) return;
+  if (document.pointerLockElement !== canvas) { if (!S.paused && !S.ended) lockPointer(); return; }
+  if (e.button === 0) { if (S.me && !S.me.alive) S.spec++; else S.firing = true; }
+});
+addEventListener('mouseup', (e) => { if (e.button === 0) S.firing = false; });
+addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== canvas || !S.me || S.paused) return;
+  const k = 0.0022 * settings.sens; S.me.yaw -= e.movementX * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - e.movementY * k, -1.4, 1.4); S.lookDX = e.movementX; S.lookDY = e.movementY;
+});
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && S.mode === 'game' && !isTouch && !S.ended && !S.paused) pause(); });
+// touch: left side moves (a stick appears where you put your thumb), right side aims, buttons shoot and crouch
+const touch = { stick: null, sx: 0, sy: 0, mx: 0, my: 0, look: null, lx: 0, ly: 0, fire: null };
+const stickEl = $('stick'), knob = $('knob');
+function onTouchStart(e) {
+  if (S.mode !== 'game' || S.paused || S.ended) return;
+  for (const t of e.changedTouches) {
+    const el = document.elementFromPoint(t.clientX, t.clientY);
+    if (el && el.closest('#fireBtn')) { touch.fire = t.identifier; if (S.me && !S.me.alive) S.spec++; else S.firing = true; $('fireBtn').classList.add('down'); continue; }
+    if (el && el.closest('#crouchBtn')) { if (S.me && S.me.alive) { S.me.crouch = !S.me.crouch; $('crouchBtn').classList.toggle('on', S.me.crouch); } continue; }
+    if (el && el.closest('#pauseBtn')) { pause(); continue; }
+    if (t.clientX < innerWidth * 0.42 && touch.stick === null) { touch.stick = t.identifier; touch.sx = t.clientX; touch.sy = t.clientY; touch.mx = touch.my = 0; stickEl.style.left = (t.clientX - 64) + 'px'; stickEl.style.top = (t.clientY - 64) + 'px'; stickEl.classList.add('on'); knob.style.transform = ''; }
+    else if (touch.look === null) { touch.look = t.identifier; touch.lx = t.clientX; touch.ly = t.clientY; touch.tapT = performance.now(); touch.moved = 0; }
+  }
+  e.preventDefault();
+}
+function onTouchMove(e) {
+  if (S.mode !== 'game') return;
+  for (const t of e.changedTouches) {
+    if (t.identifier === touch.stick) {
+      let dx = t.clientX - touch.sx, dy = t.clientY - touch.sy; const d = Math.hypot(dx, dy), m = 52;
+      if (d > m) { dx = dx / d * m; dy = dy / d * m; }
+      touch.mx = dx / m; touch.my = dy / m; knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    } else if (t.identifier === touch.look && S.me) {
+      const dx = t.clientX - touch.lx, dy = t.clientY - touch.ly; touch.lx = t.clientX; touch.ly = t.clientY; touch.moved += Math.abs(dx) + Math.abs(dy);
+      const k = 0.0048 * settings.sens * (S.assist || 1);
+      S.me.yaw -= dx * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - dy * k, -1.4, 1.4); S.lookDX = dx * 2; S.lookDY = dy * 2;
+    }
+  }
+  e.preventDefault();
+}
+function onTouchEnd(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === touch.stick) { touch.stick = null; touch.mx = touch.my = 0; stickEl.classList.remove('on'); }
+    else if (t.identifier === touch.look) { touch.look = null; if (S.me && !S.me.alive && touch.moved < 12 && performance.now() - touch.tapT < 300) S.spec++; }
+    else if (t.identifier === touch.fire) { touch.fire = null; S.firing = false; $('fireBtn').classList.remove('down'); }
+  }
+}
+addEventListener('touchstart', onTouchStart, { passive: false });
+addEventListener('touchmove', onTouchMove, { passive: false });
+addEventListener('touchend', onTouchEnd); addEventListener('touchcancel', onTouchEnd);
+
+// ---------------- the local player ----------------
+function updateMe(dt) {
+  const P = S.me; if (!P) return;
+  let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.mx;
+  let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - touch.my;
+  const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
+  const canMove = P.alive && (S.phase === 'play' || S.phase === 'roundEnd') && !S.paused;
+  const spd = P.crouch ? 2.3 : 5.0, f = fwdOf(P.yaw), rx = -f.z, rz = f.x;
+  const tvx = canMove ? (f.x * mz + rx * mx) * spd : 0, tvz = canMove ? (f.z * mz + rz * mx) * spd : 0;
+  const k = Math.min(1, dt * 11); P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
+  P.x += P.vx * dt; P.z += P.vz * dt;
+  for (const o of S.players) { if (o === P || !o.alive) continue; const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 1e-4) { P.x = o.x + dx / d * 0.62; P.z = o.z + dz / d * 0.62; } }
+  park.collide(P, 0.32);
+  P.speed = Math.hypot(P.vx, P.vz);
+  if (S.firing) localFire();
+}
+// gentle help on touch screens: aiming slows a little when the crosshair is on an enemy
+function aimAssist() {
+  if (!isTouch || !S.me || !S.me.alive) { S.assist = 1; return; }
+  camera.getWorldDirection(fwdV); let best = 1;
+  for (const o of S.players) {
+    if (!o.alive || o.team === S.me.team) continue;
+    tmpV.set(o.rx - camera.position.x, chestY(o) - camera.position.y, o.rz - camera.position.z); const d = tmpV.length(); if (d > 50) continue;
+    const ang = Math.acos(Math.min(1, tmpV.dot(fwdV) / d)); if (ang < 0.07) best = 0.55;
+  }
+  S.assist = best;
+}
+function updateCamera(dt) {
+  const P = S.me;
+  if (S.mode === 'game' && P && P.alive) {
+    S.eye += ((P.crouch ? 1.06 : 1.62) - S.eye) * Math.min(1, dt * 12);
+    if (P.speed > 0.5) S.bobT += dt * P.speed * 1.9;
+    const bob = P.speed > 0.5 ? Math.sin(S.bobT) * 0.018 * Math.min(1, P.speed / 5) : 0;
+    camera.position.set(P.x, S.eye + bob, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
+    return;
+  }
+  if (S.mode === 'game' && P) { // out: follow a teammate (or anyone still in)
+    let list = S.players.filter(o => o.alive && o.team === P.team); if (!list.length) list = S.players.filter(o => o.alive);
+    if (list.length) {
+      const T = list[((S.spec % list.length) + list.length) % list.length], f = fwdOf(T.ryaw);
+      tmpV.set(T.rx - f.x * 3.4, 2.2, T.rz - f.z * 3.4);
+      camera.position.lerp(tmpV, Math.min(1, dt * 5));
+      camera.lookAt(T.rx + f.x * 4, 1.1, T.rz + f.z * 4);
+      $('sub').textContent = 'Watching ' + T.name + (isTouch ? '. Tap to switch.' : '. Click to switch.');
+    } else { camera.position.lerp(tmpV.set(0, 26, 34), Math.min(1, dt * 2)); camera.lookAt(0, 0, 0); }
+    return;
+  }
+  // menu and lobby: a slow drift around the field
+  S.orbit += dt * 0.045;
+  const R = S.mode === 'lobby' ? 31 : 40, h = S.mode === 'lobby' ? 7.5 : 11;
+  camera.position.set(Math.sin(S.orbit) * R, h, Math.cos(S.orbit) * R * 1.05); camera.lookAt(0, S.mode === 'lobby' ? 1.2 : 0.5, 0);
+}
+function updateAvatars(dt) {
+  for (const P of S.players) {
+    if (!P.avatar) continue;
+    const k = Math.min(1, dt * 14), ox = P.rx, oz = P.rz;
+    P.rx += (P.x - P.rx) * k; P.rz += (P.z - P.rz) * k;
+    let dy = P.yaw - P.ryaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.ryaw += dy * Math.min(1, dt * 12);
+    const sp = Math.hypot(P.rx - ox, P.rz - oz) / Math.max(dt, 1e-4);
+    P.avatar.update(dt, { x: P.rx, z: P.rz, yaw: P.ryaw, pitch: P.pitch, crouch: P.crouch, speed: sp });
+    P.avatar.label.visible = P.alive;
+  }
+}
+function updateHud(force) {
+  S.hudT -= 1; if (!force && S.hudT > 0) return; S.hudT = 6;
+  $('sb').textContent = S.scores.blue; $('sr').textContent = S.scores.red;
+  const t = Math.max(0, Math.ceil(S.phase === 'play' ? S.time : ROUND_TIME)); $('timer').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+  for (const [team, el] of [['blue', $('dotsB')], ['red', $('dotsR')]]) {
+    const list = S.players.filter(p => p.team === team); let html = '';
+    for (const p of list) html += `<i class="${p.alive ? '' : 'out'}"></i>`;
+    if (el._h !== html) { el.innerHTML = html; el._h = html; }
+  }
+  $('cross').style.display = S.me && S.me.alive && !S.paused ? '' : 'none';
+}
+
+// ---------------- main loop ----------------
+let T = 0, lastNow = performance.now(); const DTMAX = new URLSearchParams(location.search).has('fast') ? 0.15 : 0.05;
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now(), dt = Math.min(DTMAX, (now - lastNow) / 1000); lastNow = now; T += dt;
+  park.update(T);
+  if (S.mode === 'game') {
+    const live = !(S.paused && !S.online);
+    if (live) {
+      if (S.host) hostPhases(dt);
+      else if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); }
+      else if (S.phase === 'play') S.time -= dt;
+      updateMe(dt); aimAssist();
+      paint.update(dt, hitPlayer, onPaint);
+    }
+    if (S.online) {
+      S.sendT -= dt; S.snapT -= dt;
+      if (S.host && S.snapT <= 0) { S.snapT = 1 / 15; hostSnapshot(); }
+      if (!S.host && S.me && S.sendT <= 0) { S.sendT = 1 / 20; S.net.toHost({ t: 'st', x: +S.me.x.toFixed(2), z: +S.me.z.toFixed(2), yaw: +S.me.yaw.toFixed(3), pitch: +S.me.pitch.toFixed(3), c: S.me.crouch ? 1 : 0 }); }
+    }
+    updateHud(false);
+  } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
+  updateAvatars(dt);
+  updateCamera(dt);
+  const showVM = S.mode === 'game' && S.me && S.me.alive;
+  if (showVM) vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1, (S.me.speed || 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0);
+  S.lookDX = S.lookDY = 0;
+  renderer.clear();
+  renderer.render(scene, camera);
+  if (showVM) { renderer.clearDepth(); renderer.render(vm.scene, vm.camera); }
+}
+updateCamera(0);
+renderer.compile(scene, camera);
+frame();
+requestAnimationFrame(() => $('loading').classList.add('done'));
+if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+window.__pp = { S, scene, camera, renderer, park, paint, settings, vm, start: () => $('soloBtn').click() };

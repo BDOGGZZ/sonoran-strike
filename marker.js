@@ -1,0 +1,231 @@
+// The paintball marker you hold, the paintballs in flight, paint splats and the little bursts when a ball breaks.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { FIELD } from './park.js';
+
+export const BALL = { speed: 70, gravity: 5.5, drag: 0.12, radius: 0.022 };
+
+// ---------- helpers ----------
+function roundedPoly(pts, r) { // closed outline with every corner rounded
+  const s = new THREE.Shape(), n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n];
+    const da = new THREE.Vector2(a[0] - p[0], a[1] - p[1]).normalize(), db = new THREE.Vector2(b[0] - p[0], b[1] - p[1]).normalize();
+    const ang = Math.acos(Math.max(-1, Math.min(1, da.dot(db)))), d = Math.min(r / Math.tan(ang / 2), 0.45 * Math.hypot(a[0] - p[0], a[1] - p[1]), 0.45 * Math.hypot(b[0] - p[0], b[1] - p[1]));
+    const p1 = [p[0] + da.x * d, p[1] + da.y * d], p2 = [p[0] + db.x * d, p[1] + db.y * d];
+    if (i === 0) s.moveTo(p1[0], p1[1]); else s.lineTo(p1[0], p1[1]);
+    s.quadraticCurveTo(p[0], p[1], p2[0], p2[1]);
+  }
+  s.closePath(); return s;
+}
+// a side profile (forward, up) pushed sideways with soft bevels; forward ends up pointing down -z
+function sideProfile(pts, width, r, bevel) {
+  const g = new THREE.ExtrudeGeometry(roundedPoly(pts, r), { depth: Math.max(0.001, width - bevel * 2), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.9, bevelSegments: 5, curveSegments: 10 });
+  g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(Math.PI / 2); g.computeVertexNormals(); return g;
+}
+const alongZ = (g) => g.rotateX(-Math.PI / 2); // turn a y-axis part so its +y end points forward (-z)
+function capsuleBetween(a, b, r, seg = 20) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const g = new THREE.CapsuleGeometry(r, Math.max(0.0001, len), 6, seg);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); return g;
+}
+const V = (x, y, f) => new THREE.Vector3(x, y, -f); // marker space: x right, y up, f forward
+const clean = (g) => { const o = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(o.attributes)) if (k !== 'position' && k !== 'normal') o.deleteAttribute(k); return o; };
+const merge = (list) => mergeGeometries(list.map(clean));
+
+// ---------- the marker in your hands ----------
+export class Viewmodel {
+  constructor(team) {
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
+    this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5c7a3a, 1.0); this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff1dc, 2.4); this.scene.add(this.sun, this.sun.target);
+    this.root = new THREE.Group(); this.scene.add(this.root);
+    this.gun = new THREE.Group(); this.root.add(this.gun);
+    this.kickZ = 0; this.kickR = 0; this.bobT = 0; this.swayX = 0; this.swayY = 0;
+    this.setTeam(team);
+  }
+  setTeam(team) {
+    while (this.gun.children.length) { const c = this.gun.children.pop(); c.geometry?.dispose(); }
+    const body = new THREE.MeshStandardMaterial({ color: team.color, metalness: 0.75, roughness: 0.3, envMapIntensity: 1.2 });
+    const black = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0.55, roughness: 0.32 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, metalness: 0, roughness: 0.85 });
+    const silver = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.9, roughness: 0.22 });
+    const tankM = new THREE.MeshStandardMaterial({ color: 0x2a2d31, metalness: 0.35, roughness: 0.38 });
+    const smoke = new THREE.MeshStandardMaterial({ color: 0x30363d, metalness: 0.1, roughness: 0.12, transparent: true, opacity: 0.5, depthWrite: false });
+    const lid = new THREE.MeshStandardMaterial({ color: 0x1d2024, metalness: 0.2, roughness: 0.4 });
+    const paint = new THREE.MeshStandardMaterial({ color: team.paint, roughness: 0.25 });
+    const glove = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.9 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: team.color, roughness: 0.85 });
+    const cuff = new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.8 });
+    const add = (g, m) => { const mesh = new THREE.Mesh(g, m); this.gun.add(mesh); return mesh; };
+
+    // body and frame
+    add(sideProfile([[-0.06, 0], [0.165, 0], [0.165, 0.04], [0.125, 0.05], [-0.04, 0.05], [-0.06, 0.034]], 0.032, 0.012, 0.004), body);
+    add(sideProfile([[0.03, 0.002], [-0.035, 0.002], [-0.072, -0.112], [-0.03, -0.118], [-0.008, -0.05], [0.025, -0.012]], 0.027, 0.01, 0.004), rubber);
+    { const tg = new THREE.TorusGeometry(0.024, 0.0035, 12, 40, Math.PI * 1.05); tg.rotateZ(Math.PI * 0.98); tg.rotateY(Math.PI / 2); tg.translate(0, -0.016, -0.05); add(tg, black); }
+    add(sideProfile([[0.047, -0.003], [0.039, -0.003], [0.031, -0.03], [0.037, -0.033]], 0.006, 0.002, 0.0015), silver);
+    for (const f of [0.0, 0.1]) { const sc = alongZ(new THREE.CylinderGeometry(0.004, 0.004, 0.034, 16)).rotateY(Math.PI / 2).translate(0, 0.026, -f); add(sc, silver); } // pins
+    // feed neck and hopper with paint inside
+    add(new THREE.CylinderGeometry(0.016, 0.016, 0.04, 48).translate(0, 0.07, -0.02), black);
+    const hop = new THREE.SphereGeometry(1, 64, 40); hop.scale(0.058, 0.062, 0.105); hop.translate(0, 0.148, -0.005);
+    const shell = add(hop, smoke); shell.renderOrder = 3;
+    const lidG = new THREE.SphereGeometry(1, 64, 20, 0, Math.PI * 2, 0, Math.PI * 0.36); lidG.scale(0.0595, 0.0635, 0.1065); lidG.translate(0, 0.148, -0.005); add(lidG, lid);
+    const balls = []; let seed = 3; const rr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 16; i++) { const a = rr() * 6.28, d = Math.sqrt(rr()) * 0.035, y = 0.105 + (i % 4) * 0.012; balls.push(new THREE.SphereGeometry(0.0115, 20, 14).translate(Math.cos(a) * d * 0.9, y, -0.005 + Math.sin(a) * d * 1.6)); }
+    add(merge(balls), paint);
+    // barrel: wider back, long front with porting and a crowned tip
+    add(alongZ(new THREE.CylinderGeometry(0.0148, 0.0148, 0.085, 48)).translate(0, 0.024, -0.205), black);
+    add(alongZ(new THREE.CylinderGeometry(0.0118, 0.0124, 0.25, 48)).translate(0, 0.024, -0.37), black);
+    for (let i = 0; i < 6; i++) add(new THREE.TorusGeometry(0.0121, 0.0012, 8, 40).translate(0, 0.024, -(0.41 + i * 0.011)), body);
+    add(new THREE.TorusGeometry(0.0108, 0.0022, 10, 40).translate(0, 0.024, -0.495), black);
+    add(new THREE.TorusGeometry(0.0152, 0.0016, 8, 40).translate(0, 0.024, -0.163), silver);
+    // air: regulator and a carbon tank running back under your arm
+    add(alongZ(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 40)).translate(0, -0.1, 0.06), silver);
+    add(alongZ(new THREE.CapsuleGeometry(0.034, 0.17, 10, 48)).translate(0, -0.1, 0.2), tankM);
+    add(alongZ(new THREE.CylinderGeometry(0.0345, 0.0345, 0.03, 48)).translate(0, -0.1, 0.14), body);
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 24).translate(0, -0.086, 0.035), silver);
+
+    // right hand around the grip, index finger on the trigger
+    const gl = [], sl = [], cf = [];
+    { const palm = new THREE.SphereGeometry(1, 32, 20); palm.scale(0.02, 0.046, 0.04); palm.translate(0.024, -0.055, 0.05); gl.push(palm); }
+    for (let i = 0; i < 3; i++) { const y = -0.04 - i * 0.022; gl.push(capsuleBetween(V(0.024, y, -0.03), V(0.006, y - 0.004, -0.012), 0.0088), capsuleBetween(V(0.006, y - 0.004, -0.012), V(-0.018, y - 0.008, -0.022), 0.0084)); }
+    gl.push(capsuleBetween(V(0.024, -0.012, -0.02), V(0.014, -0.012, 0.018), 0.0085), capsuleBetween(V(0.014, -0.012, 0.018), V(0.004, -0.022, 0.034), 0.008));
+    gl.push(capsuleBetween(V(0.006, -0.02, -0.07), V(-0.019, -0.012, -0.04), 0.0095), capsuleBetween(V(-0.019, -0.012, -0.04), V(-0.02, -0.008, -0.012), 0.0088));
+    sl.push(capsuleBetween(V(0.034, -0.085, -0.085), V(0.17, -0.28, -0.47), 0.042, 32));
+    cf.push(capsuleBetween(V(0.032, -0.082, -0.082), V(0.05, -0.108, -0.13), 0.037, 32));
+    // left hand under the front of the body, fingers up the right side, thumb up the left
+    { const palm = new THREE.SphereGeometry(1, 32, 20); palm.scale(0.036, 0.017, 0.046); palm.translate(0, -0.016, -0.1); gl.push(palm); }
+    for (let i = 0; i < 4; i++) { const f = 0.075 + i * 0.019; gl.push(capsuleBetween(V(0.02, -0.018, f), V(0.024, 0.012, f + 0.004), 0.0085), capsuleBetween(V(0.024, 0.012, f + 0.004), V(0.013, 0.036, f + 0.006), 0.008)); }
+    gl.push(capsuleBetween(V(-0.024, -0.016, 0.085), V(-0.026, 0.018, 0.11), 0.0095), capsuleBetween(V(-0.026, 0.018, 0.11), V(-0.018, 0.04, 0.125), 0.009));
+    sl.push(capsuleBetween(V(-0.012, -0.03, 0.058), V(-0.26, -0.28, -0.41), 0.042, 32));
+    cf.push(capsuleBetween(V(-0.01, -0.028, 0.06), V(-0.04, -0.06, 0.0), 0.037, 32));
+    add(merge(gl), glove); add(merge(sl), sleeve); add(merge(cf), cuff);
+    this.gun.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+    this.muzzleLocal = new THREE.Vector3(0, 0.024, -0.5);
+  }
+  setAspect(a, fov) { this.camera.aspect = a; this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+  kick() { this.kickZ = Math.min(0.03, this.kickZ + 0.012); this.kickR = Math.min(0.06, this.kickR + 0.025); }
+  update(dt, mainCam, env, sunDir, moving, crouch, lookDX, lookDY) {
+    this.kickZ *= Math.exp(-dt * 18); this.kickR *= Math.exp(-dt * 14);
+    if (moving > 0.1) this.bobT += dt * (crouch ? 6 : 9) * moving; else this.bobT += dt * 1.2;
+    const amp = moving > 0.1 ? 0.006 * moving : 0.0012;
+    this.swayX += (Math.max(-0.02, Math.min(0.02, -lookDX * 0.0006)) - this.swayX) * Math.min(1, dt * 8);
+    this.swayY += (Math.max(-0.02, Math.min(0.02, lookDY * 0.0006)) - this.swayY) * Math.min(1, dt * 8);
+    this.gun.position.set(0.175 + Math.sin(this.bobT) * amp + this.swayX, -0.215 - Math.abs(Math.cos(this.bobT)) * amp * 0.8 + this.swayY - crouch * 0.008, -0.43 + this.kickZ);
+    this.gun.rotation.set(0.04 + this.kickR, -0.05 + this.swayX * 0.6, Math.sin(this.bobT) * amp * 1.5);
+    // light and reflections follow the world as you turn
+    const inv = mainCam.quaternion.clone().invert();
+    this.sun.position.copy(sunDir).applyQuaternion(inv).multiplyScalar(5); this.sun.target.position.set(0, 0, 0);
+    this.hemi.position.set(0, 1, 0).applyQuaternion(inv);
+    this.scene.environment = env; this.scene.environmentIntensity = 0.85;
+    this.scene.environmentRotation.setFromQuaternion(inv);
+  }
+  muzzleWorld(mainCam, out) { // where paint leaves the barrel, in the world
+    out.copy(this.muzzleLocal).applyEuler(this.gun.rotation).add(this.gun.position);
+    // the viewmodel camera matches the main camera's view, so map from view space to world
+    return out.applyMatrix4(mainCam.matrixWorld);
+  }
+}
+
+// ---------- paint: balls, splats, bursts ----------
+function splatTexture() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  c.fillStyle = '#fff'; c.translate(S / 2, S / 2);
+  // body of the splat: a soft-edged irregular blob
+  c.beginPath(); const n = 28;
+  for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, rad = 46 + r() * 22 + (i % 3 === 0 ? 10 : 0); const x = Math.cos(a) * rad, y = Math.sin(a) * rad * 0.9; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.closePath(); c.fill();
+  // fingers of paint thrown outward, each ending in a droplet
+  for (let i = 0; i < 11; i++) {
+    const a = r() * Math.PI * 2, len = 70 + r() * 45, w = 5 + r() * 7;
+    c.save(); c.rotate(a); c.beginPath(); c.moveTo(30, -w); c.quadraticCurveTo(len * 0.7, -w * 0.4, len, 0); c.quadraticCurveTo(len * 0.7, w * 0.4, 30, w); c.fill();
+    c.beginPath(); c.arc(len + 3, 0, w * 0.7, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+  for (let i = 0; i < 26; i++) { const a = r() * Math.PI * 2, d = 75 + r() * 45; c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d, 1.5 + r() * 4, 0, Math.PI * 2); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; return t;
+}
+
+export class Paint {
+  constructor(scene, park) {
+    this.scene = scene; this.park = park;
+    this.balls = [];
+    const MAXB = 400;
+    this.ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(BALL.radius, 20, 14), new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0, emissive: 0x222222 }), MAXB);
+    this.ballMesh.count = 0; this.ballMesh.frustumCulled = false; this.ballMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.ballMesh.setColorAt(0, new THREE.Color()); scene.add(this.ballMesh);
+    const tex = splatTexture();
+    this.splatMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.22, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    this.MAXS = 700; this.splatMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.splatMat, this.MAXS);
+    this.splatMesh.count = 0; this.splatMesh.frustumCulled = false; this.splatMesh.setColorAt(0, new THREE.Color()); this.splatMesh.renderOrder = 1; this.splatMesh.receiveShadow = true;
+    scene.add(this.splatMesh); this.splatN = 0;
+    this.drops = []; this.MAXD = 360;
+    this.dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.012, 12, 8), new THREE.MeshStandardMaterial({ roughness: 0.25 }), this.MAXD);
+    this.dropMesh.count = 0; this.dropMesh.frustumCulled = false; this.dropMesh.setColorAt(0, new THREE.Color()); scene.add(this.dropMesh);
+    this.ray = new THREE.Raycaster(); this.tmp = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), c: new THREE.Color(), up: new THREE.Vector3(0, 0, 1), d: new THREE.Vector3() };
+    this.nextId = 1;
+  }
+  // a ball leaves a barrel. auth: this copy decides hits (the host's copy)
+  fire(origin, dir, team, owner, auth) {
+    const b = { p: origin.clone(), v: dir.clone().normalize().multiplyScalar(BALL.speed), color: new THREE.Color(team.paint), team: team.key, owner, auth, life: 0, id: this.nextId++ };
+    this.balls.push(b); if (this.balls.length > 380) this.balls.shift(); return b;
+  }
+  // move every ball; hitPlayer(ball, p0, p1) returns a hit {point, normal, player} or null
+  update(dt, hitPlayer, onEvent) {
+    const p0 = new THREE.Vector3(), seg = new THREE.Vector3(), F = FIELD;
+    for (let i = this.balls.length - 1; i >= 0; i--) {
+      const b = this.balls[i]; b.life += dt; p0.copy(b.p);
+      b.v.y -= BALL.gravity * dt; b.v.multiplyScalar(Math.exp(-BALL.drag * dt));
+      b.p.addScaledVector(b.v, dt);
+      seg.subVectors(b.p, p0); const len = seg.length(); let done = false;
+      // players first (closest along the path wins)
+      let best = null;
+      const ph = hitPlayer(b, p0, b.p); if (ph) best = ph;
+      // bunkers
+      this.ray.set(p0, seg.clone().divideScalar(len || 1)); this.ray.far = len;
+      const hits = this.ray.intersectObjects(this.park.hitMeshes, false);
+      if (hits.length && (!best || hits[0].distance < best.dist)) {
+        const h = hits[0], n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+        best = { point: h.point, normal: n, dist: h.distance, bunker: true };
+      }
+      if (!best && b.p.y <= 0) { const t = p0.y / (p0.y - b.p.y); best = { point: p0.clone().lerp(b.p, t), normal: new THREE.Vector3(0, 1, 0), dist: len * t, ground: true }; best.point.y = 0; }
+      if (best) {
+        if (best.player) onEvent && onEvent('hitPlayer', b, best);
+        else { this.splat(best.point, best.normal, b.color, best.ground ? 0.34 : 0.26); this.burst(best.point, best.normal, b.color); onEvent && onEvent('splat', b, best); }
+        done = true;
+      }
+      if (!done && (Math.abs(b.p.x) > F.hx + 1 || Math.abs(b.p.z) > F.hz + 1 || b.life > 3)) { if (b.life < 3) this.burst(b.p, seg.clone().negate().normalize(), b.color, 4); done = true; }
+      if (done) this.balls.splice(i, 1);
+    }
+    // draw balls
+    const T = this.tmp; let n = 0;
+    for (const b of this.balls) { T.m.makeTranslation(b.p.x, b.p.y, b.p.z); this.ballMesh.setMatrixAt(n, T.m); this.ballMesh.setColorAt(n, b.color); n++; }
+    this.ballMesh.count = n; this.ballMesh.instanceMatrix.needsUpdate = true; if (this.ballMesh.instanceColor) this.ballMesh.instanceColor.needsUpdate = true;
+    // droplets
+    let k = 0;
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i]; d.life -= dt; if (d.life <= 0) { this.drops.splice(i, 1); continue; }
+      d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < 0.01) { d.p.y = 0.01; d.v.set(0, 0, 0); }
+    }
+    for (const d of this.drops) { const s = Math.min(1, d.life / 0.25) * d.s; T.s.set(s, s, s); T.q.identity(); T.m.compose(d.p, T.q, T.s); this.dropMesh.setMatrixAt(k, T.m); this.dropMesh.setColorAt(k, d.c); k++; }
+    this.dropMesh.count = k; this.dropMesh.instanceMatrix.needsUpdate = true; if (this.dropMesh.instanceColor) this.dropMesh.instanceColor.needsUpdate = true;
+  }
+  splat(point, normal, color, size) {
+    const T = this.tmp, i = this.splatN % this.MAXS; this.splatN++;
+    T.q.setFromUnitVectors(T.up, normal); const spin = new THREE.Quaternion().setFromAxisAngle(T.up, Math.random() * Math.PI * 2); T.q.multiply(spin);
+    const s = size * (0.8 + Math.random() * 0.45); T.s.set(s, s, s);
+    T.d.copy(point).addScaledVector(normal, 0.006);
+    T.m.compose(T.d, T.q, T.s); this.splatMesh.setMatrixAt(i, T.m); this.splatMesh.setColorAt(i, color);
+    this.splatMesh.count = Math.min(this.MAXS, this.splatN); this.splatMesh.instanceMatrix.needsUpdate = true; this.splatMesh.instanceColor.needsUpdate = true;
+  }
+  burst(point, normal, color, n = 9) {
+    for (let i = 0; i < n; i++) {
+      if (this.drops.length >= this.MAXD) this.drops.shift();
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().addScaledVector(normal, 1.2).normalize().multiplyScalar(1.2 + Math.random() * 2.2);
+      this.drops.push({ p: point.clone().addScaledVector(normal, 0.02), v, life: 0.35 + Math.random() * 0.3, s: 0.6 + Math.random() * 0.8, c: color });
+    }
+  }
+  clear() { this.balls.length = 0; this.drops.length = 0; this.splatN = 0; this.splatMesh.count = 0; this.ballMesh.count = 0; this.dropMesh.count = 0; }
+}

@@ -1,0 +1,458 @@
+// The park: sky, lawn, the paintball field with its inflatable bunkers and netting, trees, tents and paths.
+// Everything curved is built with plenty of segments and smooth normals so round things read as round.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/BufferGeometryUtils.js';
+
+export const FIELD = { hx: 17, hz: 26 }; // half size of the playing field inside the net (meters)
+export const TEAM = {
+  blue: { name: 'Blue', color: 0x2f7cf6, css: '#2f7cf6', paint: 0xffd21f, paintCss: '#ffd21f' },
+  red: { name: 'Red', color: 0xe8443a, css: '#e8443a', paint: 0xff3fb4, paintCss: '#ff3fb4' },
+};
+
+// small deterministic random, so the park looks the same every time
+export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// smooth 3D value noise (for gentle shape variation, never for surface grain)
+function hash3(x, y, z) { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const l = (a, b, t) => a + (b - a) * t;
+  const c = (dx, dy, dz) => hash3(xi + dx, yi + dy, zi + dz);
+  return l(l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v), l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+
+// a profile with rounded corners, spun around the y axis: cans, cakes and pins
+function roundedLathe(r, h, cr, seg, taper = 1) {
+  const pts = [new THREE.Vector2(0, 0)];
+  const rt = r * taper, steps = 10;
+  for (let i = 0; i <= steps; i++) { const a = -Math.PI / 2 + (i / steps) * Math.PI / 2; pts.push(new THREE.Vector2(r - cr + Math.cos(a) * cr, cr + Math.sin(a) * cr)); }
+  for (let i = 0; i <= steps; i++) { const a = (i / steps) * Math.PI / 2; pts.push(new THREE.Vector2(rt - cr + Math.cos(a) * cr, h - cr + Math.sin(a) * cr)); }
+  pts.push(new THREE.Vector2(0, h));
+  return new THREE.LatheGeometry(pts, seg);
+}
+// a side profile with rounded corners, pushed through with soft bevels: doritos and tombstones
+function roundedExtrude(shape, depth, bevel, curveSeg) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: depth - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 6, curveSegments: curveSeg });
+  g.translate(0, 0, -(depth - bevel * 2) / 2); g.computeVertexNormals(); return g;
+}
+function roundedPoly(pts, r, seg = 10) { // polygon with every corner rounded
+  const s = new THREE.Shape(), n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n];
+    const da = new THREE.Vector2(a.x - p.x, a.y - p.y).normalize(), db = new THREE.Vector2(b.x - p.x, b.y - p.y).normalize();
+    const ang = Math.acos(Math.max(-1, Math.min(1, da.dot(db)))), d = r / Math.tan(ang / 2);
+    const p1 = new THREE.Vector2(p.x + da.x * d, p.y + da.y * d), p2 = new THREE.Vector2(p.x + db.x * d, p.y + db.y * d);
+    if (i === 0) s.moveTo(p1.x, p1.y); else s.lineTo(p1.x, p1.y);
+    s.quadraticCurveTo(p.x, p.y, p2.x, p2.y);
+  }
+  s.closePath(); return s;
+}
+
+export class Park {
+  constructor(scene, quality) {
+    this.scene = scene; this.q = quality;
+    this.colliders = [];   // for walking and line of sight: circles and boxes with a height
+    this.hitMeshes = [];   // simpler copies of each bunker that paintballs are traced against
+    this.coverSpots = [];  // bunkers the bots use
+    this.seg = quality === 'high' ? 1 : quality === 'medium' ? 0.75 : 0.55;
+  }
+  S(n) { return Math.max(12, Math.round(n * this.seg)); }
+
+  build() {
+    this.buildLights();
+    this.buildSky();
+    this.buildGround();
+    this.buildNet();
+    this.buildBunkers();
+    this.buildTrees();
+    this.buildStaging();
+    this.buildHills();
+  }
+
+  // ---------- light ----------
+  buildLights() {
+    const s = this.scene;
+    this.sunDir = new THREE.Vector3(-0.45, 0.78, 0.42).normalize();
+    const sun = new THREE.DirectionalLight(0xfff1dc, 2.7);
+    sun.position.copy(this.sunDir).multiplyScalar(80);
+    if (this.q !== 'low') {
+      sun.castShadow = true; const ms = this.q === 'high' ? 4096 : 2048; sun.shadow.mapSize.set(ms, ms);
+      const c = sun.shadow.camera; c.left = -48; c.right = 48; c.top = 48; c.bottom = -48; c.near = 1; c.far = 220;
+      sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
+    }
+    s.add(sun, sun.target); this.sun = sun;
+    s.add(new THREE.HemisphereLight(0xcfe3ff, 0x5c7a3a, 1.05));
+    // soft image based light from a clean sky gradient, for gentle reflections on the inflatables and goggles
+    const envScene = new THREE.Scene();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `varying vec3 vP; uniform vec3 uSun; void main(){ float h = vP.y; vec3 sky = mix(vec3(0.80,0.88,0.97), vec3(0.32,0.55,0.92), smoothstep(0.0, 0.7, h));
+        vec3 gr = mix(vec3(0.42,0.55,0.30), vec3(0.30,0.40,0.22), smoothstep(0.0, -0.5, h)); vec3 c = h > 0.0 ? sky : gr;
+        c = pow(c, vec3(2.2)); c += vec3(1.0,0.92,0.8) * pow(max(dot(vP, uSun), 0.0), 64.0) * 6.0; gl_FragColor = vec4(c, 1.0); }`,
+      uniforms: { uSun: { value: this.sunDir } },
+    }));
+    envScene.add(dome);
+    this._envScene = envScene;
+  }
+  // called by the game once the renderer exists
+  makeEnvironment(renderer) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const rt = pmrem.fromScene(this._envScene, 0.03);
+    this.scene.environment = rt.texture; this.scene.environmentIntensity = 0.85;
+    pmrem.dispose(); this._envScene.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    return rt;
+  }
+
+  // ---------- sky: smooth gradient, sun glow and soft drifting clouds ----------
+  buildSky() {
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { uSun: { value: this.sunDir }, uTime: { value: 0 } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
+      fragmentShader: `
+        varying vec3 vP; uniform vec3 uSun; uniform float uTime;
+        float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h21(i), h21(i + vec2(1,0)), u.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), u.x), u.y); }
+        float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++){ s += a * vn(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+        void main(){
+          vec3 d = normalize(vP); float h = max(d.y, 0.0);
+          vec3 zen = vec3(0.25, 0.52, 0.88), hor = vec3(0.76, 0.86, 0.96);
+          vec3 c = mix(hor, zen, pow(smoothstep(0.0, 0.75, h), 0.8));
+          float sd = max(dot(d, uSun), 0.0);
+          c += vec3(1.0, 0.9, 0.75) * (pow(sd, 8.0) * 0.12 + pow(sd, 400.0) * 1.2);
+          if (d.y > 0.0) {
+            vec2 uv = d.xz / (d.y + 0.12) * 0.55 + vec2(uTime * 0.004, uTime * 0.0015);
+            float n = fbm(uv);
+            float cl = smoothstep(0.52, 0.78, n) * smoothstep(0.0, 0.18, d.y);
+            float shade = 0.82 + 0.18 * smoothstep(0.5, 0.85, fbm(uv + vec2(0.07, 0.05)));
+            c = mix(c, vec3(1.0) * shade, cl * 0.9);
+          } else c = mix(hor, vec3(0.62, 0.72, 0.62), smoothstep(0.0, -0.2, d.y));
+          c = pow(c, vec3(2.2)); // authored as sRGB colors
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 64, 32), mat);
+    sky.renderOrder = -1; sky.frustumCulled = false; this.scene.add(sky); this.sky = sky;
+    this.scene.fog = new THREE.Fog(0xc2d9f0, 140, 950);
+  }
+
+  // ---------- ground: lawn with mowing stripes, the turf field and its lines, paths and pads, all drawn smooth in the shader ----------
+  buildGround() {
+    const g = new THREE.PlaneGeometry(1600, 1600, 1, 1); g.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
+    const F = FIELD;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uField = { value: new THREE.Vector2(F.hx, F.hz) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vW; uniform vec2 uField;
+        float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h21(i), h21(i + vec2(1,0)), u.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), u.x), u.y); }
+        float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++){ s += a * vn(p); p = p * 2.1 + 9.7; a *= 0.5; } return s; }
+        float sdRect(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+        float aa(float d){ float w = fwidth(d) * 1.2; return 1.0 - smoothstep(-w, w, d); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec2 p = vW.xz;
+          float big = fbm(p * 0.012), mid = fbm(p * 0.06 + 3.0);
+          vec3 grass = mix(vec3(0.30, 0.52, 0.18), vec3(0.40, 0.60, 0.22), big);
+          grass *= 0.93 + 0.1 * mid;
+          // mowing stripes on the lawn
+          float stripe = smoothstep(-0.25, 0.25, sin(p.x * 0.42));
+          grass *= 0.95 + 0.07 * stripe;
+          // the field: artificial turf, a touch deeper and more even, with its own stripes
+          float inF = aa(sdRect(p, uField + 1.0, 0.0));
+          vec3 turf = vec3(0.24, 0.54, 0.22) * (0.95 + 0.08 * smoothstep(-0.2, 0.2, sin(p.y * 0.55))) * (0.97 + 0.05 * mid);
+          vec3 col = mix(grass, turf, inF);
+          // painted lines: boundary, center line, and the two start boxes
+          float line = aa(abs(sdRect(p, uField, 0.0)) - 0.06);
+          line = max(line, aa(abs(p.y) - 0.06) * aa(abs(p.x) - uField.x));
+          line = max(line, aa(abs(sdRect(p - vec2(0.0, uField.y - 2.0), vec2(4.0, 2.0), 0.0)) - 0.05));
+          line = max(line, aa(abs(sdRect(p + vec2(0.0, uField.y - 2.0), vec2(4.0, 2.0), 0.0)) - 0.05));
+          line = max(line, aa(abs(length(p) - 3.0) - 0.05));
+          col = mix(col, vec3(0.92, 0.93, 0.90), line * 0.9);
+          // a walking path looping around the field, and the concrete staging pads at each end
+          float path = aa(abs(sdRect(p, uField + vec2(13.0, 13.0), 9.0)) - 1.3);
+          vec3 conc = vec3(0.80, 0.78, 0.72) * (0.96 + 0.06 * mid);
+          col = mix(col, conc, path);
+          float pads = max(aa(sdRect(p - vec2(0.0, uField.y + 6.5), vec2(8.0, 3.2), 0.6)), aa(sdRect(p + vec2(0.0, uField.y + 6.5), vec2(8.0, 3.2), 0.6)));
+          col = mix(col, conc * 1.02, pads);
+          diffuseColor.rgb = pow(col, vec3(2.2)); // authored as sRGB colors
+        }`);
+    };
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; this.scene.add(m); this.ground = m;
+  }
+
+  // ---------- netting: smooth round poles and a fine dark net that fades evenly with distance ----------
+  buildNet() {
+    const F = FIELD, ox = F.hx + 1, oz = F.hz + 1, H = 6;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d');
+    c.clearRect(0, 0, 64, 64); c.strokeStyle = 'rgba(20,24,28,0.95)'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(0, 1.5); c.lineTo(64, 1.5); c.moveTo(1.5, 0); c.lineTo(1.5, 64); c.stroke();
+    const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
+    const netMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, color: 0xffffff });
+    const walls = [[0, -oz, ox * 2, 0], [0, oz, ox * 2, Math.PI], [-ox, 0, oz * 2, Math.PI / 2], [ox, 0, oz * 2, -Math.PI / 2]];
+    for (const [x, z, w, ry] of walls) {
+      const t = tex.clone(); t.needsUpdate = true; t.repeat.set(w / 0.12, H / 0.12);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, H), netMat.clone()); m.material.map = t;
+      m.position.set(x, H / 2, z); m.rotation.y = ry; m.renderOrder = 2; this.scene.add(m);
+    }
+    // poles every few meters, with a rope along the top
+    const poleG = new THREE.CylinderGeometry(0.05, 0.065, H + 0.3, this.S(32), 1).translate(0, (H + 0.3) / 2, 0);
+    const pts = [];
+    for (let x = -ox; x <= ox + 0.01; x += ox / 3) pts.push([x, -oz], [x, oz]);
+    for (let z = -oz + oz / 4; z < oz - 0.01; z += oz / 4) pts.push([-ox, z], [ox, z]);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.6, roughness: 0.35 });
+    const im = new THREE.InstancedMesh(poleG, poleMat, pts.length); const mm = new THREE.Matrix4();
+    pts.forEach(([x, z], i) => { mm.makeTranslation(x, 0, z); im.setMatrixAt(i, mm); });
+    im.castShadow = true; this.scene.add(im);
+    const rope = new THREE.MeshStandardMaterial({ color: 0x222628, roughness: 0.8 });
+    for (const [x, z, w, ry] of walls) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w, 8).rotateZ(Math.PI / 2), rope); r.position.set(x, H, z); r.rotation.y = ry; this.scene.add(r); }
+  }
+
+  // ---------- bunkers: inflatable shapes laid out the same for both teams (mirrored through the middle) ----------
+  buildBunkers() {
+    const S = (n) => this.S(n);
+    const G = {
+      can: roundedLathe(0.55, 1.5, 0.14, S(64)),
+      pin: roundedLathe(0.42, 2.1, 0.16, S(64), 0.85),
+      cake: roundedLathe(1.35, 1.0, 0.22, S(72)),
+      brick: new RoundedBoxGeometry(1.9, 1.25, 1.05, 8, 0.24),
+      dorito: roundedExtrude(roundedPoly([new THREE.Vector2(-0.8, 0), new THREE.Vector2(0.8, 0), new THREE.Vector2(0, 1.3)], 0.14), 0.95, 0.08, 16),
+      tomb: roundedExtrude((() => { const s = new THREE.Shape(); s.moveTo(-0.62, 0); s.lineTo(0.62, 0); s.lineTo(0.62, 1.15); s.absarc(0, 1.15, 0.62, 0, Math.PI, false); s.lineTo(-0.62, 0); return s; })(), 0.75, 0.09, 32),
+    };
+    // trace copies: the same shapes, lighter, only used to find where paint lands
+    const H = {
+      can: roundedLathe(0.55, 1.5, 0.14, 20), pin: roundedLathe(0.42, 2.1, 0.16, 20, 0.85), cake: roundedLathe(1.35, 1.0, 0.22, 24),
+      brick: new RoundedBoxGeometry(1.9, 1.25, 1.05, 2, 0.24), dorito: roundedExtrude(roundedPoly([new THREE.Vector2(-0.8, 0), new THREE.Vector2(0.8, 0), new THREE.Vector2(0, 1.3)], 0.14), 0.95, 0.08, 4),
+      tomb: roundedExtrude((() => { const s = new THREE.Shape(); s.moveTo(-0.62, 0); s.lineTo(0.62, 0); s.lineTo(0.62, 1.15); s.absarc(0, 1.15, 0.62, 0, Math.PI, false); s.lineTo(-0.62, 0); return s; })(), 0.75, 0.09, 8),
+    };
+    G.brick.translate(0, 0.625, 0); H.brick.translate(0, 0.625, 0);
+    const shapeInfo = { can: ['c', 0.55, 1.5], pin: ['c', 0.42, 2.1], cake: ['c', 1.35, 1.0], brick: ['b', 0.95, 0.53, 1.25], dorito: ['b', 0.82, 0.48, 1.3], tomb: ['b', 0.64, 0.38, 1.77] };
+    const cols = { yellow: 0xf4c430, black: 0x2b3038, white: 0xe9edf2, teal: 0x1fb5a9 };
+    const mats = {}; for (const k in cols) mats[k] = new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.38 : 0.42, metalness: 0.0, envMapIntensity: 1.0 });
+    // one half of the field (the blue side, +z); each is mirrored to the red side
+    const half = [
+      ['cake', 0, 0, 0, 'teal', true], // center (not mirrored)
+      ['snake', -13.2, 8, 0, 'black'],
+      ['dorito', 13.5, 4.5, 0.3, 'yellow'], ['dorito', 9.5, 12, -0.2, 'yellow'],
+      ['can', -4.2, 7.5, 0, 'yellow'], ['can', 5.0, 19.5, 0, 'black'], ['can', -9.2, 18.5, 0, 'black'],
+      ['pin', 4.0, 5.0, 0, 'white'], ['pin', -7.5, 2.5, 0, 'white'],
+      ['brick', 0, 13.0, 0, 'black'], ['brick', 9.8, 1.2, Math.PI / 2, 'black'],
+      ['tomb', -4.0, 15.0, 0, 'yellow'], ['tomb', 14.0, 17.5, 0, 'white'],
+      ['brick', -2.8, 21.8, 0, 'yellow'], ['brick', 2.8, 21.8, 0, 'yellow'],
+      ['can', -11.8, 1.0, 0, 'yellow'],
+    ];
+    const list = [];
+    for (const [type, x, z, ry, col, single] of half) { list.push([type, x, z, ry, col]); if (!single) list.push([type, -x, -z, ry + Math.PI, col]); }
+    this.bunkers = [];
+    for (const [type, x, z, ry, col] of list) {
+      if (type === 'snake') { this.addSnake(x, z, ry, mats[col]); continue; }
+      const m = new THREE.Mesh(G[type], mats[col]); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m);
+      const hm = new THREE.Mesh(H[type]); hm.position.copy(m.position); hm.rotation.y = ry; hm.updateMatrixWorld(true); this.hitMeshes.push(hm);
+      const info = shapeInfo[type];
+      const col2 = info[0] === 'c' ? { kind: 'c', x, z, r: info[1], h: info[2] } : { kind: 'b', x, z, hx: info[1], hz: info[2], h: info[3], c: Math.cos(ry), s: Math.sin(ry) };
+      this.colliders.push(col2);
+      const rad = info[0] === 'c' ? info[1] : Math.hypot(info[1], info[2]);
+      this.coverSpots.push({ x, z, r: rad, h: col2.h, type });
+      this.bunkers.push(m);
+    }
+  }
+  // the snake: a long segmented air tube lying along the side line, with round ends
+  addSnake(x, z, ry, mat) {
+    const L = 11, R = 0.42, curve = new THREE.CatmullRomCurve3([-0.5, -0.25, 0, 0.25, 0.5].map((t, i) => new THREE.Vector3(Math.sin(i * 1.3) * 0.5, R, t * L)));
+    const make = (tub, rad) => {
+      const g = new THREE.TubeGeometry(curve, tub, R, rad, false), p = g.attributes.position;
+      // a gentle bulge between the seams, like the real thing
+      for (let i = 0; i <= tub; i++) {
+        const t = i / tub, c0 = curve.getPointAt(t), k = 1 + 0.06 * Math.pow(Math.abs(Math.sin(t * Math.PI * 7)), 0.6) - 0.03;
+        for (let j = 0; j <= rad; j++) { const idx = i * (rad + 1) + j; p.setXYZ(idx, c0.x + (p.getX(idx) - c0.x) * k, c0.y + (p.getY(idx) - c0.y) * k, c0.z + (p.getZ(idx) - c0.z) * k); }
+      }
+      g.computeVertexNormals();
+      const e0 = curve.getPointAt(0), e1 = curve.getPointAt(1);
+      const cap0 = new THREE.SphereGeometry(R * 0.97, rad, Math.max(8, rad / 2)).translate(e0.x, e0.y, e0.z), cap1 = new THREE.SphereGeometry(R * 0.97, rad, Math.max(8, rad / 2)).translate(e1.x, e1.y, e1.z);
+      for (const gg of [cap0, cap1]) gg.deleteAttribute('uv');
+      g.deleteAttribute('uv');
+      return mergeGeometries([g.index ? g.toNonIndexed() : g, cap0.toNonIndexed(), cap1.toNonIndexed()]);
+    };
+    const m = new THREE.Mesh(make(this.S(160), this.S(40)), mat); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m);
+    const hm = new THREE.Mesh(make(44, 12)); hm.position.copy(m.position); hm.rotation.y = ry; hm.updateMatrixWorld(true); this.hitMeshes.push(hm);
+    const c = Math.cos(ry), s = Math.sin(ry);
+    for (let t = 0; t <= 1.001; t += 1 / 14) { const p = curve.getPointAt(Math.min(1, t)); const wx = x + p.x * c + p.z * s, wz = z - p.x * s + p.z * c; this.colliders.push({ kind: 'c', x: wx, z: wz, r: R, h: R * 2 }); }
+    for (const t of [0.12, 0.38, 0.62, 0.88]) { const p = curve.getPointAt(t); this.coverSpots.push({ x: x + p.x * c + p.z * s, z: z - p.x * s + p.z * c, r: R, h: R * 2, type: 'snake' }); }
+    this.bunkers.push(m);
+  }
+
+  // ---------- trees: smooth rounded canopies and clean trunks, instanced ----------
+  buildTrees() {
+    const r = rng(7), q = this.q, det = q === 'high' ? 5 : q === 'medium' ? 4 : 3;
+    const canopyGeo = (seed, kind) => {
+      const rr = rng(seed), parts = [];
+      const n = kind === 'round' ? 6 : 4;
+      for (let i = 0; i < n; i++) {
+        const a = rr() * Math.PI * 2, d = i === 0 ? 0 : 0.8 + rr() * 0.7, rad = i === 0 ? 1.9 : 1.1 + rr() * 0.7;
+        const g = new THREE.IcosahedronGeometry(rad, det); g.deleteAttribute('uv'); g.deleteAttribute('normal');
+        const mg = mergeVertices(g); mg.translate(Math.cos(a) * d, (i === 0 ? 0 : (rr() - 0.3) * 1.0), Math.sin(a) * d); parts.push(mg);
+      }
+      let g = mergeGeometries(parts.map(p => p.toNonIndexed()));
+      g = mergeVertices(g, 1e-4);
+      const p = g.attributes.position, col = [];
+      let minY = Infinity, maxY = -Infinity; for (let i = 0; i < p.count; i++) { minY = Math.min(minY, p.getY(i)); maxY = Math.max(maxY, p.getY(i)); }
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = vnoise(x * 0.9 + seed, y * 0.9, z * 0.9) - 0.5;
+        const len = Math.hypot(x, y * 0.9, z) || 1; p.setXYZ(i, x + x / len * n * 0.35, y + y / len * n * 0.3, z + z / len * n * 0.35);
+        const t = (y - minY) / (maxY - minY); const v = 0.62 + 0.38 * Math.pow(t, 0.8); col.push(v, v, v);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+      g.translate(0, 3.6, 0); return g;
+    };
+    const trunkGeo = new THREE.CylinderGeometry(0.17, 0.3, 4.0, this.S(28), 4).translate(0, 2.0, 0);
+    { const p = trunkGeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + Math.sin(y * 0.8) * 0.06); } trunkGeo.computeVertexNormals(); }
+    const pineGeo = (() => {
+      const parts = []; for (let i = 0; i < 4; i++) { const rad = 2.0 - i * 0.42, h = 2.6 - i * 0.3; const g = new THREE.ConeGeometry(rad, h, this.S(56), 3); g.translate(0, 2.2 + i * 1.35 + h / 2, 0); g.deleteAttribute('uv'); parts.push(g.toNonIndexed()); }
+      const g = mergeGeometries(parts); const p = g.attributes.position, col = [];
+      for (let i = 0; i < p.count; i++) { const v = 0.68 + 0.32 * Math.min(1, (p.getY(i) - 2.2) / 6); col.push(v, v, v); }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+    })();
+    const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x6e5440, roughness: 0.9 });
+    const kinds = [canopyGeo(11, 'round'), canopyGeo(23, 'round'), canopyGeo(37, 'oval'), pineGeo];
+    const spots = [];
+    const F = FIELD, clear = (x, z) => Math.abs(x) < F.hx + 16 && Math.abs(z) < F.hz + 16; // keep the field, net, path and pads open
+    const count = q === 'high' ? 110 : q === 'medium' ? 80 : 50;
+    let tries = 0;
+    while (spots.length < count && tries++ < 4000) {
+      const a = r() * Math.PI * 2, d = 32 + Math.pow(r(), 0.8) * 120, x = Math.cos(a) * d * 0.85, z = Math.sin(a) * d * 1.1;
+      if (clear(x, z)) continue; if (spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 5.5)) continue;
+      spots.push([x, z, r()]);
+    }
+    // a few trees right by the path for shade, framing the field
+    for (const [x, z] of [[-F.hx - 7, -10], [-F.hx - 7, 12], [F.hx + 7, -4], [F.hx + 7, 15], [-8, F.hz + 12], [9, -F.hz - 12]]) spots.push([x, z, r()]);
+    const byKind = kinds.map(() => []);
+    for (const [x, z, k] of spots) byKind[Math.floor(k * kinds.length) % kinds.length].push([x, z]);
+    const mm = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), cc = new THREE.Color();
+    const greens = [0x5f9a3c, 0x6aa443, 0x4f8a36, 0x76a94a, 0x588f3a];
+    kinds.forEach((geo, ki) => {
+      const list = byKind[ki]; if (!list.length) return;
+      const crown = new THREE.InstancedMesh(geo, leafMat, list.length), trunk = new THREE.InstancedMesh(trunkGeo, barkMat, list.length);
+      list.forEach(([x, z], i) => {
+        const s = 0.85 + r() * 0.5; e.set(0, r() * 6.28, 0); q4.setFromEuler(e); sv.set(s, s * (0.9 + r() * 0.25), s); pv.set(x, 0, z); mm.compose(pv, q4, sv);
+        crown.setMatrixAt(i, mm); trunk.setMatrixAt(i, mm);
+        cc.set(ki === 3 ? 0x3f7a3a : greens[Math.floor(r() * greens.length)]); crown.setColorAt(i, cc);
+        this.colliders.push({ kind: 'c', x, z, r: 0.35 * s, h: 4, tree: true });
+      });
+      for (const im of [crown, trunk]) { im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
+    });
+  }
+
+  // ---------- staging: team tents, tables with pods, benches and lamp posts along the path ----------
+  buildStaging() {
+    const F = FIELD, S = (n) => this.S(n);
+    const metal = new THREE.MeshStandardMaterial({ color: 0xcfd3d8, metalness: 0.8, roughness: 0.3 });
+    const tableTop = new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: 0.5 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x9a6b45, roughness: 0.7 });
+    const podMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, transparent: true, opacity: 0.55 });
+    const legG = new THREE.CylinderGeometry(0.035, 0.035, 2.6, S(20)).translate(0, 1.3, 0);
+    for (const [team, sz] of [['blue', 1], ['red', -1]]) {
+      const cz = sz * (F.hz + 6.5);
+      for (const tx of [-4.2, 4.2]) {
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 0.8, 4, 1).rotateY(Math.PI / 4), new THREE.MeshStandardMaterial({ color: TEAM[team].color, roughness: 0.6, side: THREE.DoubleSide }));
+        roof.scale.set(1, 1, 1); roof.position.set(tx, 3.0, cz); roof.castShadow = true; this.scene.add(roof);
+        const val = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.22, 0.01), roof.material); val.position.set(tx, 2.52, cz + 1.49); this.scene.add(val);
+        const val2 = val.clone(); val2.position.z = cz - 1.49; this.scene.add(val2);
+        for (const [lx, lz] of [[-1.45, -1.45], [1.45, -1.45], [-1.45, 1.45], [1.45, 1.45]]) { const l = new THREE.Mesh(legG, metal); l.position.set(tx + lx, 0, cz + lz); l.castShadow = true; this.scene.add(l); }
+        const top = new THREE.Mesh(new RoundedBoxGeometry(1.8, 0.05, 0.75, 4, 0.02), tableTop); top.position.set(tx, 0.76, cz); top.castShadow = true; this.scene.add(top);
+        for (const [lx, lz] of [[-0.8, -0.3], [0.8, -0.3], [-0.8, 0.3], [0.8, 0.3]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.74, 12).translate(0, 0.37, 0), metal); l.position.set(tx + lx, 0, cz + lz); this.scene.add(l); }
+        for (let i = 0; i < 6; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, S(24)), podMat); p.position.set(tx - 0.6 + i * 0.24, 0.89, cz + (i % 2 ? 0.1 : -0.12)); this.scene.add(p); }
+        this.colliders.push({ kind: 'b', x: tx, z: cz, hx: 0.95, hz: 0.42, h: 0.8, c: 1, s: 0 });
+      }
+    }
+    // benches and lamp posts along the path
+    const benchG = mergeGeometries([new RoundedBoxGeometry(1.8, 0.07, 0.42, 3, 0.03).translate(0, 0.45, 0), new RoundedBoxGeometry(1.8, 0.32, 0.06, 3, 0.03).translate(0, 0.72, -0.2)]);
+    const benchLeg = new RoundedBoxGeometry(0.06, 0.45, 0.4, 2, 0.02).translate(0, 0.225, 0);
+    const lampPole = new THREE.CylinderGeometry(0.06, 0.08, 4.2, S(24)).translate(0, 2.1, 0), lampHead = new THREE.SphereGeometry(0.22, S(32), S(16)).translate(0, 4.35, 0);
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0x3a3428, roughness: 0.2 }), dark = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.4, metalness: 0.5 });
+    const ox = F.hx + 15.6, oz = F.hz + 15.6;
+    for (const [x, z, ry] of [[-ox, -8, Math.PI / 2], [-ox, 8, Math.PI / 2], [ox, -8, -Math.PI / 2], [ox, 8, -Math.PI / 2], [-6, oz, Math.PI], [6, -oz, 0]]) {
+      const b = new THREE.Mesh(benchG, wood); b.position.set(x, 0, z); b.rotation.y = ry; b.castShadow = true; this.scene.add(b);
+      for (const o of [-0.75, 0.75]) { const l = new THREE.Mesh(benchLeg, dark); l.position.set(x + Math.cos(ry) * o, 0, z - Math.sin(ry) * o); l.rotation.y = ry; this.scene.add(l); }
+    }
+    for (const [x, z] of [[-ox + 1.6, -20], [-ox + 1.6, 20], [ox - 1.6, -20], [ox - 1.6, 20], [-ox + 1.6, 0], [ox - 1.6, 0]]) {
+      const p = new THREE.Mesh(lampPole, dark); p.position.set(x, 0, z); p.castShadow = true; this.scene.add(p);
+      const h = new THREE.Mesh(lampHead, lampMat); h.position.set(x, 0, z); this.scene.add(h);
+    }
+  }
+
+  // ---------- soft hills on the horizon ----------
+  buildHills() {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x6f8f62, roughness: 1 });
+    const r = rng(99);
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * Math.PI * 2 + r() * 0.3, d = 520 + r() * 160, rad = 120 + r() * 120;
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+      m.scale.set(rad * 1.6, rad * (0.25 + r() * 0.2), rad); m.position.set(Math.cos(a) * d, -2, Math.sin(a) * d); m.rotation.y = r() * 6; this.scene.add(m);
+    }
+  }
+
+  update(t) { this.sky.material.uniforms.uTime.value = t; }
+
+  // ---------- queries ----------
+  // push a walker (circle at x,z with radius r) out of everything solid, and keep it inside the net
+  collide(p, r, inField = true) {
+    for (const c of this.colliders) {
+      if (c.kind === 'c') {
+        const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r;
+        if (d < m && d > 1e-5) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
+      } else {
+        const dx = p.x - c.x, dz = p.z - c.z, lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c;
+        const qx = Math.max(-c.hx, Math.min(c.hx, lx)), qz = Math.max(-c.hz, Math.min(c.hz, lz));
+        let ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez);
+        if (d < r) {
+          if (d < 1e-5) { // inside: push out along the shallow side
+            const px = c.hx - Math.abs(lx), pz = c.hz - Math.abs(lz);
+            if (px < pz) { ex = Math.sign(lx) || 1; ez = 0; } else { ex = 0; ez = Math.sign(lz) || 1; }
+            const nlx = ex ? Math.sign(lx || 1) * (c.hx + r) : lx, nlz = ez ? Math.sign(lz || 1) * (c.hz + r) : lz;
+            p.x = c.x + nlx * c.c + nlz * c.s; p.z = c.z - nlx * c.s + nlz * c.c;
+          } else {
+            const k = r / d, nlx = qx + ex * k, nlz = qz + ez * k;
+            p.x = c.x + nlx * c.c + nlz * c.s; p.z = c.z - nlx * c.s + nlz * c.c;
+          }
+        }
+      }
+    }
+    if (inField) { const F = FIELD; p.x = Math.max(-F.hx + r, Math.min(F.hx - r, p.x)); p.z = Math.max(-F.hz + r, Math.min(F.hz - r, p.z)); }
+  }
+  // is the straight line from a to b blocked by cover? (used for bots seeing each other)
+  blocked(a, b) {
+    const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y;
+    for (const c of this.colliders) {
+      if (c.tree) continue;
+      let t = -1;
+      if (c.kind === 'c') {
+        const fx = a.x - c.x, fz = a.z - c.z, A = dx * dx + dz * dz, B = 2 * (fx * dx + fz * dz), C = fx * fx + fz * fz - c.r * c.r, disc = B * B - 4 * A * C;
+        if (disc < 0 || A < 1e-9) continue; const s = Math.sqrt(disc), t0 = (-B - s) / (2 * A), t1 = (-B + s) / (2 * A);
+        if (t1 < 0 || t0 > 1) continue; t = Math.max(0, t0);
+        const y0 = a.y + dy * t, y1 = a.y + dy * Math.min(1, t1); if (Math.min(y0, y1) > c.h) continue;
+        return true;
+      } else {
+        const ax = a.x - c.x, az = a.z - c.z, lx = ax * c.c - az * c.s, lz = ax * c.s + az * c.c, ldx = dx * c.c - dz * c.s, ldz = dx * c.s + dz * c.c;
+        let t0 = 0, t1 = 1;
+        for (const [o, d, h] of [[lx, ldx, c.hx], [lz, ldz, c.hz]]) {
+          if (Math.abs(d) < 1e-9) { if (o < -h || o > h) { t0 = 2; break; } continue; }
+          let u0 = (-h - o) / d, u1 = (h - o) / d; if (u0 > u1) [u0, u1] = [u1, u0]; t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); if (t0 > t1) break;
+        }
+        if (t0 > t1 || t0 > 1) continue;
+        const y0 = a.y + dy * t0, y1 = a.y + dy * t1; if (Math.min(y0, y1) > c.h) continue;
+        return true;
+      }
+    }
+    return false;
+  }
+}
