@@ -8,7 +8,7 @@ import { Net } from './net.js';
 import { Sfx } from './audio.js';
 import { Comic } from './comic.js';
 import { Puffs } from './fx.js';
-import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf } from './outfits.js';
+import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf, dailyReady, claimDaily, hasNew, markSeen } from './outfits.js';
 import { Account } from './account.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
@@ -66,7 +66,11 @@ const game = { get players() { return S.players; }, park, shoot: (P, dir) => sho
 
 // ---------------- coins, outfits and the Google account ----------------
 const wallet = new Wallet(), account = new Account(wallet);
-function showCoins() { const c = String(wallet.coins); $('coinsMenu').textContent = c; $('coinsShop').textContent = c; $('coinsEnd').textContent = c; }
+function showCoins() {
+  const c = String(wallet.coins); $('coinsMenu').textContent = c; $('coinsShop').textContent = c; $('coinsEnd').textContent = c;
+  const fresh = !shop.open && hasNew(wallet.w); $('shopBtn').classList.toggle('new', fresh); $('endShopBtn').classList.toggle('new', fresh);
+  $('dailyNote').classList.toggle('hidden', !dailyReady());
+}
 wallet.onChange = () => { showCoins(); account.save(); };
 let coinT = 0, coinAdd = 0;
 function earn(n) {
@@ -160,8 +164,9 @@ function matchEndLocal(w) {
   S.phase = 'matchEnd'; S.ended = true; S.firing = false; document.exitPointerLock?.();
   const won = S.me && S.me.team === w;
   if (won) earn(PAY.match);
+  const bonus = won && claimDaily(); if (bonus) earn(PAY.daily);
   $('endTitle').textContent = won ? 'Victory' : 'Defeat';
-  $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins';
+  $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins' + (bonus ? ', first win of the day' : '');
   $('endSub').textContent = 'Blue ' + S.scores.blue + '  :  ' + S.scores.red + ' Red';
   $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
@@ -526,7 +531,7 @@ function previewFit() { return { ...wallet.eq, [shop.slot]: shop.sel }; }
 function openShop() {
   if (S.mode !== 'menu') return;
   shop.open = true; shop.sel = wallet.eq[shop.slot]; shop.spin = facing(shop.slot); shop.vel = 0; shop.turn = 0;
-  show('shop'); renderShop();
+  markSeen(wallet.w); show('shop'); renderShop();
 }
 function closeShop() {
   shop.open = false; shop.avatar?.dispose(); shop.avatar = null; shop.key = ''; puffs.clear();
@@ -554,7 +559,7 @@ function renderShop() {
   else if (need > 0) { act.textContent = 'Need ' + need + ' more coins'; act.disabled = true; }
   else act.textContent = 'Buy for ' + it.price;
   $('shopNote').textContent = account.enabled && !account.user ? 'Sign in with Google to buy outfits and keep them on every device. Earn coins by playing.'
-    : 'Earn coins by playing: ' + PAY.tag + ' a tag, ' + PAY.round + ' a round win, ' + PAY.match + ' a match win.';
+    : 'Earn coins by playing: ' + PAY.tag + ' a tag, ' + PAY.round + ' a round win, ' + PAY.match + ' a match win, plus ' + PAY.daily + ' for your first win each day.';
   showCoins();
 }
 $('shopBtn').onclick = () => { sfx.unlock(); openShop(); };

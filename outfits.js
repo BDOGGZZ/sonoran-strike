@@ -53,7 +53,7 @@ export const MARKER_LOOKS = {
 export const DEFAULT = { head: 'wrap', body: 'jersey', jet: 'classic', gun: 'team' };
 export const START_COINS = 150;
 // coins for playing: a tag, a round your team wins, the match, and a little just for playing a round
-export const PAY = { tag: 10, round: 15, played: 5, match: 50 };
+export const PAY = { tag: 10, round: 15, played: 5, match: 50, daily: 100 }; // daily: extra for your first match win each day
 
 const valid = (slot, id) => !!ITEMS[slot] && ITEMS[slot].some(i => i.id === id);
 export const itemOf = (slot, id) => ITEMS[slot].find(i => i.id === id) || ITEMS[slot][0];
@@ -70,6 +70,18 @@ export function botOutfit(seed) {
   const pick = (slot, k) => { const list = ITEMS[slot], h = mix(k); return h % 3 === 0 ? list[0].id : list[(h >>> 4) % list.length].id; }; // about a third keep the default
   return { head: pick('head', 1), body: pick('body', 2), jet: pick('jet', 3), gun: pick('gun', 4) };
 }
+
+// first match win of the day pays a bonus; the day is kept on this device (it is only for cosmetics)
+const DAY_KEY = 'pp_daily';
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+export function dailyReady() { try { return localStorage.getItem(DAY_KEY) !== today(); } catch (e) { return false; } }
+export function claimDaily() { if (!dailyReady()) return false; try { localStorage.setItem(DAY_KEY, today()); } catch (e) { return false; } return true; }
+// items you can afford now and have not seen in the shop yet light a dot on the Outfits button
+const SEEN_KEY = 'pp_seen';
+export function affordable(w) { const out = []; for (const s of SLOTS) for (const it of ITEMS[s.key]) if (it.price > 0 && it.price <= w.coins && !owns(w, s.key, it.id)) out.push(s.key + ':' + it.id); return out; }
+function seenList() { try { const a = JSON.parse(localStorage.getItem(SEEN_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+export function hasNew(w) { const seen = seenList(); return affordable(w).some(k => !seen.includes(k)); }
+export function markSeen(w) { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seenList(), ...affordable(w)])].slice(-200))); } catch (e) { /* private mode */ } }
 
 // ---------- the wallet ----------
 const KEY = 'pp_wallet';

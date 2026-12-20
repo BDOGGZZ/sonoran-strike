@@ -49,6 +49,10 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .coins em { font-style: normal; font-variant-numeric: tabular-nums; }
 .shopBtn { display: flex; align-items: center; justify-content: space-between; }
 .shopBtn .coins { background: rgba(0,0,0,0.22); }
+.shopBtn.new span::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: #ff5a4e; box-shadow: 0 0 0 3px rgba(255,90,78,0.22); vertical-align: 2px; }
+.soloBtn { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.coins.daily { padding: 4px 9px; font-size: 12.5px; background: rgba(14,18,24,0.08); color: #6a4c00; }
+.coins.daily .coin { width: 13px; height: 13px; }
 .acctRow { display: flex; gap: 10px; }
 .acctRow .btn { flex: 1; }
 .gBtn { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; font-weight: 600; }
