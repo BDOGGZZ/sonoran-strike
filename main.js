@@ -234,7 +234,7 @@ function shoot(P, dir, origin, exceptPeer) {
   if (S.online && S.host) S.net.broadcast({ t: 'f', id: P.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] }, exceptPeer);
   if (P !== S.me) sfx.shot(camera.position.distanceTo(o));
 }
-const fwdV = new THREE.Vector3(), tmpV = new THREE.Vector3();
+const fwdV = new THREE.Vector3(), tmpV = new THREE.Vector3(), specA = new THREE.Vector3(), specD = new THREE.Vector3();
 function localFire() {
   const P = S.me; if (!P || !P.alive || S.phase !== 'play') return;
   const now = performance.now(); if (now - S.lastFire < 120) return; S.lastFire = now;
@@ -586,8 +586,12 @@ function updateCamera(dt) {
     let list = S.players.filter(o => o.alive && o.team === P.team); if (!list.length) list = S.players.filter(o => o.alive);
     if (list.length) {
       const T = list[((S.spec % list.length) + list.length) % list.length], f = fwdOf(T.ryaw); S.specT = T;
-      tmpV.set(T.rx - f.x * 3.4, 2.2, T.rz - f.z * 3.4);
-      camera.position.lerp(tmpV, Math.min(1, dt * 5));
+      // sit behind and above them, but slide in closer if a bunker is in the way so it never blocks the view
+      specA.set(T.rx, 1.75, T.rz); tmpV.set(T.rx - f.x * 3.4, 2.2, T.rz - f.z * 3.4); specD.subVectors(tmpV, specA);
+      const len = specD.length(); specD.divideScalar(len); ray.set(specA, specD); ray.far = len + 0.3;
+      const hit = ray.intersectObjects(park.hitMeshes, false)[0];
+      if (hit) { const k = Math.max(0.5, hit.distance - 0.35); tmpV.copy(specA).addScaledVector(specD, k); tmpV.y += 0.75 * (1 - k / len); } // pulled in close: rise to look over their head
+      camera.position.lerp(tmpV, Math.min(1, dt * (hit ? 12 : 5)));
       camera.lookAt(T.rx + f.x * 4, 1.1, T.rz + f.z * 4);
       setSpec((S.specNote ? S.specNote + ' ' : '') + 'Watching ' + T.name + (isTouch ? '. Tap to switch.' : '. Click to switch.'));
     } else { camera.position.lerp(tmpV.set(0, 26, 34), Math.min(1, dt * 2)); camera.lookAt(0, 0, 0); }
