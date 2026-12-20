@@ -107,13 +107,13 @@ export class Viewmodel {
   }
   setAspect(a, fov) { this.camera.aspect = a; this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   kick() { this.kickZ = Math.min(0.03, this.kickZ + 0.012); this.kickR = Math.min(0.06, this.kickR + 0.025); }
-  update(dt, mainCam, env, sunDir, moving, crouch, lookDX, lookDY) {
+  update(dt, mainCam, env, sunDir, moving, crouch, lookDX, lookDY, zoom = 0) {
     this.kickZ *= Math.exp(-dt * 18); this.kickR *= Math.exp(-dt * 14);
     if (moving > 0.1) this.bobT += dt * (crouch ? 6 : 9) * moving; else this.bobT += dt * 1.2;
     const amp = moving > 0.1 ? 0.006 * moving : 0.0012;
     this.swayX += (Math.max(-0.02, Math.min(0.02, -lookDX * 0.0006)) - this.swayX) * Math.min(1, dt * 8);
     this.swayY += (Math.max(-0.02, Math.min(0.02, lookDY * 0.0006)) - this.swayY) * Math.min(1, dt * 8);
-    this.gun.position.set(0.19 + Math.sin(this.bobT) * amp + this.swayX, -0.235 - Math.abs(Math.cos(this.bobT)) * amp * 0.8 + this.swayY - crouch * 0.008, -0.5 + this.kickZ);
+    this.gun.position.set(0.19 - 0.1 * zoom + (Math.sin(this.bobT) * amp + this.swayX) * (1 - 0.6 * zoom), -0.235 + 0.03 * zoom - Math.abs(Math.cos(this.bobT)) * amp * 0.8 + this.swayY - crouch * 0.008, -0.5 + this.kickZ);
     this.gun.rotation.set(0.04 + this.kickR, -0.05 + this.swayX * 0.6, Math.sin(this.bobT) * amp * 1.5);
     // light and reflections follow the world as you turn
     const inv = mainCam.quaternion.clone().invert();

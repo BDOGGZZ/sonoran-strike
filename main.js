@@ -26,7 +26,7 @@ const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, settings.quality === 'high' ? 2 : settings.quality === 'medium' ? 1.5 : 1));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = settings.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false;
 const scene = new THREE.Scene();
@@ -37,12 +37,13 @@ const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
 const ray = new THREE.Raycaster();
 
+const view = { baseFov: 60, zoom: 0 };
 function resize() {
   const w = innerWidth, h = innerHeight, a = w / h;
   renderer.setSize(w, h);
   // keep a steady sideways view on wide phones and on desktop
   const vfov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(48)) / a) * 180 / Math.PI, 52, 74);
-  camera.aspect = a; camera.fov = vfov; camera.updateProjectionMatrix(); vm.setAspect(a, vfov);
+  view.baseFov = vfov; camera.aspect = a; camera.fov = vfov / (1 + 0.45 * view.zoom); camera.updateProjectionMatrix(); vm.setAspect(a, vfov);
 }
 addEventListener('resize', resize); resize();
 
@@ -79,7 +80,7 @@ function hostRoster() {
     const used = new Set(S.players.map(p => p.name));
     while (mine.length < want) {
       const nm = BOTNAMES[team].find(n => !used.has(n)) || 'Bot ' + S.botN; used.add(nm);
-      const b = makePlayer('b' + S.botN++, nm, team, true); b.brain = new Bot(b, game, 0.9 + Math.random() * 0.25); S.players.push(b); mine.push(b);
+      const b = makePlayer('b' + S.botN++, nm, team, true); b.brain = new Bot(b, game, 0.6 + Math.random() * 0.2); S.players.push(b); mine.push(b);
     }
   }
 }
@@ -110,6 +111,7 @@ function roundStartLocal() {
   paint.clear(); S.spec = 0; S.firing = false;
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
+  S.aiming = false; $('aimBtn').classList.remove('on');
   $('sub').textContent = ''; S.specNote = ''; setSpec(''); banner('Round ' + S.round, 1.4); updateHud(true);
 }
 function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); }
@@ -197,7 +199,7 @@ function outLocal(P, K, point) {
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
-  if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  if (P === S.me) { sfx.tagged(); banner("You're out", 2.2); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
   else if (K && K === S.me) { sfx.hitConfirm(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
@@ -392,7 +394,7 @@ for (const b of $('quality').querySelectorAll('button')) {
   b.onclick = () => { if (b.dataset.q === settings.quality) return; localStorage.setItem('pp_quality', b.dataset.q); location.reload(); };
 }
 $('sens').value = settings.sens; $('sens').oninput = (e) => { settings.sens = +e.target.value; localStorage.setItem('pp_sens', settings.sens); };
-$('help').textContent = isTouch ? 'Left thumb moves, right thumb aims, the big button shoots. Tap the arrows to crouch behind cover.' : 'WASD to move, mouse to aim, click to shoot, C to crouch. Esc pauses.';
+$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. The scope button zooms, the arrows crouch.' : 'WASD to move, Shift to sprint, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
@@ -449,24 +451,32 @@ canvas.addEventListener('mousedown', (e) => {
   if (S.mode !== 'game' || isTouch) return;
   if (document.pointerLockElement !== canvas) { if (!S.paused && !S.ended) lockPointer(); return; }
   if (e.button === 0) { if (S.me && !S.me.alive) S.spec++; else S.firing = true; }
+  if (e.button === 2) S.aiming = true;
 });
-addEventListener('mouseup', (e) => { if (e.button === 0) S.firing = false; });
+addEventListener('mouseup', (e) => { if (e.button === 0) S.firing = false; if (e.button === 2) S.aiming = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas || !S.me || S.paused) return;
-  const k = 0.0022 * settings.sens; S.me.yaw -= e.movementX * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - e.movementY * k, -1.4, 1.4); S.lookDX = e.movementX; S.lookDY = e.movementY;
+  const k = 0.0022 * settings.sens / (1 + 0.45 * view.zoom); S.me.yaw -= e.movementX * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - e.movementY * k, -1.4, 1.4); S.lookDX = e.movementX; S.lookDY = e.movementY;
 });
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && S.mode === 'game' && !isTouch && !S.ended && !S.paused) pause(); });
 // touch: left side moves (a stick appears where you put your thumb), right side aims, buttons shoot and crouch
 const touch = { stick: null, sx: 0, sy: 0, mx: 0, my: 0, look: null, lx: 0, ly: 0, fire: null };
 const stickEl = $('stick'), knob = $('knob');
+function touchLook(dx, dy) { // small moves stay precise, quick swipes turn further
+  const sp = Math.hypot(dx, dy), accel = 1 + Math.min(sp, 40) / 40 * 0.7;
+  const k = 0.0042 * settings.sens * (S.assist || 1) * accel / (1 + 0.45 * view.zoom);
+  S.me.yaw -= dx * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - dy * k, -1.4, 1.4); S.lookDX = dx * 2; S.lookDY = dy * 2;
+}
 function onTouchStart(e) {
   if (S.mode !== 'game' || S.paused || S.ended) return;
   for (const t of e.changedTouches) {
     const el = document.elementFromPoint(t.clientX, t.clientY);
-    if (el && el.closest('#fireBtn')) { touch.fire = t.identifier; if (S.me && !S.me.alive) S.spec++; else S.firing = true; $('fireBtn').classList.add('down'); continue; }
+    if (el && el.closest('#fireBtn')) { touch.fire = t.identifier; touch.fx = t.clientX; touch.fy = t.clientY; if (S.me && !S.me.alive) S.spec++; else S.firing = true; $('fireBtn').classList.add('down'); continue; }
+    if (el && el.closest('#aimBtn')) { S.aiming = !S.aiming; $('aimBtn').classList.toggle('on', S.aiming); continue; }
     if (el && el.closest('#crouchBtn')) { if (S.me && S.me.alive) { S.me.crouch = !S.me.crouch; $('crouchBtn').classList.toggle('on', S.me.crouch); } continue; }
     if (el && el.closest('#pauseBtn')) { pause(); continue; }
-    if (t.clientX < innerWidth * 0.42 && touch.stick === null) { touch.stick = t.identifier; touch.sx = t.clientX; touch.sy = t.clientY; touch.mx = touch.my = 0; stickEl.style.left = (t.clientX - 64) + 'px'; stickEl.style.top = (t.clientY - 64) + 'px'; stickEl.classList.add('on'); knob.style.transform = ''; }
+    if (t.clientX < innerWidth * 0.42 && touch.stick === null) { touch.stick = t.identifier; touch.sx = t.clientX; touch.sy = t.clientY; touch.mx = touch.my = 0; stickEl.style.left = (t.clientX - 64) + 'px'; stickEl.style.top = (t.clientY - 64) + 'px'; stickEl.style.bottom = 'auto'; stickEl.classList.add('on'); knob.style.transform = ''; }
     else if (touch.look === null) { touch.look = t.identifier; touch.lx = t.clientX; touch.ly = t.clientY; touch.tapT = performance.now(); touch.moved = 0; }
   }
   e.preventDefault();
@@ -480,15 +490,17 @@ function onTouchMove(e) {
       touch.mx = dx / m; touch.my = dy / m; knob.style.transform = `translate(${dx}px, ${dy}px)`;
     } else if (t.identifier === touch.look && S.me) {
       const dx = t.clientX - touch.lx, dy = t.clientY - touch.ly; touch.lx = t.clientX; touch.ly = t.clientY; touch.moved += Math.abs(dx) + Math.abs(dy);
-      const k = 0.0048 * settings.sens * (S.assist || 1);
-      S.me.yaw -= dx * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - dy * k, -1.4, 1.4); S.lookDX = dx * 2; S.lookDY = dy * 2;
+      touchLook(dx, dy);
+    } else if (t.identifier === touch.fire && S.me && S.me.alive) { // keep your thumb on fire and slide it to aim while shooting
+      const dx = t.clientX - touch.fx, dy = t.clientY - touch.fy; touch.fx = t.clientX; touch.fy = t.clientY;
+      touchLook(dx, dy);
     }
   }
   e.preventDefault();
 }
 function onTouchEnd(e) {
   for (const t of e.changedTouches) {
-    if (t.identifier === touch.stick) { touch.stick = null; touch.mx = touch.my = 0; stickEl.classList.remove('on'); }
+    if (t.identifier === touch.stick) { touch.stick = null; touch.mx = touch.my = 0; stickEl.classList.remove('on'); stickEl.style.left = stickEl.style.top = stickEl.style.bottom = ''; knob.style.transform = ''; }
     else if (t.identifier === touch.look) { touch.look = null; if (S.me && !S.me.alive && touch.moved < 12 && performance.now() - touch.tapT < 300) S.spec++; }
     else if (t.identifier === touch.fire) { touch.fire = null; S.firing = false; $('fireBtn').classList.remove('down'); }
   }
@@ -504,7 +516,8 @@ function updateMe(dt) {
   let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - touch.my;
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const canMove = P.alive && (S.phase === 'play' || S.phase === 'roundEnd') && !S.paused;
-  const spd = P.crouch ? 2.3 : 5.0, f = fwdOf(P.yaw), rx = -f.z, rz = f.x;
+  const sprint = !P.crouch && !S.aiming && mz > 0.6 && (keys.ShiftLeft || keys.ShiftRight || Math.hypot(touch.mx, touch.my) > 0.95);
+  const spd = P.crouch ? 2.3 : S.aiming ? 3.2 : sprint ? 6.4 : 4.7, f = fwdOf(P.yaw), rx = -f.z, rz = f.x;
   const tvx = canMove ? (f.x * mz + rx * mx) * spd : 0, tvz = canMove ? (f.z * mz + rz * mx) * spd : 0;
   const k = Math.min(1, dt * 11); P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
   P.x += P.vx * dt; P.z += P.vz * dt;
@@ -596,9 +609,10 @@ function frame() {
     updateHud(false);
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   updateAvatars(dt);
+  { const want = S.mode === 'game' && S.me && S.me.alive && S.aiming ? 1 : 0, z0 = view.zoom; view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); if (Math.abs(view.zoom - z0) > 1e-4) { camera.fov = view.baseFov / (1 + 0.45 * view.zoom); camera.updateProjectionMatrix(); } }
   updateCamera(dt);
   const showVM = S.mode === 'game' && S.me && S.me.alive;
-  if (showVM) vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1, (S.me.speed || 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0);
+  if (showVM) vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.speed || 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;
   renderer.clear();
   renderer.render(scene, camera);

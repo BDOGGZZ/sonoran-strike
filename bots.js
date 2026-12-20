@@ -45,7 +45,7 @@ export class Bot {
   }
   canSee(o) {
     const P = this.P; tmpA.set(P.x, eyeY(P), P.z); tmpB.set(o.x, chestY(o), o.z);
-    if (tmpA.distanceTo(tmpB) > 48) return false;
+    if (tmpA.distanceTo(tmpB) > 38) return false;
     return !this.g.park.blocked(tmpA, tmpB);
   }
   findEnemy() {
@@ -69,13 +69,15 @@ export class Bot {
   shootAt(dt, o, moving) {
     const P = this.P;
     this.fireT -= dt; if (this.fireT > 0) return;
-    if (this.burst <= 0) { this.burst = 3 + Math.floor(Math.random() * 4); this.fireT = 0.35 + Math.random() * 0.5; return; }
-    this.burst--; this.fireT = 0.13 + Math.random() * 0.07;
+    if (this.burst <= 0) { this.burst = 2 + Math.floor(Math.random() * 3); this.fireT = 0.8 + Math.random() * 0.8; return; }
+    this.burst--; this.fireT = 0.17 + Math.random() * 0.1;
     // aim with some lead and arc, plus a human-sized wobble
     const from = tmpA.set(P.x, eyeY(P) - 0.12, P.z), d = Math.hypot(o.x - P.x, o.z - P.z), t = d / BALL.speed;
-    const aim = tmpB.set(o.x + (o.vx || 0) * t * 0.6, chestY(o) + 0.5 * BALL.gravity * t * t, o.z + (o.vz || 0) * t * 0.6);
+    const lead = 0.25 * Math.random();
+    const aim = tmpB.set(o.x + (o.vx || 0) * t * lead, chestY(o) + 0.5 * BALL.gravity * t * t, o.z + (o.vz || 0) * t * lead);
     const dir = aim.sub(from).normalize();
-    const spread = (0.016 + 0.0007 * d) * (moving ? 1.8 : 1) * (this.seeT < 0.6 ? 1.6 : 1) / this.skill;
+    // fair, beatable aim: wide wobble, worse on the move, while you are moving, and in the first seconds after spotting you
+    const spread = (0.034 + 0.0016 * d) * (moving ? 1.9 : 1) * (this.seeT < 1.5 ? 1.5 : 1) * ((o.speed || 0) > 1 ? 1.35 : 1) * (o.isBot ? 1 : 1.25) / this.skill;
     dir.x += (Math.random() - 0.5) * 2 * spread; dir.y += (Math.random() - 0.5) * 2 * spread * 0.7; dir.z += (Math.random() - 0.5) * 2 * spread; dir.normalize();
     P.pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
     this.g.shoot(P, dir);
@@ -89,12 +91,12 @@ export class Bot {
     if (this.scanT <= 0) { this.scanT = 0.2 + Math.random() * 0.1; const e = this.findEnemy(); if (e !== this.enemy) { this.enemy = e; this.seeT = 0; } }
     if (this.enemy && !this.enemy.alive) this.enemy = null;
     if (this.enemy) this.seeT += dt;
-    const react = 0.45 / this.skill + 0.2;
+    const react = (0.8 / this.skill + 0.45) * (this.enemy && !this.enemy.isBot ? 1.3 : 1); // time to notice and aim before the first shot
     switch (this.state) {
       case 'breakout': case 'move': {
         P.crouch = false;
         const arrived = this.moveTo(dt, this.target.x, this.target.z, this.state === 'breakout' ? 5.3 : 4.4);
-        if (this.enemy && this.seeT > react && Math.hypot(this.enemy.x - P.x, this.enemy.z - P.z) < 26) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
+        if (this.enemy && this.seeT > react && Math.hypot(this.enemy.x - P.x, this.enemy.z - P.z) < 16) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
         else this.faceTo(P.x + (this.target.x - P.x), P.z + (this.target.z - P.z) + this.fwd * 3);
         if (arrived) { this.state = 'hide'; this.hideT = 0.6 + Math.random() * 1.2; P.crouch = true; }
         break;

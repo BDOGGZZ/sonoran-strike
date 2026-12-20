@@ -162,14 +162,21 @@ export class Park {
         {
           vec2 p = vW.xz;
           float big = fbm(p * 0.012), mid = fbm(p * 0.06 + 3.0);
-          vec3 grass = mix(vec3(0.30, 0.52, 0.18), vec3(0.40, 0.60, 0.22), big);
-          grass *= 0.93 + 0.1 * mid;
+          vec3 grass = mix(vec3(0.33, 0.47, 0.20), vec3(0.45, 0.53, 0.25), big);
+          grass = mix(grass, vec3(0.52, 0.52, 0.30), smoothstep(0.62, 0.8, fbm(p * 0.03 + 7.0)) * 0.35); // drier, sun-bleached patches
+          grass *= 0.9 + 0.14 * mid;
+          // fine blade detail up close, faded out before it can shimmer in the distance
+          float fade = 1.0 - smoothstep(0.08, 0.35, length(fwidth(p * 7.0)));
+          float blades = vn(p * 7.0) * 0.6 + vn(p * 17.0 + 4.0) * 0.4;
+          grass *= 1.0 + (blades - 0.5) * 0.22 * fade;
           // mowing stripes on the lawn
           float stripe = smoothstep(-0.25, 0.25, sin(p.x * 0.42));
           grass *= 0.95 + 0.07 * stripe;
           // the field: artificial turf, a touch deeper and more even, with its own stripes
           float inF = aa(sdRect(p, uField + 1.0, 0.0));
-          vec3 turf = vec3(0.24, 0.54, 0.22) * (0.95 + 0.08 * smoothstep(-0.2, 0.2, sin(p.y * 0.55))) * (0.97 + 0.05 * mid);
+          vec3 turf = vec3(0.25, 0.47, 0.22) * (0.95 + 0.08 * smoothstep(-0.2, 0.2, sin(p.y * 0.55))) * (0.95 + 0.08 * mid);
+          turf *= 1.0 + (vn(p * 11.0) - 0.5) * 0.12 * fade; // a hint of turf texture up close
+          turf = mix(turf, turf * 0.84, smoothstep(0.55, 0.75, fbm(p * 0.25 + 2.0)) * 0.6); // worn, scuffed lanes
           vec3 col = mix(grass, turf, inF);
           // painted lines: boundary, center line, and the two start boxes
           float line = aa(abs(sdRect(p, uField, 0.0)) - 0.06);
@@ -236,8 +243,14 @@ export class Park {
     };
     G.brick.translate(0, 0.625, 0); H.brick.translate(0, 0.625, 0);
     const shapeInfo = { can: ['c', 0.55, 1.5], pin: ['c', 0.42, 2.1], cake: ['c', 1.35, 1.0], brick: ['b', 0.95, 0.53, 1.25], dorito: ['b', 0.82, 0.48, 1.3], tomb: ['b', 0.64, 0.38, 1.77] };
-    const cols = { yellow: 0xf4c430, black: 0x2b3038, white: 0xe9edf2, teal: 0x1fb5a9 };
-    const mats = {}; for (const k in cols) mats[k] = new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.38 : 0.42, metalness: 0.0, envMapIntensity: 1.0 });
+    const cols = { yellow: 0xe9bb36, black: 0x2a2e35, white: 0xe2e5e8, teal: 0x2a9c93 };
+    // inflatable nylon: a soft satin finish with stitched seams (thin, smooth, anti aliased lines)
+    const seams = (m) => { m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoc = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n{ float v = vLoc.y * 2.2 + 0.5; float sv = 1.0 - smoothstep(0.0, 0.04 + fwidth(v) * 1.5, abs(fract(v) - 0.5)); diffuseColor.rgb *= 1.0 - 0.12 * sv; }');
+    }; return m; };
+    const mats = {}; for (const k in cols) mats[k] = seams(new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.45 : 0.52, metalness: 0.0, envMapIntensity: 0.9 }));
     // one half of the field (the blue side, +z); each is mirrored to the red side
     const half = [
       ['cake', 0, 0, 0, 'teal', true], // center (not mirrored)
@@ -338,14 +351,14 @@ export class Park {
     const byKind = kinds.map(() => []);
     for (const [x, z, k] of spots) byKind[Math.floor(k * kinds.length) % kinds.length].push([x, z]);
     const mm = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), cc = new THREE.Color();
-    const greens = [0x5f9a3c, 0x6aa443, 0x4f8a36, 0x76a94a, 0x588f3a];
+    const greens = [0x557f36, 0x5e8a3c, 0x48732f, 0x67893f, 0x4f7a34];
     kinds.forEach((geo, ki) => {
       const list = byKind[ki]; if (!list.length) return;
       const crown = new THREE.InstancedMesh(geo, leafMat, list.length), trunk = new THREE.InstancedMesh(trunkGeo, barkMat, list.length);
       list.forEach(([x, z], i) => {
         const s = 0.85 + r() * 0.5; e.set(0, r() * 6.28, 0); q4.setFromEuler(e); sv.set(s, s * (0.9 + r() * 0.25), s); pv.set(x, 0, z); mm.compose(pv, q4, sv);
         crown.setMatrixAt(i, mm); trunk.setMatrixAt(i, mm);
-        cc.set(ki === 3 ? 0x3f7a3a : greens[Math.floor(r() * greens.length)]); crown.setColorAt(i, cc);
+        cc.set(ki === 3 ? 0x36623a : greens[Math.floor(r() * greens.length)]); crown.setColorAt(i, cc);
         this.colliders.push({ kind: 'c', x, z, r: 0.35 * s, h: 4, tree: true });
       });
       for (const im of [crown, trunk]) { im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
