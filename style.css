@@ -127,6 +127,11 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 /* ---------- lobby ---------- */
 .lobbyHead { display: flex; align-items: center; gap: 20px; }
 #roomCode { font-size: 44px; font-weight: 800; letter-spacing: 8px; line-height: 1.05; }
+.inviteBtn { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; background: #ffd21f; color: #1c1400; }
+.inviteBtn:hover { background: #ffdb4d; }
+.inviteBtn svg { width: 18px; height: 18px; fill: currentColor; }
+.btn.pulse { animation: pulse 1.2s ease-in-out 4; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255,210,31,0.45); } }
 .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .team { background: rgba(255,255,255,0.06); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .th { display: flex; align-items: center; gap: 8px; font-weight: 700; }
@@ -241,10 +246,12 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   #spec { font-size: 12px; padding: 6px 12px; bottom: max(14px, env(safe-area-inset-bottom)); }
 }
 /* short, wide screens (phones held sideways): menu in two columns so nothing gets cut off */
-@media (max-height: 520px) and (min-width: 600px) {
-  .menuPanel { width: min(720px, 100%); flex-direction: row; align-items: stretch; gap: 18px; }
+@media (max-height: 800px) and (min-width: 600px) {
+  .menuPanel { width: min(760px, 100%); flex-direction: row; align-items: stretch; gap: 18px; }
   .menuPanel .col { flex: 1; min-width: 0; gap: 10px; justify-content: center; }
   .menuPanel .two { grid-template-columns: 1fr; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
   .shopPanel { width: min(460px, 54vw); padding: 12px 14px; gap: 8px; }
   .shopPanel .grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .card { min-height: 44px; padding: 6px 9px; gap: 2px; border-radius: 12px; }

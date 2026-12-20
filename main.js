@@ -545,6 +545,28 @@ $('hostBtn').onclick = async () => {
   } catch (e) { toast(e.message); net.close(); S.net = null; }
   $('hostBtn').disabled = false;
 };
+// invite links: ?join=CODE opens the game with the code typed in, so a friend only has to tap Join
+const PUBLIC_URL = 'https://bdoggzz.github.io/sonoran-strike/';
+function inviteUrl(code) { const web = /^https?:$/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname); return (web ? location.origin + location.pathname : PUBLIC_URL) + '?join=' + code; }
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* older browsers */ }
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* no clipboard */ } ta.remove(); return ok;
+}
+$('inviteBtn').onclick = async () => {
+  if (!S.net || !S.net.code) return; const code = S.net.code.toUpperCase(), url = inviteUrl(code);
+  const text = 'Play paintball with me in Paintball Park. Room code ' + code + '.';
+  if (navigator.share) { try { await navigator.share({ title: 'Paintball Park', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  toast(await copyText(url) ? 'Invite link copied. Send it to your friends.' : 'Room code ' + code + ': friends type it and tap Join.');
+};
+{
+  const q = new URLSearchParams(location.search), jc = (q.get('join') || '').replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase();
+  if (jc.length === 4) {
+    $('code').value = jc; $('joinBtn').classList.add('pulse');
+    q.delete('join'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+    setTimeout(() => toast('Room ' + jc + ' is ready. Tap Join.'), 600);
+  }
+}
 $('joinBtn').onclick = async () => {
   const code = $('code').value.trim(); if (code.length !== 4) { toast('Type the 4 letter room code first'); return; }
   sfx.unlock(); goFullscreen();

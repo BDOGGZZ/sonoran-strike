@@ -19,7 +19,7 @@ Coins and outfits are saved on your device. With **Sign in with Google** turned 
 ## Play with friends online
 
 1. One person taps **Host online game**. A four letter room code shows up.
-2. Everyone else types that code and taps **Join**.
+2. Tap **Invite** to send friends a link (it opens the game with the code filled in), or they can type the code. Then they tap **Join**.
 3. In the lobby each player picks Blue or Red. Empty spots can be filled with bots.
 4. The host taps **Start match**.
 
