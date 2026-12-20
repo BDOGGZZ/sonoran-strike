@@ -29,6 +29,8 @@ jobs:
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npx cap init "Paintball Park" com.paintballpark.game --web-dir www
           npx cap add android
+          # the app's own launcher icon (comic paint splat), replacing the default one
+          cp -r ../android-res/* android/app/src/main/res/
           # landscape, fullscreen game activity
           sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
