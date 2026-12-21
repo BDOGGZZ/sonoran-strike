@@ -116,7 +116,7 @@
       <div class="team red"><div class="th"><i></i>Red team</div><ul id="listR"></ul><button class="btn" id="toRed">Join Red</button></div>
     </div>
     <div class="lobbyFoot">
-      <button class="modeChip lobbyMode" id="lobbyModeBtn" title="Game mode"><span class="mIc"></span><b>Elimination</b><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="modeChip lobbyMode" id="lobbyModeBtn" title="Game mode"><span class="mIc"></span><b>Elimination</b><em>5v5, Normal</em><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <label class="toggle" id="fillWrap"><input type="checkbox" id="fill" checked><span></span>Fill with bots</label>
       <div class="grow"></div>
       <button class="btn" id="leaveBtn">Leave</button>
@@ -144,10 +144,15 @@
   <div class="panel modesPanel">
     <div class="setHead"><h2>Game mode</h2><button id="modesDone" class="btn">Back</button></div>
     <div class="modeGrid">
-      <button class="modeCard" id="mc-elim" data-m="elim"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.4" class="fillIc"/><path d="M12 1.8v3.6M12 18.6v3.6M1.8 12h3.6M18.6 12h3.6"/></svg><b>Elimination</b><span>One hit and you're out. Tag the whole other team to win the round. First to 3 rounds wins.</span></button>
+      <button class="modeCard" id="mc-elim" data-m="elim"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.4" class="fillIc"/><path d="M12 1.8v3.6M12 18.6v3.6M1.8 12h3.6M18.6 12h3.6"/></svg><b>Elimination</b><span>One hit and you're out. Tag the whole other team to win the round.</span></button>
       <button class="modeCard" id="mc-flag" data-m="flag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21.5V3.5"/><path d="M6 4.5c3.6-2 7.4 2 12.5 0v8.6c-5.1 2-8.9-2-12.5 0" class="fillIc"/></svg><b>Center flag</b><span>Grab the flag from the middle bunker and carry it to their end. Tagging everyone works too.</span></button>
       <button class="modeCard" id="mc-zone" data-m="zone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3.2 2.7"/><circle cx="12" cy="12" r="4.4" class="fillIc"/></svg><b>Hold the zone</b><span>Keep the middle ring to your team until your meter fills, or tag everyone.</span></button>
-      <button class="modeCard" id="mc-rush" data-m="rush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.8 13.2A8 8 0 1 1 17.6 6.3"/><path d="M19.6 2.8v4.6H15"/><circle cx="12" cy="12" r="2.4" class="fillIc"/></svg><b>Tag rush</b><span>Tagged? You're back in a few seconds. The first team to 15 tags wins.</span></button>
+      <button class="modeCard" id="mc-rush" data-m="rush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.8 13.2A8 8 0 1 1 17.6 6.3"/><path d="M19.6 2.8v4.6H15"/><circle cx="12" cy="12" r="2.4" class="fillIc"/></svg><b>Tag rush</b><span>Tagged? You're back in a few seconds. The first team to reach the tag goal wins.</span></button>
+    </div>
+    <div class="matchOpts">
+      <div class="botRow"><span>Team size</span><div class="seg" id="sizeSel"><button data-s="3">3 v 3</button><button data-s="4">4 v 4</button><button data-s="5">5 v 5</button></div></div>
+      <div class="botRow"><span>Length</span><div class="seg" id="lenSel"><button data-l="short">Short</button><button data-l="normal">Normal</button><button data-l="long">Long</button></div></div>
+      <p class="matchNote" id="matchNote"></p>
     </div>
   </div>
 </div>

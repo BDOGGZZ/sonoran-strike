@@ -46,10 +46,12 @@ const settings = {
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
   field: ['classic', 'arena', 'lanes'].includes(localStorage.getItem('pp_fieldpick')) ? localStorage.getItem('pp_fieldpick') : 'mix', // a field you picked, or mix: they take turns
+  size: [3, 4].includes(+localStorage.getItem('pp_size')) ? +localStorage.getItem('pp_size') : 5, // players per team (bots fill the gaps)
+  len: ['short', 'long'].includes(localStorage.getItem('pp_len')) ? localStorage.getItem('pp_len') : 'normal', // match length
   gm: ['flag', 'zone', 'rush'].includes(localStorage.getItem('pp_mode')) ? localStorage.getItem('pp_mode') : 'elim', // game mode: elimination, center flag, hold the zone or tag rush
 };
 const BOTNAMES = { blue: ['Justin', 'Meg', 'Judah', 'Cohen', 'Ava', 'Leo'], red: ['Tyler', 'Marcus', 'Drew', 'Riley', 'Sam', 'Kai'] };
-const TEAM_SIZE = 5, MAX_HUMANS = 5, WIN_ROUNDS = 3, ROUND_TIME = 150;
+const TEAM_SIZE = 5, MAX_HUMANS = 5, ROUND_TIME = 150;
 const SLOTS = [0, -3, 3, -6, 6, -1.5, 1.5, -4.5, 4.5, -7.5];
 
 // ---------------- renderer, scene, world ----------------
@@ -71,7 +73,10 @@ const puffs = new Puffs(scene, settings.quality);
 const flag = new Flag(scene, park, settings.quality);
 const zone = new Zone(scene);
 const shields = new Shields(scene); // tag rush: the bubble you come back in
-const GMS = ['elim', 'flag', 'zone', 'rush'], roundTime = () => (S.gm === 'rush' ? RUSH.time : ROUND_TIME);
+// match length: rounds to win, and in Tag rush the tag goal and the clock
+const LENS = { short: { rounds: 2, goal: 10, time: 120, pay: 0.7, name: 'Short' }, normal: { rounds: 3, goal: RUSH.goal, time: RUSH.time, pay: 1, name: 'Normal' }, long: { rounds: 5, goal: 25, time: 270, pay: 1.5, name: 'Long' } };
+const len = () => LENS[S.len] || LENS.normal, winRounds = () => len().rounds, rushGoal = () => len().goal;
+const GMS = ['elim', 'flag', 'zone', 'rush'], roundTime = () => (S.gm === 'rush' ? len().time : ROUND_TIME);
 const nades = new Grenades(scene, park, settings.quality);
 const ray = new THREE.Raycaster();
 // ink outlines and halftone shading, on every setting; only a GPU that can't draw into a half float image goes without
@@ -91,7 +96,7 @@ addEventListener('resize', resize); resize();
 // ---------------- state ----------------
 const S = {
   mode: 'menu', online: false, host: true, net: null, myId: 'h',
-  players: [], me: null, gm: 'elim', phase: 'idle', phaseT: 0, time: ROUND_TIME, scores: { blue: 0, red: 0 }, round: 0,
+  players: [], me: null, gm: 'elim', size: 5, len: 'normal', phase: 'idle', phaseT: 0, time: ROUND_TIME, scores: { blue: 0, red: 0 }, round: 0,
   fill: true, paused: false, spec: 0, eye: 1.62, bobT: 0, lastFire: 0, firing: false, sendT: 0, snapT: 0, hudT: 0, pending: null, botN: 1, orbit: 0, ended: false,
 };
 const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir), get flag() { return S.gm === 'flag' && S.mode === 'game' ? flag : null }, get zone() { return S.gm === 'zone' && S.mode === 'game' ? zone : null }, get rush() { return S.gm === 'rush'; }, nade: (P, x, z) => botNade(P, x, z), get nades() { return nades.list; } };
@@ -160,7 +165,7 @@ const aliveOn = (t) => S.players.filter(p => p.team === t && p.alive).length;
 function hostRoster() {
   const humans = S.players.filter(p => !p.isBot);
   for (const team of ['blue', 'red']) {
-    const want = S.fill ? Math.max(0, TEAM_SIZE - humans.filter(p => p.team === team).length) : 0;
+    const want = S.fill ? Math.max(0, (S.size || TEAM_SIZE) - humans.filter(p => p.team === team).length) : 0;
     const mine = S.players.filter(p => p.isBot && p.team === team);
     while (mine.length > want) removePlayer(mine.pop());
     const used = new Set(S.players.map(p => p.name));
@@ -186,7 +191,7 @@ function placeTeams() {
   }
 }
 const lvOf = (p) => p === S.me ? myLevel() : p.isBot ? 1 + (p.seed % 17) : Math.max(1, Math.min(99, p.lv | 0)); // bots get a made up level
-const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit), lv: lvOf(p) })), fill: S.fill, sc: S.scores, gm: S.gm, fp: settings.field });
+const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit), lv: lvOf(p) })), fill: S.fill, sc: S.scores, gm: S.gm, fp: settings.field, ts: S.size, ln: S.len });
 function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if (S.mode === 'lobby') { renderLobby(); for (const p of S.players) ensureAvatar(p); } }
 
 // ---------------- rounds (the host runs these; everyone shows them) ----------------
@@ -221,8 +226,8 @@ function roundStartLocal() {
   S.aiming = false; $('aimBtn').classList.remove('on');
   flag.reset(); flag.setShown(S.gm === 'flag'); S.flagNote = ''; zone.reset(); zone.setShown(S.gm === 'zone'); S.zoneSeen = null;
   const ft = S.round <= 1 && LAYOUTS[S.field] ? LAYOUTS[S.field].name + ' field' : ''; $('sub').textContent = ft; if (ft) setTimeout(() => { if ($('sub').textContent === ft) $('sub').textContent = ''; }, 3000); // which field, during the countdown
-  S.specNote = ''; setSpec(''); banner(S.gm === 'rush' ? 'First to ' + RUSH.goal + ' tags' : 'Round ' + S.round, 1.4); updateHud(true);
-  $('goalTag').textContent = 'First to ' + RUSH.goal; $('goalTag').classList.toggle('hidden', S.gm !== 'rush');
+  S.specNote = ''; setSpec(''); banner(S.gm === 'rush' ? 'First to ' + rushGoal() + ' tags' : 'Round ' + S.round, 1.4); updateHud(true);
+  $('goalTag').textContent = 'First to ' + rushGoal(); $('goalTag').classList.toggle('hidden', S.gm !== 'rush');
 }
 function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); if (tipsOn) { clearTimeout(tipsT); tipsT = setTimeout(hideTips, 2600); } }
 // a quick guide to the controls for someone's first two matches, shown over the countdown
@@ -252,7 +257,7 @@ function showTips() {
   }
   tipsOn = true; el.classList.add('show'); clearTimeout(tipsT); tipsT = setTimeout(hideTips, 9000);
 }
-const matchOver = (w) => S.gm === 'rush' || (!!w && S.scores[w] >= WIN_ROUNDS); // tag rush is one long round
+const matchOver = (w) => S.gm === 'rush' || (!!w && S.scores[w] >= winRounds()); // tag rush is one long round
 function endRound(w, by, how = '') { // by: whoever hung the flag, in center flag; how: 'zone' when a team filled its zone meter, 'rush' when a team reached the tag goal
   if (w && how !== 'rush') S.scores[w]++;
   if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores, by: by ? by.id : undefined, z: how === 'zone' ? 1 : undefined, k: how === 'rush' ? 1 : undefined });
@@ -292,7 +297,7 @@ function endMatch() {
 function matchEndLocal(w) {
   S.phase = 'matchEnd'; S.ended = true; S.firing = false; document.exitPointerLock?.();
   const won = S.me && S.me.team === w;
-  if (won) earn(Math.round(PAY.match * (S.online ? 1 : MATCH_PAY[settings.bots] || 1))); // harder bots pay more
+  if (won) earn(Math.round(PAY.match * len().pay * (S.online ? 1 : MATCH_PAY[settings.bots] || 1))); // harder bots and longer matches pay more
   const bonus = won && claimDaily(); if (bonus) earn(PAY.daily);
   if (S.me && S.matchXp) gainXp(XP.match + (won ? XP.win : 0)); // only for a match you played in
   const best = recordMatch(won); // before the coin line, so challenge coins are counted in it
@@ -396,14 +401,14 @@ function hostPhases(dt) {
     }
   } else if (S.phase === 'roundEnd') {
     S.phaseT -= dt;
-    if (S.phaseT <= 0) { if (S.gm === 'rush' || S.scores.blue >= WIN_ROUNDS || S.scores.red >= WIN_ROUNDS) endMatch(); else startRound(); }
+    if (S.phaseT <= 0) { if (S.gm === 'rush' || S.scores.blue >= winRounds() || S.scores.red >= winRounds()) endMatch(); else startRound(); }
   }
 }
 // ---------------- tag rush (the host brings people back; everyone shows it) ----------------
 function rushHost(dt) {
   for (const p of S.players) if (!p.alive && (p.team === 'blue' || p.team === 'red')) { if (p.backT == null) p.backT = 2; p.backT -= dt; if (p.backT <= 0) respawn(p); } // someone who just joined comes in too
   const sb = S.scores.blue, sr = S.scores.red;
-  if (sb >= RUSH.goal || sr >= RUSH.goal || (S.time <= 0 && sb !== sr)) endRound(sb > sr ? 'blue' : 'red', null, 'rush');
+  if (sb >= rushGoal() || sr >= rushGoal() || (S.time <= 0 && sb !== sr)) endRound(sb > sr ? 'blue' : 'red', null, 'rush');
 }
 // back at your own end, at the spot furthest from the other team (and never on top of a teammate)
 function spawnSpot(P) {
@@ -862,7 +867,7 @@ function applyRoster(m) {
     P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
     if (S.mode !== 'game' || fresh) P.alive = !!e.alive; // someone who joins halfway starts out waiting, not tagged
   }
-  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = GMS.includes(m.gm) ? m.gm : 'elim'; S.hostField = LAYOUTS[m.fp] ? m.fp : 'mix'; renderModes();
+  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = GMS.includes(m.gm) ? m.gm : 'elim'; S.hostField = LAYOUTS[m.fp] ? m.fp : 'mix'; S.size = [3, 4, 5].includes(m.ts) ? m.ts : 5; S.len = LENS[m.ln] ? m.ln : 'normal'; renderModes();
   if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; S.specNote = S.gm === 'rush' ? 'You will be in it in a moment.' : 'You will join at the start of the next round.'; } }
   if (S.mode === 'lobby') { placeTeams(); renderLobby(); }
   if (S.mode !== 'menu') for (const p of S.players) ensureAvatar(p);
@@ -1074,9 +1079,23 @@ function renderModes() {
     if (ic.dataset.m !== cur) { ic.dataset.m = cur; ic.innerHTML = card.querySelector('svg').outerHTML; }
   }
   $('lobbyModeBtn').disabled = !S.host;
+  const lob = S.mode === 'lobby', sz = lob ? S.size : settings.size, ln = lob ? S.len : settings.len, L = LENS[ln] || LENS.normal;
+  for (const b of $('sizeSel').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.s === sz);
+  for (const b of $('lenSel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.l === ln);
+  $('matchNote').textContent = 'First to ' + L.rounds + ' rounds (' + L.goal + ' tags in Tag rush). ' + (L.pay !== 1 ? (L.pay > 1 ? 'Long matches pay more coins. ' : 'Short matches pay fewer coins. ') : '') + 'Bots fill any empty spots.';
+  const tag = sz + 'v' + sz + ', ' + L.name; for (const id of ['modeBtn', 'lobbyModeBtn']) $(id).querySelector('em').textContent = tag;
 }
+// players per team and match length: picked on the mode screen (online, by the host)
+function pickMatch(key, val) {
+  if (modeFrom === 'lobby' && !S.host) return;
+  settings[key] = val; localStorage.setItem(key === 'size' ? 'pp_size' : 'pp_len', String(val));
+  if (S.mode === 'lobby') { S[key] = val; if (key === 'size') { hostRoster(); placeTeams(); } sendRoster(); }
+  renderModes();
+}
+for (const b of $('sizeSel').querySelectorAll('button')) b.onclick = () => pickMatch('size', +b.dataset.s);
+for (const b of $('lenSel').querySelectorAll('button')) b.onclick = () => pickMatch('len', b.dataset.l);
 function openModes(from) { if (from === 'lobby' && !S.host) return; renderModes(); show('modes'); modeFrom = from; padFirst.modes = (document.querySelector('.modeCard.on') || $('modesDone')).id; }
-function closeModes() { const to = modeFrom; modeFrom = ''; if (to === 'lobby' && S.mode === 'lobby') { show('lobby'); renderLobby(); } else if (to === 'menu' && S.mode === 'menu') show('menu'); else if (S.mode !== 'game') show(S.mode === 'lobby' ? 'lobby' : 'menu'); else hideScreens(); }
+function closeModes() { const to = modeFrom; modeFrom = ''; if (to === 'lobby' && S.mode === 'lobby') { show('lobby'); renderLobby(); padBackTo('lobbyModeBtn'); } else if (to === 'menu' && S.mode === 'menu') { show('menu'); padBackTo('modeBtn'); } else if (S.mode !== 'game') show(S.mode === 'lobby' ? 'lobby' : 'menu'); else hideScreens(); }
 $('modeBtn').onclick = () => openModes('menu');
 // ---------- career: your level and lifetime stats ----------
 const MODE_NAME = { me: 'Elimination', mf: 'Center flag', mz: 'Hold the zone', mr: 'Tag rush' };
@@ -1104,7 +1123,7 @@ function renderCareer() {
   else f.textContent = st.m ? 'Your favorite mode shows here after your next match.' : 'Play a match to start your career.';
 }
 function openCareer() { renderCareer(); show('career'); carOpen = true; }
-function closeCareer() { carOpen = false; if (S.mode === 'menu') show('menu'); else hideScreens(); }
+function closeCareer() { carOpen = false; if (S.mode === 'menu') { show('menu'); padBackTo('carBtn'); } else hideScreens(); }
 $('carBtn').onclick = () => openCareer();
 $('carDone').onclick = () => closeCareer();
 $('lobbyModeBtn').onclick = () => openModes('lobby');
@@ -1150,7 +1169,7 @@ function openSettings() {
   $('qNote').textContent = S.mode === 'game' ? 'Graphics can be changed from the main menu.' : 'Low runs best on older phones. Changing it restarts the game.';
   renderSettings(); show('settings');
 }
-function closeSettings() { if (!setFrom) return; const to = setFrom; setFrom = ''; if (to === 'pause' && S.mode === 'game' && S.paused) show('pause'); else if (to === 'menu' && S.mode === 'menu') show('menu'); else hideScreens(); }
+function closeSettings() { if (!setFrom) return; const to = setFrom; setFrom = ''; if (to === 'pause' && S.mode === 'game' && S.paused) { show('pause'); padBackTo('pSetBtn'); } else if (to === 'menu' && S.mode === 'menu') { show('menu'); padBackTo('setBtn'); } else hideScreens(); }
 function renderSettings() {
   $('sens').value = settings.sens; $('sensV').textContent = settings.sens.toFixed(2) + 'x';
   $('zsens').value = settings.zsens; $('zsensV').textContent = settings.zsens.toFixed(2) + 'x';
@@ -1175,7 +1194,7 @@ $('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint)
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
-  S.online = false; S.host = true; S.myId = 'h'; S.players = []; S.fill = true; S.gm = settings.gm;
+  S.online = false; S.host = true; S.myId = 'h'; S.players = []; S.fill = true; S.gm = settings.gm; S.size = settings.size; S.len = settings.len;
   S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.players.push(S.me);
   hostRoster(); enterGame(); lockPointer(); startMatch();
 };
@@ -1185,7 +1204,7 @@ $('hostBtn').onclick = async () => {
   $('hostBtn').disabled = true; toast('Opening a room...');
   try {
     await net.host();
-    S.online = true; S.host = true; S.myId = 'h'; S.players = []; S.fill = true; S.gm = settings.gm;
+    S.online = true; S.host = true; S.myId = 'h'; S.players = []; S.fill = true; S.gm = settings.gm; S.size = settings.size; S.len = settings.len;
     S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.players.push(S.me);
     showLobby(); $('toast').classList.remove('show');
   } catch (e) { toast(e.message); net.close(); S.net = null; }
@@ -1483,6 +1502,8 @@ function padMark(el) {
   const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae !== el) ae.blur(); // done typing a name or code
   if (el) { el.classList.add('padSel'); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }
 }
+// back from a screen with the controller: the highlight returns to the button that opened it
+function padBackTo(id) { const el = $(id); if (pad.active && el && !el.disabled) padMark(el); }
 function padOff() { if (!pad.active) return; pad.active = false; padMark(null); document.body.classList.remove('padNav'); $('nadeKey').querySelector('kbd').textContent = 'G'; }
 addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) padOff(); });
 addEventListener('touchstart', padOff, { passive: true });
