@@ -21,7 +21,7 @@ When you get tagged, your view turns to whoever got you (zooming in a little if 
 * **Hold the zone:** a glowing ring is painted around the middle bunker, with a little extra cover inside it. While only your team has players standing in the ring, your meter under the score fills (a bit faster with two of you in there), and the ring and meter light up in your color. If both teams are inside, it is contested and nothing fills. Fill your meter to win the round, or tag everyone. If time runs out, the team that held it longer wins. The meters also show on the ground around the ring, and bots play it properly: they send one player in at a time (more when the other team is ahead), cover the zone from the bunkers around it, and go for whoever is standing in it first. Call **Take the zone!** and the closest bot teammate heads in.
 * **Tag rush:** nobody sits out. Get tagged and you're back at your own end four seconds later, inside a see-through bubble in your team's color that paint can't get through for a couple of seconds (it pops as soon as you shoot). Every tag scores a point for your team, and the first team to 15 wins. The match lasts up to three minutes; if it's tied when time runs out, the next tag wins. While you wait, the camera stays on whoever tagged you and counts down until you're back. Bots know the mode too: they push harder, since they come back, and they never waste paint on someone inside a bubble.
 
-Tap **Mode** on the main menu (or in the lobby when you host an online game) to see all four with a line on how each one plays, and pick one. In every mode but Tag rush, the first team to win 3 rounds wins the match. When it's over, the camera swings out to the winning team's best player while the winners hop on their jetpacks and paint fireworks burst overhead in their color; then the results come up (tap, click or press a button to skip ahead).
+Tap **Mode** on the main menu (or in the lobby when you host an online game) to see all four with a line on how each one plays, and pick one. In every mode but Tag rush, the first team to win 3 rounds wins the match. The tag (or the flag hang) that decides a round plays out in slow motion for a second, with muffled sound and the screen edges dimmed, then eases back to full speed. When the match is over, the camera swings out to the winning team's best player while the winners hop on their jetpacks and paint fireworks burst overhead in their color; then the results come up (tap, click or press a button to skip ahead).
 
 ## Fields
 
@@ -45,7 +45,7 @@ Pick the time of day under **Time** in **Settings**:
 
 * **Day:** a clear afternoon with soft clouds.
 * **Sunset:** golden hour, with a low sun off to the side (so neither team is staring into it), a peach and purple sky, warm clouds, long shadows and glowing lamp posts.
-* **Night:** a night game under the lights. Four floodlight towers stand just outside the net and light up the field, the lawn around it falls off into the dark, the hills turn to silhouettes, and a moon hangs low over the red end. The lamp posts by the path glow too.
+* **Night:** a night game under the lights. Four floodlight towers stand just outside the net and light up the field, the lawn around it falls off into the dark, the hills turn to silhouettes, and a moon hangs low over the red end. The lamp posts by the path glow too, and the birds you hear by day give way to crickets.
 
 It changes right away and is remembered next time. It only changes the look, so friends online can each pick their own.
 

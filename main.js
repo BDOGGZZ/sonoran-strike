@@ -65,7 +65,7 @@ const tagScene = new THREE.Scene(); // player name tags, drawn on top of the fin
 const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 2500); camera.rotation.order = 'YXZ';
 const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer); if (settings.look !== 'day') park.setLook(settings.look);
 const paint = new Paint(scene, park);
-const sfx = new Sfx();
+const sfx = new Sfx(); sfx.night = settings.look === 'night';
 const vm = new Viewmodel(TEAM.blue);
 const puffs = new Puffs(scene, settings.quality);
 const flag = new Flag(scene, park, settings.quality);
@@ -209,6 +209,7 @@ function startRound() {
   roundStartLocal();
 }
 function roundStartLocal() {
+  slowStop();
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = roundTime(); S.lastCount = 4; S.otShown = false; shields.clear();
   paint.clear(); puffs.clear(); S.spec = 0; S.firing = false; S.chain = 0; endKillCam();
   if (S.round <= 1) S.matchCoins = S.matchXp = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
@@ -261,6 +262,7 @@ function endRound(w, by, how = '') { // by: whoever hung the flag, in center fla
 }
 function roundEndLocal(w, by, how = '') {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
+  if (by || T - (S.lastTagT ?? -9) < 0.6) slowMo(); // the tag (or the flag hang) that decided it plays out in slow motion
   const mine = S.me && w === S.me.team;
   if (by && by === S.me) { earn(PAY.flag); gainXp(XP.flag); ch.event('capture'); }
   if (how === 'zone') { zone.p[w] = 1; if (mine && inZone(S.me)) { earn(PAY.flag); gainXp(XP.flag); ch.event('zoneWin'); } } // standing in it when it filled
@@ -268,6 +270,18 @@ function roundEndLocal(w, by, how = '') {
   if (by) flag.drop(ringOf(enemyOf(by.team)).x, 0, ringOf(enemyOf(by.team)).z); // planted in the ring
   banner(!w ? 'Draw' : how === 'rush' ? (mine ? 'Your team got there first!' : TEAM[w].name + ' team got there first') : how === 'zone' ? (mine ? 'Zone held! Round won' : TEAM[w].name + ' held the zone') : by ? (by === S.me ? 'You hung the flag!' : mine ? 'Flag hung! Round won' : TEAM[w].name + ' hung the flag') : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
   $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name; updateHud(true);
+}
+// slow motion: the game runs at a quarter speed for a second, then eases back. Only the timing here changes,
+// so online everyone simply sees the same moment slowed down on their own screen
+const SLOW = { hold: 1.0, ease: 0.7, k: 0.25 };
+function slowMo() { S.slowT = SLOW.hold + SLOW.ease; S.slowOut = false; sfx.slowmo(true); }
+function slowStop() { if (S.slowT > 0) { S.slowT = 0; S.slowOut = false; sfx.slowmo(false); } }
+function slowScale(dt) {
+  if (!(S.slowT > 0)) return 1;
+  S.slowT -= dt; if (S.slowT <= SLOW.ease + 0.05 && !S.slowOut) { S.slowOut = true; sfx.slowmo(false); }
+  if (S.slowT <= 0) { S.slowT = 0; S.slowOut = false; return 1; }
+  const u = Math.min(1, S.slowT / SLOW.ease); // 1 at the start of the ease back, 0 at the end
+  return SLOW.k + (1 - SLOW.k) * (1 - u * u);
 }
 function endMatch() {
   const w = S.scores.blue > S.scores.red ? 'blue' : 'red';
@@ -418,6 +432,11 @@ function respawnLocal(P, x, z, yaw, life) {
 }
 // tag rush: a soft glow around the edge of the screen while your own bubble is up
 let sfxShown = -1;
+let slowShown = 0;
+function slowFx() { // a soft dark vignette while the moment plays out in slow motion
+  const v = S.slowT > 0 ? Math.round(Math.min(1, S.slowT / SLOW.ease) * 20) / 20 : 0;
+  if (v !== slowShown) { slowShown = v; $('slowFx').style.opacity = v; }
+}
 function shieldFx() {
   const me = S.me, v = S.mode === 'game' && me && me.alive && me.shieldT > 0 ? Math.round(Math.min(1, me.shieldT / 0.6) * 20) / 20 : 0;
   if (v === sfxShown) return; const el = $('shieldFx');
@@ -529,7 +548,7 @@ function eliminate(P, killerId, point, how = '') { // how: 'g' when a paint gren
   }, 500 + Math.random() * 500);
 }
 function outLocal(P, K, point, how = '') {
-  if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false; P.shieldT = 0;
+  if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false; P.shieldT = 0; S.lastTagT = T;
   const life = S.round * 1000 + (P.life || 0); if (S.gm === 'rush' && P.backT == null) P.backT = RUSH.back;
   if (P.outR !== life) { P.outR = life; P.outs++; P.credited = false; } // a late snapshot and the tag itself both land here; count it once
   if (K && K !== P && !P.credited) { P.credited = true; K.tags++; }
@@ -999,7 +1018,7 @@ function renderLobby() {
   $('startBtn').disabled = !(S.players.some(p => p.team === 'blue') && S.players.some(p => p.team === 'red'));
 }
 function leaveToMenu() {
-  endCele();
+  endCele(); slowStop();
   if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
@@ -1091,7 +1110,7 @@ for (const b of document.querySelectorAll('.tgl')) b.onclick = () => {
 };
 sfx.setMuted(!settings.sound); renderToggles();
 // time of day: only how it looks, so friends online can each pick their own
-for (const b of $('lookSel').querySelectorAll('button')) b.onclick = () => { settings.look = b.dataset.l; localStorage.setItem('pp_look', settings.look); park.setLook(settings.look); renderSettings(); };
+for (const b of $('lookSel').querySelectorAll('button')) b.onclick = () => { settings.look = b.dataset.l; localStorage.setItem('pp_look', settings.look); park.setLook(settings.look); sfx.night = settings.look === 'night'; renderSettings(); };
 // ---------------- settings screen (from the main menu or the pause screen) ----------------
 function openSettings() {
   setFrom = S.mode === 'game' ? 'pause' : 'menu';
@@ -1732,21 +1751,22 @@ function adaptResolution(raw) {
 function frame() {
   requestAnimationFrame(frame);
   const now = performance.now(), raw = (now - lastNow) / 1000, dt = Math.min(DTMAX, raw); lastNow = now; T += dt;
+  const gdt = S.mode === 'game' ? dt * slowScale(dt) : dt; // game time, slowed for a moment when a round is decided
   adaptResolution(raw);
   padFrame(dt);
   park.update(T); tickFlames(T);
   if (S.mode === 'game') {
     const live = !(S.paused && !S.online);
     if (live) {
-      if (S.host) hostPhases(dt);
+      if (S.host) hostPhases(gdt);
       else if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); }
-      else if (S.phase === 'play') { S.time -= dt; if (S.me && !S.me.alive && S.me.backT > 0) S.me.backT -= dt; }
+      else if (S.phase === 'play') { S.time -= gdt; if (S.me && !S.me.alive && S.me.backT > 0) S.me.backT -= gdt; }
       if (S.gm === 'rush' && S.phase === 'play' && S.time <= 0 && !S.otShown && S.scores.blue === S.scores.red) { S.otShown = true; banner('Next tag wins!', 2); sfx.whistle(); }
-      updateMe(dt); aimAssist();
+      updateMe(gdt); aimAssist();
       // the host flies the bots, and lets anyone who is out drop gently to the ground
-      if (S.host) for (const p of S.players) if (p !== S.me && (p.isBot || !p.alive)) flyStep(p, dt, p.isBot && p.alive && S.phase === 'play' && p.jetWant && flag.holder !== p);
-      paint.update(dt, hitPlayer, onPaint);
-      nades.update(dt, nadeBurst);
+      if (S.host) for (const p of S.players) if (p !== S.me && (p.isBot || !p.alive)) flyStep(p, gdt, p.isBot && p.alive && S.phase === 'play' && p.jetWant && flag.holder !== p);
+      paint.update(gdt, hitPlayer, onPaint);
+      nades.update(gdt, nadeBurst);
     }
     updateNadeWarn(); updateWhiz(dt);
     if (S.online) {
@@ -1757,8 +1777,8 @@ function frame() {
     updateHud(false);
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   if (S.online && S.net && S.mode !== 'menu') heartbeat();
-  updateAvatars(dt); updateShop(dt); updateJetFx(dt); updateCele(dt);
-  shields.update(S.mode === 'game' ? dt : 1, S.mode === 'game' ? S.players : [], (P) => TEAM[P.team].paint); shieldFx();
+  updateAvatars(gdt); updateShop(dt); updateJetFx(gdt); updateCele(dt);
+  shields.update(S.mode === 'game' ? gdt : 1, S.mode === 'game' ? S.players : [], (P) => TEAM[P.team].paint); shieldFx(); slowFx();
   { const live = S.mode === 'game' && S.me && S.me.alive, want = live && S.aiming ? 1 : 0, jw = live && S.me.jet ? 1 : 0, z0 = view.zoom, j0 = view.jet, k0 = view.kill;
     const kw = killCamOn() && S.killCam.t > 0.5 ? S.killCam.z : 0;
     view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5); view.kill = k0 + (kw - k0) * Math.min(1, dt * 3);
