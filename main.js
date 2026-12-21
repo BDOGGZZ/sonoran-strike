@@ -42,7 +42,7 @@ const settings = {
   sens: +(localStorage.getItem('pp_sens') || 1),
   zsens: +(localStorage.getItem('pp_zsens') || 1), fov: +(localStorage.getItem('pp_fov') || 96), // look speed while zoomed in (times normal), and how wide you see (degrees across)
   invert: localStorage.getItem('pp_invert') === '1', lefty: localStorage.getItem('pp_lefty') === '1', bs: +(localStorage.getItem('pp_bs') || 1), // phone buttons: left handed, and their size
-  sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', sunset: localStorage.getItem('pp_sunset') === '1',
+  sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', look: ['day', 'sunset', 'night'].includes(localStorage.getItem('pp_look')) ? localStorage.getItem('pp_look') : localStorage.getItem('pp_sunset') === '1' ? 'sunset' : 'day', // time of day (the old sunset switch carries over)
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
   field: ['classic', 'arena', 'lanes'].includes(localStorage.getItem('pp_fieldpick')) ? localStorage.getItem('pp_fieldpick') : 'mix', // a field you picked, or mix: they take turns
@@ -63,7 +63,7 @@ renderer.autoClear = false;
 const scene = new THREE.Scene();
 const tagScene = new THREE.Scene(); // player name tags, drawn on top of the finished image but still hidden behind walls
 const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 2500); camera.rotation.order = 'YXZ';
-const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer); if (settings.sunset) park.setLook('sunset');
+const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer); if (settings.look !== 'day') park.setLook(settings.look);
 const paint = new Paint(scene, park);
 const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
@@ -1086,10 +1086,12 @@ function buzz(ms) {
 function renderToggles() { for (const b of document.querySelectorAll('.tgl')) { b.classList.toggle('on', !!settings[b.dataset.k]); b.classList.toggle('hidden', b.dataset.k === 'vibe' && !canBuzz); } }
 for (const b of document.querySelectorAll('.tgl')) b.onclick = () => {
   const k = b.dataset.k; settings[k] = !settings[k]; localStorage.setItem('pp_' + k, settings[k] ? '1' : '0');
-  if (k === 'sound') sfx.setMuted(!settings.sound); else if (k === 'sunset') park.setLook(settings.sunset ? 'sunset' : 'day'); else if (k === 'lefty') applyControls(); else if (k === 'vibe') buzz(30);
+  if (k === 'sound') sfx.setMuted(!settings.sound); else if (k === 'lefty') applyControls(); else if (k === 'vibe') buzz(30);
   renderToggles();
 };
 sfx.setMuted(!settings.sound); renderToggles();
+// time of day: only how it looks, so friends online can each pick their own
+for (const b of $('lookSel').querySelectorAll('button')) b.onclick = () => { settings.look = b.dataset.l; localStorage.setItem('pp_look', settings.look); park.setLook(settings.look); renderSettings(); };
 // ---------------- settings screen (from the main menu or the pause screen) ----------------
 function openSettings() {
   setFrom = S.mode === 'game' ? 'pause' : 'menu';
@@ -1103,6 +1105,7 @@ function renderSettings() {
   $('zsens').value = settings.zsens; $('zsensV').textContent = settings.zsens.toFixed(2) + 'x';
   $('fov').value = settings.fov; $('fovV').textContent = settings.fov + '\u00b0';
   for (const b of $('btnSize').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.s === settings.bs);
+  for (const b of $('lookSel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.l === settings.look);
   renderToggles();
 }
 function applyControls() { document.body.classList.toggle('lefty', isTouch && settings.lefty); $('touch').style.setProperty('--bs', settings.bs); }

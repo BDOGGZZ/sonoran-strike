@@ -39,9 +39,15 @@ You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5
 
 Coins and outfits are saved on your device. With **Sign in with Google** turned on (free, see [SIGNIN-SETUP.md](SIGNIN-SETUP.md)), buying needs a Google sign in and everything is saved to your Google account, so it follows you to any phone or computer. [Privacy](privacy.html).
 
-## Sunset
+## Day, sunset and night
 
-Flip the **Sunset** switch on the main menu to play the park at golden hour: a low sun off to the side (so neither team is staring into it), a peach and purple sky, warm clouds, long shadows and glowing lamp posts. It changes right away and is remembered next time. It only changes the look, so friends online can each pick their own.
+Pick the time of day under **Time** in **Settings**:
+
+* **Day:** a clear afternoon with soft clouds.
+* **Sunset:** golden hour, with a low sun off to the side (so neither team is staring into it), a peach and purple sky, warm clouds, long shadows and glowing lamp posts.
+* **Night:** a night game under the lights. Four floodlight towers stand just outside the net and light up the field, the lawn around it falls off into the dark, the hills turn to silhouettes, and a moon hangs low over the red end. The lamp posts by the path glow too.
+
+It changes right away and is remembered next time. It only changes the look, so friends online can each pick their own.
 
 ## Play with friends online
 
@@ -62,7 +68,7 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 
 **Game controller** (Xbox, PlayStation and most Bluetooth pads, on a computer or an Android phone): left stick moves (push it all the way, or click it, to sprint), right stick aims, right trigger shoots, left trigger zooms, A flies, B crouches, X or RB throws the paint grenade, Y opens callouts and Start pauses. In the menus the D-pad or left stick moves a highlight between the buttons, A presses and B goes back. The controller rumbles when you get tagged.
 
-**Settings** (on the main menu and the pause screen): look speed, look speed while zoomed in, field of view, invert up and down, graphics quality, sunset, sound and vibration. On phones you can also pick small, normal or large buttons and switch to a left handed layout, with the fire button on the left and the move stick on the right.
+**Settings** (on the main menu and the pause screen): look speed, look speed while zoomed in, field of view, invert up and down, graphics quality, time of day (day, sunset or night), sound and vibration. On phones you can also pick small, normal or large buttons and switch to a left handed layout, with the fire button on the left and the move stick on the right.
 
 ## Tech
 

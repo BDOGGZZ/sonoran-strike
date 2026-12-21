@@ -4,12 +4,16 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/BufferGeometryUtils.js';
 
-// two looks for the park: a clear afternoon, and a warm sunset with the sun low off to the side (so neither team stares into it)
+// three looks for the park: a clear afternoon, a warm sunset with the sun low off to the side (so neither team stares into
+// it), and a night game under the floodlights, with a moon low in the sky
 export const LOOKS = {
   day: { sun: [-0.45, 0.78, 0.42], sunC: 0xfff1dc, sunI: 2.7, hemiS: 0xcfe3ff, hemiG: 0x5c7a3a, hemiI: 1.05, zen: [0.25, 0.52, 0.88], hor: [0.76, 0.86, 0.96], glow: [1.0, 0.9, 0.75], glowP: 8, glowK: 0.12,
     cloud: [1, 1, 1], ground: [0.62, 0.72, 0.62], envZen: [0.32, 0.55, 0.92], envHor: [0.80, 0.88, 0.97], sunSpot: [1.0, 0.92, 0.8], fog: 0xc2d9f0, env: 0.85, lamp: 0x3a3428 },
   sunset: { sun: [-0.9, 0.3, 0.3], sunC: 0xffb27a, sunI: 2.8, hemiS: 0xffd2bc, hemiG: 0x627042, hemiI: 1.25, zen: [0.24, 0.33, 0.62], hor: [1.0, 0.68, 0.46], glow: [1.0, 0.56, 0.28], glowP: 3, glowK: 0.42,
     cloud: [1.0, 0.8, 0.7], ground: [0.74, 0.62, 0.5], envZen: [0.36, 0.42, 0.68], envHor: [1.0, 0.74, 0.55], sunSpot: [1.0, 0.7, 0.42], fog: 0xe6b9a0, env: 0.75, lamp: 0xffcf8a },
+  // night: the key light is the floodlights, high overhead; the sky's glow is the moon instead of the sun
+  night: { sun: [0.28, 0.9, 0.34], sunC: 0xe8eeff, sunI: 2.25, hemiS: 0x40507c, hemiG: 0x26331c, hemiI: 0.95, zen: [0.02, 0.035, 0.09], hor: [0.11, 0.15, 0.27], glow: [0.62, 0.7, 0.9], glowP: 30, glowK: 0.1,
+    cloud: [0.17, 0.2, 0.3], ground: [0.05, 0.07, 0.06], envZen: [0.1, 0.13, 0.24], envHor: [0.2, 0.24, 0.36], sunSpot: [0.9, 0.93, 1.0], fog: 0x172036, fogNear: 38, fogFar: 340, env: 0.5, lamp: 0xffe6b4, moon: [0.62, 0.3, -0.72], flood: 1 },
 };
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // bunker layouts: one half of the field (the blue side, +z), each mirrored through the middle to the red side.
@@ -113,6 +117,7 @@ export class Park {
     this.buildSkyBunkers();
     this.buildTrees();
     this.buildStaging();
+    this.buildFloods();
     this.buildHills();
     this.mergeStatic();
   }
@@ -158,7 +163,7 @@ export class Park {
   // ---------- light ----------
   buildLights() {
     const s = this.scene;
-    this.sunDir = new THREE.Vector3(-0.45, 0.78, 0.42).normalize();
+    this.sunDir = new THREE.Vector3(-0.45, 0.78, 0.42).normalize(); this.moonDir = new THREE.Vector3(0, 1, 0);
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.7);
     sun.position.copy(this.sunDir).multiplyScalar(80);
     if (this.q !== 'low') {
@@ -198,10 +203,15 @@ export class Park {
     this.sun.color.set(L.sunC); this.sun.intensity = L.sunI;
     this.hemi.color.set(L.hemiS); this.hemi.groundColor.set(L.hemiG); this.hemi.intensity = L.hemiI;
     const u = this.sky.material.uniforms;
+    u.uSun.value = L.moon ? this.moonDir.set(...L.moon).normalize() : this.sunDir;
     u.uZen.value.set(...L.zen); u.uHor.value.set(...L.hor); u.uGlow.value.set(...L.glow); u.uGlowP.value = L.glowP; u.uGlowK.value = L.glowK; u.uCloud.value.set(...L.cloud); u.uGround.value.set(...L.ground);
-    this.scene.fog.color.set(L.fog);
+    this.scene.fog.color.set(L.fog); this.scene.fog.near = L.fogNear || 140; this.scene.fog.far = L.fogFar || 950; // at night the dark closes in
+    if (this.uNight) this.uNight.value = L.flood ? 1 : 0;
+    if (this.hillMat) this.hillMat.color.set(L.flood ? 0x3d5248 : 0x6f8f62);
     const e = this._envDome.material.uniforms; e.uZen.value.set(...L.envZen); e.uHor.value.set(...L.envHor); e.uSpot.value.set(...L.sunSpot);
     if (this.lampMat) this.lampMat.emissive.set(L.lamp);
+    if (this.floodMat) { this.floodMat.emissive.set(L.flood ? 0xffffff : 0x26282c); this.floodMat.emissiveIntensity = L.flood ? 2.2 : 1; }
+    for (const g of this.glows || []) g.visible = !!L.flood;
     if (this.renderer) this.makeEnvironment(this.renderer);
   }
 
@@ -243,16 +253,17 @@ export class Park {
 
   // ---------- ground: lawn with mowing stripes, the turf field and its lines, paths and pads, all drawn smooth in the shader ----------
   buildGround() {
-    const g = new THREE.PlaneGeometry(1600, 1600, 1, 1); g.rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(1600, 1600, 1, 1); g.rotateX(-Math.PI / 2); this.uNight = this.uNight || { value: 0 };
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
     const F = FIELD;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uField = { value: new THREE.Vector2(F.hx, F.hz) };
+      sh.uniforms.uNight = this.uNight; // night: the lawn falls off into the dark away from the floodlit field
       sh.uniforms.uDots = { value: 0 }; // off: the screen pass in comic.js prints the one dot pattern, two at once looked blotchy
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform vec2 uField; uniform float uDots;
+        varying vec3 vW; uniform vec2 uField; uniform float uDots, uNight;
         float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(mix(h21(i), h21(i + vec2(1,0)), u.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), u.x), u.y); }
@@ -292,6 +303,8 @@ export class Park {
           col = mix(col, conc, path);
           float pads = max(aa(sdRect(p - vec2(0.0, uField.y + 6.5), vec2(8.0, 3.2), 0.6)), aa(sdRect(p + vec2(0.0, uField.y + 6.5), vec2(8.0, 3.2), 0.6)));
           col = mix(col, conc * 1.02, pads);
+          float lit = 1.0 - smoothstep(0.0, 26.0, sdRect(p, uField + 3.0, 5.0)); // under the lights: the field and a little around it
+          col *= mix(1.0, mix(0.3, 1.0, lit * lit), uNight);
           diffuseColor.rgb = pow(col, vec3(2.2)); // authored as sRGB colors
         }`)
         .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
@@ -619,12 +632,55 @@ export class Park {
     for (const [x, z] of [[-ox + 1.6, -20], [-ox + 1.6, 20], [ox - 1.6, -20], [ox - 1.6, 20], [-ox + 1.6, 0], [ox - 1.6, 0]]) {
       const p = new THREE.Mesh(lampPole, dark); p.position.set(x, 0, z); p.castShadow = true; this.scene.add(p);
       const h = new THREE.Mesh(lampHead, lampMat); h.position.set(x, 0, z); this.scene.add(h);
+      (this.lampSpots = this.lampSpots || []).push(new THREE.Vector3(x, 4.35, z));
     }
+  }
+
+  // ---------- floodlights: four towers just outside the net, dark by day and blazing at night ----------
+  buildFloods() {
+    const F = FIELD, S = (n) => this.S(n), dark = new THREE.MeshStandardMaterial({ color: 0x30343b, roughness: 0.45, metalness: 0.55 });
+    const floodMat = this.floodMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, emissive: 0x26282c, roughness: 0.25 });
+    // the head is built facing +z, then turned toward the field and tipped down
+    const frame = [new RoundedBoxGeometry(2.7, 1.42, 0.22, 3, 0.06)];
+    const lights = [];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+      const x = -1.0 + c * 0.667, y = -0.34 + r * 0.68;
+      frame.push(new THREE.CylinderGeometry(0.28, 0.28, 0.08, S(40)).rotateX(Math.PI / 2).translate(x, y, 0.13).toNonIndexed()); // a short round hood around each lamp (the rounded box has no index, so neither do these)
+      lights.push(new THREE.CircleGeometry(0.235, S(48)).translate(x, y, 0.175));
+    }
+    const headG = mergeGeometries(frame), lightG = mergeGeometries(lights);
+    const headMat = new THREE.MeshStandardMaterial({ color: 0x41464f, roughness: 0.6, metalness: 0.2 }); // satin, so it never mirrors the dark sky in black patches
+    const glowMap = this.glowTexture();
+    this.glows = [];
+    const glow = (pos, size, color, opacity) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      sp.position.copy(pos); sp.scale.set(size, size, 1); sp.visible = false; sp.renderOrder = 3; this.scene.add(sp); this.glows.push(sp); return sp;
+    };
+    const H = 11;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * (F.hx + 4.6), z = sz * 13;
+      const pole = new THREE.Mesh(mergeGeometries([new THREE.CylinderGeometry(0.13, 0.2, H, S(28)).translate(0, H / 2, 0), new THREE.CylinderGeometry(0.32, 0.36, 0.4, S(28)).translate(0, 0.2, 0)]), dark);
+      pole.position.set(x, 0, z); pole.castShadow = true; this.scene.add(pole);
+      const head = new THREE.Group(); head.position.set(x, H + 0.55, z); head.rotation.order = 'YXZ'; head.rotation.set(0.62, Math.atan2(-x, -z * 0.35), 0);
+      const hm = new THREE.Mesh(headG, headMat); hm.castShadow = true; head.add(hm); head.add(new THREE.Mesh(lightG, floodMat));
+      this.scene.add(head);
+      head.updateMatrixWorld(true);
+      glow(new THREE.Vector3(0, 0, 1.5).applyMatrix4(head.matrixWorld), 7.5, 0xdfe8ff, 0.8); // well out in front, so the tilted frame never pokes through the glow
+    }
+    for (const L of this.lampSpots || []) glow(L, 2.2, 0xffd9a0, 0.7); // the lamp posts by the path glow too
+  }
+  // a soft round glow, brightest in the middle and fading smoothly to nothing at the edge
+  glowTexture() {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(255,255,255,0.7)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.18)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.04)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
 
   // ---------- soft hills on the horizon ----------
   buildHills() {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x6f8f62, roughness: 1 });
+    const mat = this.hillMat = new THREE.MeshStandardMaterial({ color: 0x6f8f62, roughness: 1 });
     const r = rng(99);
     for (let i = 0; i < 14; i++) {
       const a = i / 14 * Math.PI * 2 + r() * 0.3, d = 520 + r() * 160, rad = 120 + r() * 120;
