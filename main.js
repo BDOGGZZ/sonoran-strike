@@ -13,6 +13,7 @@ import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf, dailyRe
 import { Account } from './account.js';
 import { Challenges } from './challenges.js';
 import { Flag, ringOf, enemyOf, RING_R } from './flag.js';
+import { Zone, inZone } from './zone.js';
 import { Grenades, NADE } from './grenade.js';
 import { Pad, BTN, focusables, step as padStep } from './pad.js';
 
@@ -41,7 +42,7 @@ const settings = {
   sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', sunset: localStorage.getItem('pp_sunset') === '1',
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
-  gm: localStorage.getItem('pp_mode') === 'flag' ? 'flag' : 'elim', // game mode: elimination, or center flag
+  gm: ['flag', 'zone'].includes(localStorage.getItem('pp_mode')) ? localStorage.getItem('pp_mode') : 'elim', // game mode: elimination, center flag or hold the zone
 };
 const BOTNAMES = { blue: ['Justin', 'Meg', 'Judah', 'Cohen', 'Ava', 'Leo'], red: ['Tyler', 'Marcus', 'Drew', 'Riley', 'Sam', 'Kai'] };
 const TEAM_SIZE = 5, MAX_HUMANS = 5, WIN_ROUNDS = 3, ROUND_TIME = 150;
@@ -64,6 +65,7 @@ const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
 const puffs = new Puffs(scene, settings.quality);
 const flag = new Flag(scene, park, settings.quality);
+const zone = new Zone(scene);
 const nades = new Grenades(scene, park, settings.quality);
 const ray = new THREE.Raycaster();
 // ink outlines and halftone shading, on every setting; only a GPU that can't draw into a half float image goes without
@@ -86,7 +88,7 @@ const S = {
   players: [], me: null, gm: 'elim', phase: 'idle', phaseT: 0, time: ROUND_TIME, scores: { blue: 0, red: 0 }, round: 0,
   fill: true, paused: false, spec: 0, eye: 1.62, bobT: 0, lastFire: 0, firing: false, sendT: 0, snapT: 0, hudT: 0, pending: null, botN: 1, orbit: 0, ended: false,
 };
-const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir), get flag() { return S.gm === 'flag' && S.mode === 'game' ? flag : null }, nade: (P, x, z) => botNade(P, x, z), get nades() { return nades.list; } };
+const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir), get flag() { return S.gm === 'flag' && S.mode === 'game' ? flag : null }, get zone() { return S.gm === 'zone' && S.mode === 'game' ? zone : null }, nade: (P, x, z) => botNade(P, x, z), get nades() { return nades.list; } };
 
 // ---------------- coins, outfits and the Google account ----------------
 const wallet = new Wallet(), account = new Account(wallet);
@@ -186,7 +188,7 @@ function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if
 function nextField() { let last = ''; try { last = localStorage.getItem('pp_field') || ''; } catch (e) { /* private mode */ } return last === 'classic' ? 'arena' : 'classic'; }
 function setField(f) {
   if (!LAYOUTS[f]) return; S.field = f;
-  if (park.setLayout(f)) { paint.clear(); clearNades(); }
+  if (park.setLayout(f, S.gm === 'zone')) { paint.clear(); clearNades(); } // hold the zone adds a little cover inside the ring
 }
 function startMatch() {
   S.scores = { blue: 0, red: 0 }; S.round = 0; S.ended = false;
@@ -210,7 +212,7 @@ function roundStartLocal() {
   clearNades(); updateNadeHud();
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
-  flag.reset(); flag.setShown(S.gm === 'flag'); S.flagNote = '';
+  flag.reset(); flag.setShown(S.gm === 'flag'); S.flagNote = ''; zone.reset(); zone.setShown(S.gm === 'zone'); S.zoneSeen = null;
   const ft = S.round <= 1 && LAYOUTS[S.field] ? LAYOUTS[S.field].name + ' field' : ''; $('sub').textContent = ft; if (ft) setTimeout(() => { if ($('sub').textContent === ft) $('sub').textContent = ''; }, 3000); // which field, during the countdown
   S.specNote = ''; setSpec(''); banner('Round ' + S.round, 1.4); updateHud(true);
 }
@@ -241,20 +243,21 @@ function showTips() {
   }
   tipsOn = true; el.classList.add('show'); clearTimeout(tipsT); tipsT = setTimeout(hideTips, 9000);
 }
-function endRound(w, by) { // by: whoever hung the flag, in center flag
+function endRound(w, by, how = '') { // by: whoever hung the flag, in center flag; how: 'zone' when a team filled its zone meter
   if (w) S.scores[w]++;
-  if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores, by: by ? by.id : undefined });
+  if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores, by: by ? by.id : undefined, z: how === 'zone' ? 1 : undefined });
   if (w && S.scores[w] >= WIN_ROUNDS) setTimeout(() => { for (const t of ['blue', 'red']) { const B = S.players.filter(o => o.isBot && o.team === t); botSay(B[Math.random() * B.length | 0], 5, 0.8, true); } }, 1100 + Math.random() * 500);
-  roundEndLocal(w, by);
+  roundEndLocal(w, by, how);
   if (w && S.scores[w] >= WIN_ROUNDS) S.phaseT = 1.8; // that was the match: on to the celebration
 }
-function roundEndLocal(w, by) {
+function roundEndLocal(w, by, how = '') {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
   const mine = S.me && w === S.me.team;
   if (by && by === S.me) { earn(PAY.flag); gainXp(XP.flag); ch.event('capture'); }
+  if (how === 'zone') { zone.p[w] = 1; if (mine && inZone(S.me)) { earn(PAY.flag); gainXp(XP.flag); ch.event('zoneWin'); } } // standing in it when it filled
   if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); gainXp(XP.played + (mine ? XP.round : 0)); if (mine && S.me.alive) ch.event('cleanRound'); }
   if (by) flag.drop(ringOf(enemyOf(by.team)).x, 0, ringOf(enemyOf(by.team)).z); // planted in the ring
-  banner(!w ? 'Draw' : by ? (by === S.me ? 'You hung the flag!' : mine ? 'Flag hung! Round won' : TEAM[w].name + ' hung the flag') : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
+  banner(!w ? 'Draw' : how === 'zone' ? (mine ? 'Zone held! Round won' : TEAM[w].name + ' held the zone') : by ? (by === S.me ? 'You hung the flag!' : mine ? 'Flag hung! Round won' : TEAM[w].name + ' hung the flag') : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
   $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name; updateHud(true);
 }
 function endMatch() {
@@ -353,14 +356,19 @@ function showRecord(best) {
   el.append('Record: ' + rec.w + (rec.w === 1 ? ' win' : ' wins') + ' in ' + rec.m + (rec.m === 1 ? ' match' : ' matches') + ', ' + rec.t + (rec.t === 1 ? ' tag' : ' tags') + ' total.');
 }
 function hostPhases(dt) {
-  if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); if (S.phaseT <= 0) { if (S.online) S.net.broadcast({ t: 'go' }); onGo(); if (S.gm === 'flag') { const B = S.players.filter(o => o.isBot); botSay(B[Math.random() * B.length | 0], 2, 0.45); } } }
+  if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); if (S.phaseT <= 0) { if (S.online) S.net.broadcast({ t: 'go' }); onGo(); if (S.gm === 'flag' || S.gm === 'zone') { const B = S.players.filter(o => o.isBot); botSay(B[Math.random() * B.length | 0], 2, 0.45); } } }
   else if (S.phase === 'play') {
     S.time -= dt;
     for (const p of S.players) if (p.brain && p.alive) p.brain.update(dt);
     botWatch(dt);
     if (S.gm === 'flag' && flagTick()) return;
+    if (S.gm === 'zone') { const zw = zone.tick(dt, S.players); if (zw) { endRound(zw, null, 'zone'); return; } }
     const b = aliveOn('blue'), r = aliveOn('red');
-    if (b === 0 || r === 0 || S.time <= 0) endRound(b > r ? 'blue' : r > b ? 'red' : null);
+    if (b === 0 || r === 0 || S.time <= 0) {
+      let w = b > r ? 'blue' : r > b ? 'red' : null;
+      if (S.gm === 'zone' && b && r && Math.abs(zone.p.blue - zone.p.red) > 0.01) w = zone.p.blue > zone.p.red ? 'blue' : 'red'; // out of time: whoever held the zone longer
+      endRound(w);
+    }
   } else if (S.phase === 'roundEnd') {
     S.phaseT -= dt;
     if (S.phaseT <= 0) { if (S.scores.blue >= WIN_ROUNDS || S.scores.red >= WIN_ROUNDS) endMatch(); else startRound(); }
@@ -670,7 +678,7 @@ function hostMsg(from, m) {
       const N = makePlayer(from, name, nr <= nb ? (nr < MAX_HUMANS ? 'red' : 'blue') : (nb < MAX_HUMANS ? 'blue' : 'red'), false);
       N.outfit = decode(m.o); N.lv = Math.max(1, Math.min(99, m.lv | 0)); S.players.push(N);
       if (S.mode === 'game') { N.alive = false; ensureAvatar(N); } else { hostRoster(); placeTeams(); }
-      S.net.send(from, { t: 'welcome', id: from, mode: S.mode, ph: S.phase, r: S.round, sc: S.scores, tm: S.time, f: S.field });
+      S.net.send(from, { t: 'welcome', id: from, mode: S.mode, ph: S.phase, r: S.round, sc: S.scores, tm: S.time, f: S.field, gm: S.gm });
       sendRoster(); toast(name + ' joined');
       break;
     }
@@ -706,7 +714,7 @@ function hostMsg(from, m) {
 }
 function clientMsg(from, m) {
   switch (m.t) {
-    case 'welcome': S.myId = m.id; S.scores = m.sc || S.scores; S.round = m.r || 0; S.pending = m; if (typeof m.f === 'string' && m.mode === 'game') setField(m.f); break;
+    case 'welcome': S.myId = m.id; S.scores = m.sc || S.scores; S.round = m.r || 0; S.pending = m; if (m.gm === 'flag' || m.gm === 'zone') S.gm = m.gm; if (typeof m.f === 'string' && m.mode === 'game') setField(m.f); break;
     case 'roster': applyRoster(m); break;
     case 'start': enterGame(); break;
     case 'round': {
@@ -727,6 +735,7 @@ function clientMsg(from, m) {
         const H = m.fl[0] ? byId(m.fl[0]) : null;
         if (H && flag.holder !== H) flagLocal('take', H); else if (!H && flag.holder) flagLocal('drop', null, +m.fl[1] || 0, +m.fl[2] || 0, +m.fl[3] || 0);
       }
+      if (Array.isArray(m.zn) && S.gm === 'zone' && S.phase === 'play') { zone.p.blue = Math.min(1, Math.max(0, +m.zn[0] || 0)); zone.p.red = Math.min(1, Math.max(0, +m.zn[1] || 0)); zone.owner = ZOWN[m.zn[2] | 0] ?? null; }
       break;
     }
     case 'f': {
@@ -742,7 +751,7 @@ function clientMsg(from, m) {
       nades.throw({ id: 'r' + (nadeN++), owner: P.id, team: P.team, color: TEAM[P.team].paint, o, v, fuse: THREE.MathUtils.clamp(+m.fu || NADE.fuse, 0.4, 3), auth: false });
       sfx.toss(camera.position.distanceTo(o)); break;
     }
-    case 'end': S.scores = m.sc; roundEndLocal(m.w, m.by ? byId(m.by) : null); break;
+    case 'end': S.scores = m.sc; roundEndLocal(m.w, m.by ? byId(m.by) : null, m.z ? 'zone' : ''); break;
     case 'q': showSay(byId(m.id), m.i); break;
     case 'fl': flagLocal(m.e, byId(m.id), +m.x || 0, +m.y || 0, +m.z || 0); break;
     case 'match': S.scores = m.sc; matchEndLocal(m.w); break;
@@ -765,12 +774,13 @@ function applyRoster(m) {
     P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
     if (S.mode !== 'game') P.alive = !!e.alive;
   }
-  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = m.gm === 'flag' ? 'flag' : 'elim'; renderModes();
+  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = m.gm === 'flag' || m.gm === 'zone' ? m.gm : 'elim'; renderModes();
   if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; S.specNote = 'You will join at the start of the next round.'; } }
   if (S.mode === 'lobby') { placeTeams(); renderLobby(); }
   if (S.mode !== 'menu') for (const p of S.players) ensureAvatar(p);
 }
-function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0, +p.y.toFixed(2), p.jet ? 1 : 0]), fl: S.gm === 'flag' ? [flag.holder ? flag.holder.id : '', +flag.x.toFixed(2), +flag.y.toFixed(2), +flag.z.toFixed(2)] : undefined }); }
+function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0, +p.y.toFixed(2), p.jet ? 1 : 0]), fl: S.gm === 'flag' ? [flag.holder ? flag.holder.id : '', +flag.x.toFixed(2), +flag.y.toFixed(2), +flag.z.toFixed(2)] : undefined, zn: S.gm === 'zone' ? [+zone.p.blue.toFixed(3), +zone.p.red.toFixed(3), ZOWN.indexOf(zone.owner)] : undefined }); }
+const ZOWN = [null, 'blue', 'red', 'both'];
 
 // ---------------- screens ----------------
 const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end'];
@@ -792,13 +802,14 @@ function addFeed(K, P) {
 }
 // ---------------- quick chat (online games): preset callouts only, so there is nothing to moderate ----------------
 const QUICK = ['Nice shot!', 'Cover me!', 'Go for the flag!', 'Behind you!', 'Thanks!', 'Good game!'];
+const qText = (i) => (i === 2 && S.gm === 'zone' ? 'Take the zone!' : QUICK[i]); // the plan line fits the mode
 const TEAM_ONLY = new Set([1, 2, 3]); // plans stay with your own team; the friendly ones go to everybody
 let talkOpen = false, talkIdx = [], lastSay = 0; const bubbles = [];
 function toggleTalk(on = !talkOpen) {
   talkOpen = !!on && S.mode === 'game';
   if (talkOpen) {
-    const m = $('talkMenu'); m.textContent = ''; talkIdx = QUICK.map((q, i) => i).filter(i => i !== 2 || S.gm === 'flag');
-    talkIdx.forEach((i, n) => { const b = document.createElement('button'); b.className = 'qBtn glass'; b.dataset.i = i; if (!isTouch) { const k = document.createElement('kbd'); k.textContent = String(n + 1); b.appendChild(k); } b.append(QUICK[i]); b.onclick = () => say(i); m.appendChild(b); });
+    const m = $('talkMenu'); m.textContent = ''; talkIdx = QUICK.map((q, i) => i).filter(i => i !== 2 || S.gm === 'flag' || S.gm === 'zone');
+    talkIdx.forEach((i, n) => { const b = document.createElement('button'); b.className = 'qBtn glass'; b.dataset.i = i; if (!isTouch) { const k = document.createElement('kbd'); k.textContent = String(n + 1); b.appendChild(k); } b.append(qText(i)); b.onclick = () => say(i); m.appendChild(b); });
   }
   $('talkMenu').classList.toggle('hidden', !talkOpen); $('talkBtn').classList.toggle('on', talkOpen);
   if (!talkOpen) for (const b of $('talkMenu').children) b.classList.remove('padSel');
@@ -838,6 +849,9 @@ function botHeard(P, i) {
   if (i === 2 && S.gm === 'flag' && S.phase === 'play' && flag && !flag.holder && mates.length) {
     const B = mates.sort((a, b) => near2(a, flag) - near2(b, flag))[0]; B.brain.calledT = 8;
   }
+  if (i === 2 && S.gm === 'zone' && S.phase === 'play' && mates.length) { // "Take the zone!": the closest bot that is not already in it heads in
+    const C = { x: 0, z: 0 }, B = mates.filter(o => o.brain.state !== 'zone').sort((a, b) => near2(a, C) - near2(b, C))[0]; if (B) B.brain.calledT = 8;
+  }
 }
 // "Behind you!": a bot that can see an enemy creeping up behind a real teammate warns them
 function botWatch(dt) {
@@ -859,12 +873,12 @@ function showSay(P, i) {
   if (!P || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
   if (TEAM_ONLY.has(i) && S.me && P.team !== S.me.team) return;
   const f = $('feed'), d = document.createElement('div'), b = document.createElement('b'); d.className = 'say';
-  b.className = P.team === 'red' ? 'red' : 'blue'; b.textContent = P.name; d.append(b, ' ' + QUICK[i]);
+  b.className = P.team === 'red' ? 'red' : 'blue'; b.textContent = P.name; d.append(b, ' ' + qText(i));
   f.prepend(d); while (f.children.length > 4) f.lastChild.remove(); setTimeout(() => d.remove(), 5000);
   sfx.click();
   if (P === S.me) return; // a speech bubble over everyone else's head for a moment
   for (const o of bubbles.filter(o => o.P === P)) { o.el.remove(); bubbles.splice(bubbles.indexOf(o), 1); }
-  const el = document.createElement('div'); el.className = 'bubble ' + (P.team === 'red' ? 'red' : 'blue'); el.textContent = QUICK[i]; $('hud').appendChild(el);
+  const el = document.createElement('div'); el.className = 'bubble ' + (P.team === 'red' ? 'red' : 'blue'); el.textContent = qText(i); $('hud').appendChild(el);
   bubbles.push({ P, el, t: 2.8 });
 }
 const bubV = new THREE.Vector3();
@@ -899,7 +913,7 @@ function showLobby() {
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.host) { hostRoster(); placeTeams(); sendRoster(); } else placeTeams();
   for (const p of S.players) ensureAvatar(p);
-  flag.setShown(false); renderLobby(); renderModes();
+  flag.setShown(false); zone.setShown(false); renderLobby(); renderModes();
 }
 function renderLobby() {
   $('roomCode').textContent = S.net ? S.net.code : '----';
@@ -919,7 +933,7 @@ function leaveToMenu() {
   if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
-  paint.clear(); puffs.clear(); clearNades(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges(); flag.setShown(false); renderModes();
+  paint.clear(); puffs.clear(); clearNades(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges(); flag.setShown(false); zone.setShown(false); renderModes();
 }
 function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false; toggleTalk(false);
   $('pauseTitle').textContent = S.online ? 'Scores' : 'Paused'; $('resumeBtn').textContent = S.online ? 'Back to the game' : 'Resume'; // online the match keeps going
@@ -962,7 +976,7 @@ for (const b of $('botLevel').querySelectorAll('button')) {
 function renderModes() {
   const cur = S.mode === 'lobby' ? S.gm : settings.gm;
   for (const id of ['modeSel', 'lobbyMode']) for (const o of $(id).querySelectorAll('button')) { o.classList.toggle('on', o.dataset.m === cur); o.disabled = id === 'lobbyMode' && !S.host; }
-  const tip = cur === 'flag' ? 'Center flag: carry the middle flag to their ring, or tag everyone' : 'Elimination: tag the whole other team to win a round';
+  const tip = cur === 'flag' ? 'Center flag: carry the middle flag to their ring, or tag everyone' : cur === 'zone' ? 'Hold the zone: keep the middle ring to yourselves until your meter fills, or tag everyone' : 'Elimination: tag the whole other team to win a round';
   $('modeSel').title = tip; $('lobbyMode').title = tip;
 }
 for (const id of ['modeSel', 'lobbyMode']) for (const b of $(id).querySelectorAll('button')) b.onclick = () => {
@@ -1523,22 +1537,38 @@ function updateHud(force) {
 }
 
 // ---------------- center flag on screen: a marker that points to the flag (or where to take it) and a short note ----------------
-const objV = new THREE.Vector3(); let objKey = '', jetOff = false;
+const objV = new THREE.Vector3(); let objKey = '', jetOff = false, zoneBarOn = false; const zbShown = { blue: -1, red: -1, o: '' };
+// the zone meters under the score: blue fills from the left, red from the right, and the side holding the zone lights up
+function zoneHud() {
+  for (const t of ['blue', 'red']) { const v = Math.round(zone.p[t] * 200) / 200; if (v !== zbShown[t]) { zbShown[t] = v; $(t === 'blue' ? 'zbBlue' : 'zbRed').firstChild.style.transform = 'scaleX(' + v + ')'; } }
+  const o = zone.owner || ''; if (o !== zbShown.o) { zbShown.o = o; $('zbBlue').classList.toggle('hold', o === 'blue'); $('zbRed').classList.toggle('hold', o === 'red'); $('zoneBar').classList.toggle('both', o === 'both'); }
+}
 function updateObjective() {
-  const on = S.gm === 'flag' && S.mode === 'game' && (S.phase === 'countdown' || S.phase === 'play') && !S.paused;
+  const on = (S.gm === 'flag' || S.gm === 'zone') && S.mode === 'game' && (S.phase === 'countdown' || S.phase === 'play') && !S.paused;
   const mark = $('objMark'), noteEl = $('flagNote');
-  const mineFlag = on && S.me && flag.holder === S.me;
+  const mineFlag = on && S.gm === 'flag' && S.me && flag.holder === S.me;
   if (mineFlag !== jetOff) { jetOff = mineFlag; $('jetBtn').classList.toggle('off', jetOff); }
+  const zb = S.gm === 'zone' && S.mode === 'game' && S.phase !== 'matchEnd' && !S.paused; if (zb !== zoneBarOn) { zoneBarOn = zb; $('zoneBar').classList.toggle('hidden', !zb); }
+  if (zb) zoneHud();
   if (!on) { if (objKey !== 'off') { objKey = 'off'; mark.classList.add('hidden'); noteEl.classList.add('hidden'); } return; }
   const H = flag.holder, me = S.me, myTeam = me ? me.team : 'blue';
   let col, note, tx, ty, tz;
-  if (H === me && me) { const r = ringOf(enemyOf(myTeam)); tx = r.x; ty = 0.6; tz = r.z; col = enemyOf(myTeam); note = 'Take it to the ' + TEAM[col].name.toLowerCase() + ' ring'; }
+  if (S.gm === 'zone') {
+    const o = zone.owner, inMe = inZone(me), foe = enemyOf(myTeam);
+    if (o !== S.zoneSeen) { S.zoneSeen = o; if (S.phase === 'play' && (o === 'blue' || o === 'red')) sfx.flag(o === myTeam); } // a cue whenever a team takes it over
+    tx = 0; ty = 2.2; tz = 0;
+    if (S.phase === 'countdown') { col = 'flag'; note = 'Hold the middle zone to fill your meter'; }
+    else if (!o) { col = 'flag'; note = 'Take the zone!'; }
+    else if (o === 'both') { col = 'flag'; note = inMe ? 'Contested! Clear them out' : 'The zone is contested. Get in there!'; }
+    else if (o === myTeam) { col = o; note = inMe ? 'You hold the zone. Stay in it!' : TEAM[o].name + ' holds the zone. Cover them!'; }
+    else { col = o; note = zone.p[foe] > 0.75 ? TEAM[o].name + ' has almost won the zone!' : TEAM[o].name + ' is taking the zone. Stop them!'; }
+  } else if (H === me && me) { const r = ringOf(enemyOf(myTeam)); tx = r.x; ty = 0.6; tz = r.z; col = enemyOf(myTeam); note = 'Take it to the ' + TEAM[col].name.toLowerCase() + ' ring'; }
   else if (H) { tx = H.rx ?? H.x; ty = (H.ry ?? H.y ?? 0) + 2.5; tz = H.rz ?? H.z; col = H.team; note = H.team === myTeam ? TEAM[H.team].name + ' has the flag. Cover them!' : TEAM[H.team].name + ' has the flag. Stop them!'; if (H.team === myTeam) ty += 0.2; }
   else { tx = flag.x; ty = flag.y + 3.3; tz = flag.z; col = 'flag'; note = flag.home ? 'Grab the flag. Take it to the ' + TEAM[enemyOf(myTeam)].name.toLowerCase() + ' ring' : 'The flag is down. Grab it!'; }
   const key = col + note + S.phase;
   if (key !== objKey) {
     objKey = key; mark.classList.toggle('hidden', S.phase !== 'play'); noteEl.classList.remove('hidden'); // no marker over the countdown
-    mark.dataset.c = col; noteEl.dataset.c = col; noteEl.textContent = note;
+    mark.dataset.c = col; mark.dataset.k = S.gm; noteEl.dataset.c = col; noteEl.textContent = note;
   }
   // put the marker over the target, or on the edge of the screen pointing the way when it is out of view
   objV.set(tx, ty, tz).project(camera);
@@ -1613,7 +1643,7 @@ function frame() {
     view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5); view.kill = k0 + (kw - k0) * Math.min(1, dt * 3);
     if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4 || Math.abs(view.kill - k0) > 1e-4) applyFov(); }
   updateCamera(dt);
-  flag.update(T, S.me); if (S.mode === 'game') updateObjective(); updateBubbles(dt);
+  flag.update(T, S.me); zone.update(T); if (S.mode === 'game') updateObjective(); updateBubbles(dt);
   const showVM = (S.mode === 'game' && S.me && S.me.alive && S.phase !== 'matchEnd') || (shop.open && shop.slot === 'gun');
   if (showVM && S.mode === 'game') vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.grounded ? S.me.speed || 0 : 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BALL } from './marker.js';
 import { ringOf, enemyOf } from './flag.js';
 import { NADE } from './grenade.js';
+import { inZone, ZONE } from './zone.js';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
 export const eyeY = (p) => (p.y || 0) + (p.crouch ? 1.02 : 1.58); // y: how high their feet are (jetpacks, or standing on a bunker)
@@ -21,7 +22,7 @@ export class Bot {
     this.mem = null; this.underFire = 0; this.recoverT = 0; this.boredT = 0;
     this.hopT = 0; this.hopCD = 3 + Math.random() * 5; this.P.jetWant = false;
     this.flagT = 0.3 + Math.random() * 0.4; this.chase = null; this.waitDrop = 3 + Math.random() * 4;
-    this.nadeCD = 6 + Math.random() * 10; this.dodge = null; this.calledT = 0;
+    this.nadeCD = 6 + Math.random() * 10; this.dodge = null; this.calledT = 0; this.zoneT = 0.3 + Math.random() * 0.5; this.zoneSpot = null;
     this.pickSpot(true);
   }
   // choose a bunker to run to: at breakout one in our lane on our half, later one further forward
@@ -37,7 +38,7 @@ export class Bot {
       else {
         const cur = this.spot ? -this.spot.z * f : -P.z * f, d = Math.hypot(s.x - P.x, s.z - P.z);
         if (own > cur - 2 || d > 13 || own < -18) continue;
-        score = -d * 0.4 - Math.abs(s.x - P.x) * 0.25 + (cur - own) * 0.3 + Math.random() * 2;
+        score = -d * 0.4 - Math.abs(s.x - P.x) * 0.25 + (cur - own) * 0.3 + Math.random() * 2 - (this.g.zone ? Math.hypot(s.x, s.z) * 0.25 : 0); // hold the zone: cover around the middle
       }
       if (score > bs) { bs = score; best = s; }
     }
@@ -103,14 +104,43 @@ export class Bot {
       if (chasers.includes(P)) { this.chase = H; this.startHunt(); this.retargetT = 0; }
     }
   }
+  // hold the zone: one bot goes in to start with, more when the other team has it. Whenever one goes down the team waits
+  // a few seconds before sending the next, so they don't run in one at a time to be tagged. The rest fight from cover around it
+  zoneThink(Z) {
+    const P = this.P, mates = this.g.players.filter(o => o.alive && o.team === P.team && o.brain), foe = P.team === 'blue' ? 'red' : 'blue';
+    const behind = Z.p[foe] > Z.p[P.team] + 0.1, theirs = Z.owner === foe || Z.owner === 'both';
+    const n = Math.min(mates.length, behind && Z.p[foe] > 0.55 ? 3 : behind || theirs ? 2 : 1), called = this.calledT > 0;
+    const crew = mates.filter(o => o.brain.state === 'zone');
+    if (this.state !== 'zone') {
+      if (crew.length >= n + (called ? 1 : 0) || (Z.clock < (Z.sendT[P.team] || 0) && !called)) return;
+      const d = (o) => Math.hypot(o.x, o.z) - (o.brain.calledT > 0 ? 60 : 0);
+      if (mates.filter(o => o.brain.state !== 'zone').sort((a, b) => d(a) - d(b))[0] !== P) return; // the closest one goes
+      Z.sendT[P.team] = Z.clock + 4 + Math.random() * 3;
+      this.state = 'zone'; this.huntT = 0; this.detour = null; this.lastD = 1e9; this.spot = null; this.chase = null; this.zoneSpot = null;
+    } else if (crew.length > n + 1 && crew.sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0] === P && !called) { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); return; }
+    // a place behind one of the bunkers in the ring, on the side away from trouble and not where a teammate already is;
+    // with all of those taken, somewhere else around the middle bunker
+    const others = crew.filter(o => o !== P && o.brain.zoneSpot).map(o => o.brain.zoneSpot);
+    let q = null, qd = 1e9;
+    for (const s of this.g.park.coverSpots) {
+      if (Math.hypot(s.x, s.z) > ZONE.r - 0.6) continue;
+      const c = this.coverPos(s); if (Math.hypot(c.x, c.z) > ZONE.r - 0.35 || others.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 1.1)) continue;
+      const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < qd) { qd = d; q = c; }
+    }
+    if (!q) {
+      const th = this.threat(), tl = Math.hypot(th.x, th.z) || 1, i = Math.max(0, crew.indexOf(P)), k = Math.max(crew.length, 1);
+      const a = Math.atan2(-th.z / tl, -th.x / tl) + (i - (k - 1) / 2) * 0.8; q = this.reach(Math.cos(a) * 2.45, Math.sin(a) * 2.45);
+    }
+    if (!this.zoneSpot || Math.hypot(q.x - this.zoneSpot.x, q.z - this.zoneSpot.z) > 1.2) { this.zoneSpot = q; this.lastD = 1e9; }
+  }
   canSee(o) {
     const P = this.P; tmpA.set(P.x, eyeY(P), P.z); tmpB.set(o.x, chestY(o), o.z);
     if (tmpA.distanceTo(tmpB) > 44) return false;
     return !this.g.park.blocked(tmpA, tmpB);
   }
   findEnemy() {
-    let best = null, bd = 1e9; const H = this.g.flag && this.g.flag.holder;
-    for (const o of this.g.players) { if (!o.alive || o.team === this.P.team) continue; const d = Math.hypot(o.x - this.P.x, o.z - this.P.z) * (o === H ? 0.7 : 1); if (d < bd && this.canSee(o)) { bd = d; best = o; } } // a flag carrier comes first
+    let best = null, bd = 1e9; const H = this.g.flag && this.g.flag.holder, Z = this.g.zone;
+    for (const o of this.g.players) { if (!o.alive || o.team === this.P.team) continue; const d = Math.hypot(o.x - this.P.x, o.z - this.P.z) * (o === H || (Z && inZone(o)) ? 0.7 : 1); if (d < bd && this.canSee(o)) { bd = d; best = o; } } // a flag carrier comes first
     return best;
   }
   faceTo(x, z) { this.P.yaw = Math.atan2(-(x - this.P.x), -(z - this.P.z)); }
@@ -187,7 +217,7 @@ export class Bot {
     }
     // someone we just lost sight of, hiding behind a bunker in range: lob a paint grenade at them
     this.nadeCD -= dt;
-    if (this.nadeCD <= 0 && P.nades > 0 && (this.state === 'hide' || this.state === 'peek' || this.state === 'hunt' || this.state === 'move')) {
+    if (this.nadeCD <= 0 && P.nades > 0 && (this.state === 'hide' || this.state === 'peek' || this.state === 'hunt' || this.state === 'move' || this.state === 'zone')) {
       this.nadeCD = 1.4 + Math.random() * 1.4;
       // the target: someone who just ducked out of sight, or someone dug in behind cover in a long standoff
       const m = this.mem, E = this.enemy;
@@ -280,6 +310,20 @@ export class Bot {
         this.huntT = (this.huntT || 0) + dt;
         const far = Math.hypot(F.x - P.x, F.z - P.z) > 8;
         if (this.state === 'getflag' && (this.huntT > 18 || (arrived && F.holder !== P && this.huntT > 4) || (this.underFire > 1.2 && far && Math.random() < 0.5))) { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
+      }
+    }
+    const Z = this.g.zone;
+    if (Z) {
+      this.zoneT -= dt; if (this.calledT > 0) this.calledT -= dt;
+      if (this.zoneT <= 0) { this.zoneT = 0.5 + Math.random() * 0.3; this.zoneThink(Z); }
+      if (this.state === 'zone' && this.zoneSpot) {
+        const far = Math.hypot(this.zoneSpot.x - P.x, this.zoneSpot.z - P.z), arrived = this.moveTo(dt, this.zoneSpot.x, this.zoneSpot.z, far > 5 ? 5.2 : far > 1 ? 3.6 : 2.2);
+        const shooting = this.enemy && this.seeT > react && Math.hypot(this.enemy.x - P.x, this.enemy.z - P.z) < 26;
+        if (shooting) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, !arrived); }
+        else { const th = this.threat(); this.faceTo(th.x, th.z); }
+        // tucked in behind the middle bunker once there; up for a moment every so often to look over it
+        this.peekT = (this.peekT || 0) - dt; if (this.peekT < -2.2) this.peekT = 0.9 + Math.random() * 0.8;
+        P.crouch = arrived && (this.underFire > 0 || (!shooting && this.peekT <= 0));
       }
     }
     this.g.park.collide(P, 0.32);

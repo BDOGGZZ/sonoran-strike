@@ -25,7 +25,7 @@ export const LAYOUTS = {
     ['tomb', -4.0, 15.0, 0, 'yellow'], ['tomb', 14.0, 17.5, 0, 'white'],
     ['brick', -2.8, 21.8, 0, 'yellow'], ['brick', 2.8, 21.8, 0, 'yellow'],
     ['can', -11.8, 1.0, 0, 'yellow'],
-  ] },
+  ], zone: [['brick', 3.3, 0, 0, 'white']] }, // zone: extra cover inside the ring, only for Hold the zone
   // arena: a busier middle and an open snake lane on the far side, so fights happen in new places
   arena: { name: 'Arena', half: [
     ['cake', 0, 0, 0, 'yellow', true],
@@ -37,7 +37,7 @@ export const LAYOUTS = {
     ['brick', -8.6, 15.6, 0, 'yellow'], ['tomb', 7.8, 18.6, 0, 'yellow'], ['dorito', -14.0, 19.2, 0.4, 'white'],
     ['brick', -1.2, 18.8, 0, 'teal'],
     ['can', -4.6, 21.6, 0, 'black'], ['can', 4.6, 21.6, 0, 'black'],
-  ] },
+  ], zone: [['can', 2.9, 0.6, 0, 'teal']] },
 };
 export const FIELD = { hx: 17, hz: 26 }; // half size of the playing field inside the net (meters)
 export const TEAM = {
@@ -390,16 +390,16 @@ export class Park {
     this.setLayout('classic');
   }
   // lay out the ground bunkers (again): the old set comes off the field, with everything walking, paint and bots use
-  setLayout(name) {
+  setLayout(name, zone = false) {
     if (!LAYOUTS[name]) name = 'classic';
-    if (this.layout === name) return false;
+    const key = name + (zone ? '+zone' : ''); if (this.layout === key) return false;
     for (const m of this.bunkers) { this.scene.remove(m); if (m.userData.own) m.geometry.dispose(); }
     const gone = new Set(this.bunkerHits);
     for (let i = this.hitMeshes.length - 1; i >= 0; i--) if (gone.has(this.hitMeshes[i])) { if (this.hitMeshes[i].userData.own) this.hitMeshes[i].geometry.dispose(); this.hitMeshes.splice(i, 1); }
     for (let i = this.colliders.length - 1; i >= 0; i--) if (this.colliders[i].bunker) this.colliders.splice(i, 1);
     this.coverSpots.length = 0; this.bunkers = []; this.bunkerHits = [];
     const { G, H, mats, shapeInfo } = this, list = [];
-    for (const [type, x, z, ry, col, single] of LAYOUTS[name].half) { list.push([type, x, z, ry, col]); if (!single) list.push([type, -x, -z, ry + Math.PI, col]); }
+    for (const [type, x, z, ry, col, single] of [...LAYOUTS[name].half, ...(zone ? LAYOUTS[name].zone || [] : [])]) { list.push([type, x, z, ry, col]); if (!single) list.push([type, -x, -z, ry + Math.PI, col]); }
     for (const [type, x, z, ry, col] of list) {
       if (type === 'snake') { this.addSnake(x, z, ry, mats[col]); continue; }
       const m = new THREE.Mesh(G[type], mats[col]); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m);
@@ -411,7 +411,7 @@ export class Park {
       this.coverSpots.push({ x, z, r: rad, h: col2.h, type });
       this.bunkers.push(m);
     }
-    this.layout = name; return true;
+    this.layout = key; return true;
   }
   // ---------- sky bunkers: tethered inflatables floating over the field, to fly around, hide behind and land on ----------
   buildSkyBunkers() {
