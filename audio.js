@@ -41,6 +41,12 @@ export class Sfx {
     const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(36, t + 0.28);
     this.env(g, t, 0.004, 0.8 * v, 0.32); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.4);
   }
+  // a paint firework at the end of a match: a soft pop, then a little crackle as it spreads
+  firework(dist = 0) {
+    if (!this.ctx) return; const t = this.ctx.currentTime, v = this.vol(dist * 0.5) * 0.7;
+    this.noiseHit(t, 'lowpass', 700, 0.8, 0.6 * v, 0.22);
+    for (let i = 0; i < 6; i++) this.noiseHit(t + 0.12 + Math.random() * 0.45, 'highpass', 3200 + Math.random() * 2500, 1.2, 0.12 * v, 0.03);
+  }
   splat(dist = 0) { if (!this.ctx) return; const t = this.ctx.currentTime, v = this.vol(dist); this.noiseHit(t, 'lowpass', 900 + Math.random() * 400, 0.8, 0.35 * v, 0.09); }
   tagged() { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'lowpass', 700, 0.9, 0.9, 0.16); this.noiseHit(t, 'bandpass', 2400, 2, 0.3, 0.05); }
   hitConfirm() { if (!this.ctx) return; const t = this.ctx.currentTime; for (const [f, d] of [[880, 0], [1320, 0.07]]) { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; this.env(g, t + d, 0.005, 0.18, 0.12); o.connect(g).connect(this.out); o.start(t + d); o.stop(t + d + 0.2); } }

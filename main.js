@@ -246,6 +246,7 @@ function endRound(w, by) { // by: whoever hung the flag, in center flag
   if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores, by: by ? by.id : undefined });
   if (w && S.scores[w] >= WIN_ROUNDS) setTimeout(() => { for (const t of ['blue', 'red']) { const B = S.players.filter(o => o.isBot && o.team === t); botSay(B[Math.random() * B.length | 0], 5, 0.8, true); } }, 1100 + Math.random() * 500);
   roundEndLocal(w, by);
+  if (w && S.scores[w] >= WIN_ROUNDS) S.phaseT = 1.8; // that was the match: on to the celebration
 }
 function roundEndLocal(w, by) {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
@@ -277,7 +278,62 @@ function matchEndLocal(w) {
   $('menuBtn').textContent = S.online ? 'Leave' : 'Main menu';
   renderBoard($('endBoard')); showRecord(best);
   $('endShopBtn').classList.toggle('hidden', S.online); // spend what you just won (solo games; online, the host's lobby comes next)
-  $('feed').textContent = ''; show('end'); $('sub').textContent = ''; setSpec('');
+  $('feed').textContent = ''; $('sub').textContent = ''; setSpec('');
+  startCele(w, won);
+}
+// the end of a match: the camera swings out to circle the winners while they hop on their jetpacks and
+// paint fireworks burst in their color, then the results slide in. A tap, click or button skips ahead
+const CELE_SECS = 3.4;
+function startCele(w, won) {
+  endKillCam(); toggleTalk(false);
+  const team = S.players.filter(o => o.team === w), live = team.filter(o => o.alive);
+  const hero = [...(live.length ? live : team)].sort(rank)[0] || S.me;
+  S.cele = { w, t: 0, hero, a0: (hero ? hero.ryaw : 0) + Math.PI * 0.85, fw: 0.25, n: 0, shown: false };
+  $('hud').classList.add('cine'); $('touch').classList.add('hidden'); celeAvatar(true);
+  banner(S.me ? (won ? 'Victory!' : 'Defeat') : TEAM[w].name + ' team wins!', CELE_SECS - 0.4);
+  $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name;
+}
+function celeShow() { const C = S.cele; if (!C || C.shown) return false; C.shown = true; $('sub').textContent = ''; banner('', 0.01); show('end'); return true; }
+function celeSkip() { return S.mode === 'game' && S.phase === 'matchEnd' && !!S.cele && !S.cele.shown && celeShow(); }
+function endCele() { S.cele = null; $('hud').classList.remove('cine'); celeAvatar(false); }
+// you have no body of your own in first person: for the celebration you get one, so the camera can show you too
+function celeAvatar(on) {
+  const P = S.me; if (!P) return;
+  if (on && !P.avatar) {
+    P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed, outfit: P.outfit }, settings.quality);
+    P.avatar.setOut(!P.alive); P.avatar.group.visible = P.alive;
+    P.rx = P.x; P.rz = P.z; P.ry = P.y; P.ryaw = P.yaw; scene.add(P.avatar.group); tagScene.add(P.avatar.label);
+  } else if (!on && P.avatar) { P.avatar.dispose(); P.avatar = null; }
+}
+const celeP = new THREE.Vector3(), celeC = new THREE.Color(), celeW = new THREE.Color(0xffffff);
+function updateCele(dt) {
+  const C = S.cele; if (!C || S.mode !== 'game' || S.phase !== 'matchEnd') return;
+  C.t += dt; if (!C.shown && C.t >= CELE_SECS) celeShow();
+  // fireworks: quick at first, then now and then behind the results, for a while
+  C.fw -= dt; if (C.fw > 0 || C.t > 14) return;
+  C.fw = C.t < CELE_SECS ? 0.38 + Math.random() * 0.22 : 1.1 + Math.random() * 0.8; C.n++;
+  // somewhere behind the winners as the camera sees them, up in the sky over the field
+  const H = C.hero, hx = H ? H.rx : 0, hz = H ? H.rz : 0; let bx = hx - camera.position.x, bz = hz - camera.position.z; const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl;
+  const back = 5 + Math.random() * 8, side = (Math.random() - 0.5) * 12;
+  celeP.set(hx + bx * back - bz * side, 4.8 + Math.random() * 3.2, hz + bz * back + bx * side);
+  celeC.setHex(TEAM[C.w].paint); const alt = C.n % 3 === 0 ? celeW : celeC;
+  for (let i = 0; i < 22; i++) { // a ball of paint clouds flying out
+    const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = 6 + Math.random() * 2.2;
+    puffs.emit(celeP, Math.cos(th) * s * sp, u * sp * 0.8, Math.sin(th) * s * sp, 0.5, 1.2, i % 4 === 0 ? alt : celeC);
+  }
+  puffs.emit(celeP, 0, 0, 0, 0.9, 0.3, celeW); // the flash in the middle
+  if (C.t < CELE_SECS + 1) sfx.firework(camera.position.distanceTo(celeP));
+}
+function celeCamera(dt) {
+  const C = S.cele, H = C.hero; if (!H) return false;
+  const ang = C.a0 + C.t * 0.24, R = 4.9;
+  specA.set(H.rx, H.ry + 1.4, H.rz); tmpV.set(H.rx + Math.sin(ang) * R, H.ry + 1.7, H.rz + Math.cos(ang) * R); // a low camera, looking up a little: a hero shot
+  specD.subVectors(tmpV, specA); const len = specD.length(); specD.divideScalar(len); ray.set(specA, specD); ray.far = len + 0.3;
+  const hit = ray.intersectObjects(park.hitMeshes, false)[0];
+  if (hit) { const k = Math.max(1.2, hit.distance - 0.35); tmpV.copy(specA).addScaledVector(specD, k); tmpV.y += 0.9 * (1 - k / len); } // a bunker in the way: slide in and rise over it
+  if (C.t < 0.06) camera.position.copy(tmpV); else camera.position.lerp(tmpV, Math.min(1, dt * 4));
+  camera.lookAt(H.rx, H.ry + 2.35, H.rz); // the winner sits low in the frame, with the sky (and the fireworks) above
+  return true;
 }
 // your record across matches: kept with your coins, so it follows your Google account when sign in is on
 // counts the match once: your record, then the daily challenges it moved along
@@ -829,6 +885,7 @@ function goFullscreen() {
 }
 function lockPointer() { if (!isTouch && S.mode === 'game') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } }
 function enterGame() {
+  endCele();
   S.mode = 'game'; S.paused = false; S.ended = false; hideScreens(); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
   $('talkBtn').classList.remove('hidden'); toggleTalk(false); $('nadeKey').classList.toggle('hidden', isTouch); updateNadeHud();
   if (S.me) vm.setTeam(TEAM[S.me.team], S.me.outfit.gun);
@@ -836,6 +893,7 @@ function enterGame() {
   S.phase = 'idle'; updateHud(true);
 }
 function showLobby() {
+  endCele();
   S.mode = 'lobby'; S.phase = 'idle'; S.paused = false; document.exitPointerLock?.();
   $('hud').classList.add('hidden'); show('lobby'); paint.clear(); clearNades();
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
@@ -857,6 +915,7 @@ function renderLobby() {
   $('startBtn').disabled = !(S.players.some(p => p.team === 'blue') && S.players.some(p => p.team === 'red'));
 }
 function leaveToMenu() {
+  endCele();
   if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
@@ -1148,6 +1207,7 @@ const keys = {};
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
+  if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && celeSkip()) { e.preventDefault(); return; }
   if (e.code === 'Space' && S.mode === 'game') e.preventDefault(); // Space is the jetpack, never a page scroll or a button press
   if (S.mode === 'game' && (e.code === 'KeyC' || e.code === 'ControlLeft') && S.me && S.me.alive) { S.me.crouch = !S.me.crouch; }
   if (S.mode === 'game' && e.code === 'KeyT') toggleTalk();
@@ -1156,7 +1216,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 canvas.addEventListener('mousedown', (e) => {
-  if (S.mode !== 'game' || isTouch) return;
+  if (S.mode !== 'game' || isTouch || celeSkip()) return;
   if (document.pointerLockElement !== canvas) { if (!S.paused && !S.ended) lockPointer(); return; }
   if (e.button === 0) { if (S.me && !S.me.alive) nextSpec(); else S.firing = true; }
   if (e.button === 2) S.aiming = true;
@@ -1177,6 +1237,7 @@ function touchLook(dx, dy) { // small moves stay precise, quick swipes turn furt
   S.me.yaw -= dx * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - dy * k, -1.4, 1.4); S.lookDX = dx * 2; S.lookDY = dy * 2;
 }
 function onTouchStart(e) {
+  if (celeSkip()) { e.preventDefault(); return; }
   if (S.mode !== 'game' || S.paused || S.ended) return;
   for (const t of e.changedTouches) {
     const el = document.elementFromPoint(t.clientX, t.clientY);
@@ -1246,6 +1307,7 @@ function padFrame(dt) {
   const screen = SCREENS.map(id => $(id)).find(e => !e.classList.contains('hidden'));
   if (screen) { padMenu(screen, dt); return; }
   padMark(null);
+  if (S.mode === 'game' && S.phase === 'matchEnd') { if (pad.hit(BTN.A) || pad.hit(BTN.B) || pad.hit(BTN.START)) { pad.eat(BTN.A); celeSkip(); } return; }
   if (S.mode !== 'game' || !S.me) return;
   if (pad.hit(BTN.START) || pad.hit(BTN.BACK)) { pause(); return; }
   const P = S.me;
@@ -1339,6 +1401,7 @@ function aimAssist() {
 }
 function updateCamera(dt) {
   const P = S.me;
+  if (S.mode === 'game' && S.phase === 'matchEnd' && S.cele && celeCamera(dt)) { S.specT = null; setSpec(''); return; }
   const outNow = S.mode === 'game' && !!P && !P.alive; if (outNow !== S.wasOut) { S.wasOut = outNow; $('touch').classList.toggle('out', outNow); }
   S.specT = null;
   if (S.mode === 'game' && P && P.alive) {
@@ -1388,9 +1451,11 @@ function updateAvatars(dt) {
     P.rx += (P.x - P.rx) * k; P.rz += (P.z - P.rz) * k; P.ry += (P.y - P.ry) * k;
     let dy = P.yaw - P.ryaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.ryaw += dy * Math.min(1, dt * 12);
     const sp = Math.hypot(P.rx - ox, P.rz - oz) / Math.max(dt, 1e-4);
-    const fl = park.floorAt(P.rx, P.rz, P.ry + 0.05, 0.32), jet = P.jet && P.alive, air = jet || P.ry - fl > 0.12;
-    P.avatar.update(dt, { x: P.rx, y: P.ry, z: P.rz, yaw: P.ryaw, pitch: P.pitch, crouch: P.crouch, speed: sp, air, jet });
-    if (jet && P.avatar.group.visible) exhaust(P, dt, P.avatar.nozzles(nozA)[(P.puffN = (P.puffN || 0) + 1) & 1], P.ry - fl);
+    let hop = 0, hj = false;
+    if (S.cele && S.phase === 'matchEnd' && P.alive && P.team === S.cele.w) { const ph = T * 3.1 + (P.seed % 7); hop = Math.max(0, Math.sin(ph)) * 0.6; hj = hop > 0.03 && Math.cos(ph) > 0; } // celebrating
+    const fl = park.floorAt(P.rx, P.rz, P.ry + 0.05, 0.32), jet = (P.jet && P.alive) || hj, air = jet || P.ry + hop - fl > 0.12;
+    P.avatar.update(dt, { x: P.rx, y: P.ry + hop, z: P.rz, yaw: P.ryaw, pitch: P.pitch, crouch: P.crouch && !hop, speed: hop ? 0 : sp, air, jet });
+    if (jet && P.avatar.group.visible) exhaust(P, dt, P.avatar.nozzles(nozA)[(P.puffN = (P.puffN || 0) + 1) & 1], P.ry + hop - fl);
     placeTag(P);
   }
   declutterTags();
@@ -1412,6 +1477,7 @@ function placeTag(P) {
   // teammates always show their name; an enemy's name only shows while you can actually see them,
   // so a tag floating over a bunker never gives away someone hiding behind it
   let want = P.alive && P !== S.specT ? 1 : 0;
+  if (S.cele && S.phase === 'matchEnd') want = P === S.cele.hero ? 1 : 0; // the celebration: only the winner's name
   const mine = S.me ? S.me.team : null;
   if (want && S.mode === 'game' && mine && P.team !== mine && !(killCamOn() && S.killCam.K === P)) { // whoever just tagged you always shows
     tagA.copy(camera.position); tagB.set(P.rx, eyeY(P), P.rz);
@@ -1541,14 +1607,14 @@ function frame() {
     updateHud(false);
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   if (S.online && S.net && S.mode !== 'menu') heartbeat();
-  updateAvatars(dt); updateShop(dt); updateJetFx(dt);
+  updateAvatars(dt); updateShop(dt); updateJetFx(dt); updateCele(dt);
   { const live = S.mode === 'game' && S.me && S.me.alive, want = live && S.aiming ? 1 : 0, jw = live && S.me.jet ? 1 : 0, z0 = view.zoom, j0 = view.jet, k0 = view.kill;
     const kw = killCamOn() && S.killCam.t > 0.5 ? S.killCam.z : 0;
     view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5); view.kill = k0 + (kw - k0) * Math.min(1, dt * 3);
     if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4 || Math.abs(view.kill - k0) > 1e-4) applyFov(); }
   updateCamera(dt);
   flag.update(T, S.me); if (S.mode === 'game') updateObjective(); updateBubbles(dt);
-  const showVM = (S.mode === 'game' && S.me && S.me.alive) || (shop.open && shop.slot === 'gun');
+  const showVM = (S.mode === 'game' && S.me && S.me.alive && S.phase !== 'matchEnd') || (shop.open && shop.slot === 'gun');
   if (showVM && S.mode === 'game') vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.grounded ? S.me.speed || 0 : 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;
   if (comic) comic.render(scene, camera); else { renderer.clear(); renderer.render(scene, camera); }

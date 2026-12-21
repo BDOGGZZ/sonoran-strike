@@ -19,7 +19,7 @@ When you get tagged, your view turns to whoever got you (zooming in a little if 
 * **Elimination:** one hit and you're out. Tag the whole other team to win the round.
 * **Center flag:** the classic tournament format. A flag waits on the middle bunker. Grab it and carry it into the ring behind the other team's start line to win the round (tagging everyone still works too). The flag is too heavy to fly with, so your jetpack is off while you carry it, and if you get tagged it drops right where you fell. A marker on screen always points to the flag, or to the ring once you have it, and bots play the mode properly: one runs for the flag, the carrier heads for the ring, and the closest two chase down an enemy carrier.
 
-Pick the mode on the main menu, or in the lobby when you host an online game. The first team to win 3 rounds wins the match.
+Pick the mode on the main menu, or in the lobby when you host an online game. The first team to win 3 rounds wins the match. When it's over, the camera swings out to the winning team's best player while the winners hop on their jetpacks and paint fireworks burst overhead in their color; then the results come up (tap, click or press a button to skip ahead).
 
 ## Fields
 
