@@ -26,6 +26,13 @@ export class Sfx {
     const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.06);
     this.env(g, t, 0.002, 0.45 * v, 0.07); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.1);
   }
+  // paint flying past your head: a quick falling hiss
+  whiz() {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    const s = this.ctx.createBufferSource(); s.buffer = this.noise; const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 4;
+    f.frequency.setValueAtTime(3400, t); f.frequency.exponentialRampToValueAtTime(900, t + 0.14);
+    const g = this.ctx.createGain(); this.env(g, t, 0.02, 0.22, 0.13); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 0.5); s.stop(t + 0.2);
+  }
   // a paint grenade: a soft lob, then a deep wet whump
   toss(dist = 0) { if (!this.ctx) return; const t = this.ctx.currentTime, v = this.vol(dist); this.noiseHit(t, 'highpass', 5200, 0.8, 0.12 * v, 0.02); this.noiseHit(t + 0.03, 'bandpass', 700, 0.7, 0.16 * v, 0.16); }
   boom(dist = 0) {

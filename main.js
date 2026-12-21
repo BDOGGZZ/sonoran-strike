@@ -311,6 +311,7 @@ function segSeg(p1, q1, p2, q2) { // closest approach between two segments: squa
   return { d2: cx * cx + cy * cy + cz * cz, s };
 }
 function hitPlayer(ball, p0, p1) {
+  nearMiss(ball, p0, p1);
   let best = null; const len = p0.distanceTo(p1), R = 0.27 + BALL.radius;
   for (const P of S.players) {
     if (!P.alive || P.id === ball.owner) continue;
@@ -322,6 +323,26 @@ function hitPlayer(ball, p0, p1) {
     if (r.d2 < R * R && (!best || r.s * len < best.dist)) { const pt = p0.clone().lerp(p1, r.s); best = { player: P, dist: r.s * len, point: pt, normal: new THREE.Vector3(pt.x - x, 0, pt.z - z).normalize() }; }
   }
   return best;
+}
+// paint flying close past you: a whizz, and a red arc around the crosshair that points back at whoever fired it
+const whizzes = [];
+function nearMiss(ball, p0, p1) {
+  const me = S.me; if (!me || !me.alive || ball.whiz || ball.team === me.team || S.mode !== 'game') return;
+  qa.set(me.x, (me.y || 0) + 0.3, me.z); qb.set(me.x, eyeY(me) + 0.15, me.z);
+  if (segSeg(p0, p1, qa, qb).d2 > 1.25 * 1.25) return;
+  ball.whiz = true; const K = byId(ball.owner); if (!K) return;
+  sfx.whiz(); let w = whizzes.find(o => o.K === K);
+  if (!w) { if (whizzes.length >= 4) { whizzes[0].el.remove(); whizzes.shift(); } const el = document.createElement('div'); el.className = 'whiz'; $('hud').appendChild(el); w = { K, el }; whizzes.push(w); }
+  w.t = 1.3; w.x = K.rx ?? K.x; w.z = K.rz ?? K.z;
+}
+function updateWhiz(dt) {
+  const me = S.me;
+  for (let i = whizzes.length - 1; i >= 0; i--) {
+    const w = whizzes[i]; w.t -= dt;
+    if (w.t <= 0 || !me || !me.alive || S.mode !== 'game') { w.el.remove(); whizzes.splice(i, 1); continue; }
+    const dx = w.x - me.x, dz = w.z - me.z, a = Math.atan2(dx * Math.cos(me.yaw) - dz * Math.sin(me.yaw), -dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw));
+    w.el.style.transform = 'rotate(' + a.toFixed(3) + 'rad)'; w.el.style.opacity = Math.min(1, w.t * 1.6).toFixed(2);
+  }
 }
 function onPaint(kind, ball, hit) {
   const d = camera.position.distanceTo(hit.point);
@@ -1341,7 +1362,7 @@ function frame() {
       paint.update(dt, hitPlayer, onPaint);
       nades.update(dt, nadeBurst);
     }
-    updateNadeWarn();
+    updateNadeWarn(); updateWhiz(dt);
     if (S.online) {
       S.sendT -= dt; S.snapT -= dt;
       if (S.host && S.snapT <= 0) { S.snapT = 1 / 15; hostSnapshot(); }
