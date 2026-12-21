@@ -188,7 +188,7 @@ export class Park {
     const F = FIELD;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uField = { value: new THREE.Vector2(F.hx, F.hz) };
-      sh.uniforms.uDots = { value: this.q === 'low' ? 0 : 0.3 };
+      sh.uniforms.uDots = { value: 0 }; // off: the screen pass in comic.js prints the one dot pattern, two at once looked blotchy
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>

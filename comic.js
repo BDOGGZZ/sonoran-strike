@@ -29,15 +29,25 @@ void main() {
   float edge = smoothstep(0.035, 0.1, bend);
   edge *= 1.0 - smoothstep(55.0, 140.0, z); // fade lines out far away, where they would only clutter
   if (z > uFar * 0.9) edge = 0.0;
-  // halftone: dots grow in the shadows, on a 45 degree screen grid
-  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  float dark = smoothstep(0.1, 0.015, lum) * uHalftone * (1.0 - smoothstep(45.0, 110.0, z));
-  vec2 g = gl_FragCoord.xy / uDot; g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * g;
+  // halftone: round dots in the shadows, on a 45 degree screen grid, the way comics are printed.
+  // Each dot gets one shade, averaged around the middle of its cell, so every dot is a clean circle
+  // (no blotches from grass texture) and dots stay apart (no checkerboard on black objects).
+  const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+  float lum = dot(col, LUM);
+  vec2 g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * (gl_FragCoord.xy / uDot);
   vec2 cell = fract(g) - 0.5; float dist = length(cell);
-  float r = sqrt(dark) * 0.5;
-  float aa = fwidth(dist) * 1.2 + 0.001;
-  float dotm = (1.0 - smoothstep(r - aa, r + aa, dist)) * step(0.02, dark);
-  col *= 1.0 - 0.42 * dotm;
+  float aa = fwidth(dist) * 0.9 + 0.001;
+  if (lum < 0.14 && uHalftone > 0.0) { // bright pixels (most of the screen) skip the extra lookups
+    vec2 cpx = mat2(0.7071, 0.7071, -0.7071, 0.7071) * (floor(g) + 0.5) * uDot; // the cell's middle, in pixels
+    vec2 o = vec2(uDot * 0.3) / uRes, cuv = cpx / uRes;
+    float lc = 0.25 * (dot(textureLod(tColor, cuv + o, 0.0).rgb, LUM) + dot(textureLod(tColor, cuv - o, 0.0).rgb, LUM)
+                     + dot(textureLod(tColor, cuv + vec2(o.x, -o.y), 0.0).rgb, LUM) + dot(textureLod(tColor, cuv - vec2(o.x, -o.y), 0.0).rgb, LUM));
+    float dark = smoothstep(0.075, 0.018, lc) * uHalftone * (1.0 - smoothstep(40.0, 100.0, z));
+    dark = floor(dark * 4.0 + 0.5) / 4.0; // a few even sizes, so neighbouring dots match
+    float r = sqrt(dark) * 0.36; // never wide enough to touch the next dot
+    float dotm = (1.0 - smoothstep(r - aa, r + aa, dist)) * step(0.3, dark); // no lone specks where the shade is borderline
+    col *= 1.0 - 0.38 * dotm;
+  }
   // ink: a very dark blue-black reads richer than pure black
   col = mix(col, vec3(0.006, 0.008, 0.014), clamp(edge, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
@@ -64,7 +74,7 @@ export class Comic {
   setSize(w, h, pr) {
     const W = Math.max(1, Math.round(w * pr)), H = Math.max(1, Math.round(h * pr));
     this.rt.setSize(W, H); this.mat.uniforms.uRes.value.set(W, H);
-    this.mat.uniforms.uLine.value = Math.max(1, pr * 0.95); this.mat.uniforms.uDot.value = Math.max(5, 4.6 * pr);
+    this.mat.uniforms.uLine.value = Math.max(1, pr * 0.95); this.mat.uniforms.uDot.value = Math.max(6.5, 5.5 * pr); // dots about 6 screen points apart: big enough to read as print, not grain
   }
   render(scene, camera) {
     const r = this.renderer;
