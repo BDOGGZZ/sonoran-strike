@@ -17,6 +17,8 @@ export const FLAMES = {
   toxic: [[0.95, 1.0, 0.85], [0.55, 1.0, 0.25], [0.12, 0.7, 0.1]],
   purple: [[1.0, 0.9, 1.0], [0.82, 0.45, 1.0], [0.5, 0.15, 0.9]],
   rainbow: [[1.0, 1.0, 1.0], [1.0, 0.4, 0.4], [0.4, 0.4, 1.0]],
+  pink: [[1.0, 0.93, 0.97], [1.0, 0.45, 0.76], [0.86, 0.14, 0.52]],
+  golden: [[1.0, 1.0, 0.86], [1.0, 0.84, 0.3], [0.86, 0.52, 0.04]],
 };
 const flameMats = {};
 function flameFor(style) {
@@ -149,6 +151,26 @@ function headwear(id, B, SH, PL, L, S) {
     PL.add(new THREE.SphereGeometry(0.165, S(48), S(32)), 0xe2e2e0, T(0, HY + 0.005, -0.008));
     L.add(new THREE.SphereGeometry(0.1675, S(48), S(16), Math.PI / 2 - 0.95, 1.9, Math.PI * 0.3, Math.PI * 0.3), 0xffffff, T(0, HY + 0.005, -0.008));
     SH.add(new THREE.TorusGeometry(0.098, 0.026, 12, S(40)).rotateX(Math.PI / 2), 0x8a8a8a, T(0, HY - 0.135, 0));
+  } else if (id === 'party') { // a striped party cone at a jaunty angle, with a pom on the tip
+    const M = T(0.035, HY + 0.08, -0.01, -0.12, 0, -0.24), at = (g) => g.applyMatrix4(M);
+    B.add(at(new THREE.ConeGeometry(0.074, 0.21, S(40)).translate(0, 0.105, 0)), 0xdcdcdc);
+    for (const y of [0.045, 0.1, 0.152]) { const r = 0.074 * (1 - y / 0.21) + 0.004; B.add(at(new THREE.TorusGeometry(r, 0.0085, 8, S(32)).rotateX(Math.PI / 2).translate(0, y, 0)), 0x2a2a2a); }
+    B.add(at(new THREE.SphereGeometry(0.03, S(20), S(14)).translate(0, 0.215, 0)), 0xf0f0f0);
+  } else if (id === 'headphones') { // big studio headphones: a padded band over the top and a cup on each ear
+    B.add(new THREE.TorusGeometry(0.128, 0.014, 10, S(48), Math.PI), 0x2a2a2a, T(0, HY + 0.004, -0.006, 0, 0, 0, 1, 1.06, 1));
+    for (const sd of [-1, 1]) {
+      SH.add(new THREE.CylinderGeometry(0.052, 0.052, 0.042, S(32)).rotateZ(Math.PI / 2), 0x3a3a3a, T(sd * 0.12, HY - 0.008, -0.006));
+      PL.add(new THREE.CylinderGeometry(0.04, 0.04, 0.012, S(28)).rotateZ(Math.PI / 2), 0xe2e2e2, T(sd * 0.145, HY - 0.008, -0.006));
+    }
+  } else if (id === 'tophat') { // a tall dark top hat with a light band, tipped back a touch
+    const M = T(0, HY + 0.075, -0.004, -0.1, 0, 0, 1, 1, 1.08);
+    const crown = [[0.098, 0], [0.093, 0.06], [0.092, 0.15], [0.097, 0.2], [0.09, 0.21], [0.0, 0.21]].map(([r, y]) => new THREE.Vector2(r, y));
+    B.add(new THREE.LatheGeometry(crown, S(48)), 0x2b2b2b, M);
+    const brim = [[0.094, 0.004], [0.15, 0.0], [0.166, 0.008], [0.168, 0.018], [0.152, 0.016], [0.094, 0.018]].map(([r, y]) => new THREE.Vector2(r, y));
+    B.add(new THREE.LatheGeometry(brim, S(56)), 0x2b2b2b, M);
+    B.add(new THREE.TorusGeometry(0.0965, 0.011, 8, S(48)).rotateX(Math.PI / 2).translate(0, 0.032, 0), 0xd4d4d4, M);
+  } else if (id === 'halo') { // a bright ring floating over the head
+    SH.add(new THREE.TorusGeometry(0.088, 0.015, 12, S(48)).rotateX(Math.PI / 2), 0xf4f4f4, T(0, HY + 0.22, -0.01, 0.2, 0, 0));
   } else if (id === 'crown') {
     const band = [[0.106, 0], [0.12, 0], [0.122, 0.05], [0.106, 0.05], [0.106, 0]].map(([r, y]) => new THREE.Vector2(r, y));
     SH.add(new THREE.LatheGeometry(band, S(48)), 0xc0c0c0, T(0, HY + 0.07, 0, 0, 0, 0, 1, 1, 1.06));
@@ -177,6 +199,14 @@ function bodywear(id, B, SH, PL, S, prof) {
     torso(chest.slice(3), -0.32, 0.64, 0xeeeeee, 1.014, 0.672); // white shirt front
     for (const sd of [-1, 1]) B.add(new THREE.ConeGeometry(0.024, 0.045, S(14)).rotateZ(sd * Math.PI / 2), 0x151515, T(sd * 0.024, 0.522, 0.09));
     B.add(new THREE.SphereGeometry(0.013, 12, 8), 0x151515, T(0, 0.522, 0.094));
+  } else if (id === 'scarf') { // a thick knit scarf around the neck, one end hanging down the front
+    B.add(new THREE.TorusGeometry(0.074, 0.03, 12, S(40)).rotateX(Math.PI / 2), 0xd2d2d2, T(0, 0.535, -0.004, 0.22, 0, 0, 1.18, 1, 1.02));
+    B.add(new RoundedBoxGeometry(0.066, 0.17, 0.024, 3, 0.011), 0xd2d2d2, T(0.062, 0.445, 0.128, -0.3, 0, 0.1));
+    for (const y of [0.395, 0.415]) B.add(new RoundedBoxGeometry(0.068, 0.009, 0.026, 2, 0.004), 0x2a2a2a, T(0.067, y, 0.143, -0.3, 0, 0.1));
+  } else if (id === 'sash') { // a champion's sash from one shoulder across to the other hip, with a medal on the front
+    B.add(new THREE.TorusGeometry(0.204, 0.025, 10, S(56)).rotateX(Math.PI / 2), 0xdadada, T(0, 0.33, 0, 0, 0, 0.62, 1, 1, 0.7));
+    SH.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, S(28)).rotateX(Math.PI / 2), 0xbdbdbd, T(0.0, 0.33, 0.148));
+    SH.add(new THREE.TorusGeometry(0.03, 0.006, 8, S(28)), 0x8a8a8a, T(0.0, 0.33, 0.152));
   } else if (id === 'armor') {
     for (const sd of [-1, 1]) SH.add(top(0.098, 0.55), 0xa8a8a8, T(sd * 0.2, 0.455, 0, 0, 0, -sd * 0.35, 1, 0.8, 1));
     SH.add(new RoundedBoxGeometry(0.26, 0.2, 0.05, 4, 0.02), 0xa0a0a0, T(0, 0.36, 0.118));
@@ -221,7 +251,7 @@ export class Avatar {
       // neck, head, head wrap
       B.add(new THREE.CylinderGeometry(0.048, 0.056, 0.09, S(24)), skin, T(0, 0.585, 0));
       B.add(new THREE.SphereGeometry(0.105, S(40), S(28)), skin, T(0, 0.69, 0, 0, 0, 0, 1, 1.08, 1.05));
-      if (fit.head === 'wrap' || fit.head === 'crown') {
+      if (['wrap', 'crown', 'party', 'headphones', 'tophat', 'halo'].includes(fit.head)) {
         B.add(new THREE.SphereGeometry(0.1115, S(40), S(16), 0, Math.PI * 2, 0, Math.PI * 0.42), wrap, T(0, 0.697, -0.003, 0, 0, 0, 1, 1.08, 1.05));
         B.add(new THREE.CapsuleGeometry(0.014, 0.06, 4, 12), wrap, T(0.02, 0.69, -0.115, 0.5, 0, 0.3));
       }

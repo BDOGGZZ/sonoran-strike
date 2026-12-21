@@ -11,18 +11,24 @@ export const ITEMS = {
   head: [
     { id: 'wrap', name: 'Head Wrap', price: 0 },
     { id: 'cap', name: 'Backwards Cap', price: 150 },
+    { id: 'party', name: 'Party Hat', price: 180 },
     { id: 'beanie', name: 'Pom Beanie', price: 200 },
     { id: 'mohawk', name: 'Spiky Mohawk', price: 250 },
+    { id: 'headphones', name: 'Headphones', price: 300 },
     { id: 'cowboy', name: 'Cowboy Hat', price: 350 },
     { id: 'viking', name: 'Viking Helmet', price: 450 },
+    { id: 'tophat', name: 'Top Hat', price: 550 },
     { id: 'astro', name: 'Astro Helmet', price: 600 },
+    { id: 'halo', name: 'Halo', price: 800 },
     { id: 'crown', name: 'Crown', price: 900 },
   ],
   body: [
     { id: 'jersey', name: 'Team Jersey', price: 0 },
     { id: 'stripes', name: 'Racing Stripes', price: 200 },
+    { id: 'scarf', name: 'Scarf', price: 250 },
     { id: 'hoodie', name: 'Hoodie', price: 300 },
     { id: 'vest', name: 'Tactical Vest', price: 400 },
+    { id: 'sash', name: 'Champion Sash', price: 450 },
     { id: 'tux', name: 'Tuxedo', price: 500 },
     { id: 'armor', name: 'Robot Armor', price: 750 },
   ],
@@ -31,13 +37,17 @@ export const ITEMS = {
     { id: 'blue', name: 'Blue Flame', price: 150 },
     { id: 'toxic', name: 'Toxic Green', price: 200 },
     { id: 'purple', name: 'Purple Haze', price: 250 },
+    { id: 'pink', name: 'Bubblegum', price: 250 },
+    { id: 'golden', name: 'Golden', price: 450 },
     { id: 'rainbow', name: 'Rainbow', price: 600 },
   ],
   gun: [
     { id: 'team', name: 'Team Colors', price: 0 },
     { id: 'stealth', name: 'Stealth', price: 250 },
     { id: 'pearl', name: 'Pearl', price: 350 },
+    { id: 'neon', name: 'Neon', price: 400 },
     { id: 'chrome', name: 'Chrome', price: 500 },
+    { id: 'copper', name: 'Copper', price: 650 },
     { id: 'gold', name: 'Gold', price: 900 },
   ],
 };
@@ -48,6 +58,8 @@ export const MARKER_LOOKS = {
   stealth: { body: [0.075, 0.1, 0.3, 0.6], barrel: [0.05, 0.08, 0.35, 0.5], tank: [0.07, 0.08, 0.2, 0.62], accent: [0.56, 0.9, 0.3, 0.3] },
   pearl: { body: [0.9, 0.12, 0.05, 0.2, null, 1], barrel: [0.12, 0.3, 0.5, 0.32], tank: [0.84, 0.1, 0.05, 0.25, null, 1], accent: [0.5, 0.75, 0.5, 0.3] },
   chrome: { body: [0.93, 0.05, 0.78, 0.14], barrel: [0.8, 0.04, 0.8, 0.16], tank: [0.88, 0.05, 0.78, 0.14], accent: [0.5, 0.75, 0.5, 0.3] },
+  neon: { body: [0.55, 1, 0.05, 0.24, 0.24, 1], barrel: [0.06, 0.05, 0.4, 0.35, 0.24], tank: [0.07, 0.05, 0.3, 0.4, 0.24], accent: [0.6, 1, 0.05, 0.2, 0.24] }, // lime green with black parts, on either team
+  copper: { body: [0.48, 0.62, 1, 0.24, 0.055], barrel: [0.08, 0.1, 0.5, 0.3], tank: [0.42, 0.58, 1, 0.26, 0.05], accent: [0.62, 0.7, 1, 0.18, 0.065] },
   gold: { body: [0.62, 0.9, 1, 0.2, 0.118], barrel: [0.08, 0.1, 0.5, 0.3], tank: [0.5, 0.85, 1, 0.24, 0.11], accent: [0.74, 0.95, 1, 0.16, 0.13] },
 };
 export const DEFAULT = { head: 'wrap', body: 'jersey', jet: 'classic', gun: 'team' };
