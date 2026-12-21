@@ -29,13 +29,13 @@ export const LAYOUTS = {
   // arena: a busier middle and an open snake lane on the far side, so fights happen in new places
   arena: { name: 'Arena', half: [
     ['cake', 0, 0, 0, 'yellow', true],
-    ['brick', -5.2, 3.2, 0.5, 'white'], ['brick', 6.2, 2.6, -0.4, 'teal'],
+    ['brick', -4.9, 1.9, 0.5, 'white'], ['brick', 6.2, 2.6, -0.4, 'teal'],
     ['pin', 0, 7.6, 0, 'black'], ['pin', 9.6, 8.6, 0, 'white'], ['pin', -12.2, 11.2, 0, 'white'],
     ['tomb', -9.4, 3.8, 0.2, 'black'], ['dorito', 10.6, 5.2, -0.3, 'yellow'],
     ['snake', 15.0, 12.8, 0, 'black'],
     ['can', -3.6, 12.6, 0, 'yellow'], ['can', 4.1, 13.6, 0, 'white'],
     ['brick', -8.6, 15.6, 0, 'yellow'], ['tomb', 7.8, 18.6, 0, 'yellow'], ['dorito', -14.0, 19.2, 0.4, 'white'],
-    ['brick', 0, 18.2, 0, 'teal'],
+    ['brick', -1.2, 18.8, 0, 'teal'],
     ['can', -4.6, 21.6, 0, 'black'], ['can', 4.6, 21.6, 0, 'black'],
   ] },
 };
