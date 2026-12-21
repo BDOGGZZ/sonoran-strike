@@ -12,6 +12,7 @@ import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf, dailyRe
 import { Account } from './account.js';
 import { Challenges } from './challenges.js';
 import { Flag, ringOf, enemyOf, RING_R } from './flag.js';
+import { Grenades, NADE } from './grenade.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
@@ -47,6 +48,7 @@ const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
 const puffs = new Puffs(scene, settings.quality);
 const flag = new Flag(scene, park, settings.quality);
+const nades = new Grenades(scene, park, settings.quality);
 const ray = new THREE.Raycaster();
 // ink outlines and halftone shading, on every setting; only a GPU that can't draw into a half float image goes without
 const comic = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Comic(renderer, settings.quality) : null;
@@ -68,7 +70,7 @@ const S = {
   players: [], me: null, gm: 'elim', phase: 'idle', phaseT: 0, time: ROUND_TIME, scores: { blue: 0, red: 0 }, round: 0,
   fill: true, paused: false, spec: 0, eye: 1.62, bobT: 0, lastFire: 0, firing: false, sendT: 0, snapT: 0, hudT: 0, pending: null, botN: 1, orbit: 0, ended: false,
 };
-const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir), get flag() { return S.gm === 'flag' && S.mode === 'game' ? flag : null } };
+const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir), get flag() { return S.gm === 'flag' && S.mode === 'game' ? flag : null }, nade: (P, x, z) => botNade(P, x, z), get nades() { return nades.list; } };
 
 // ---------------- coins, outfits and the Google account ----------------
 const wallet = new Wallet(), account = new Account(wallet);
@@ -164,7 +166,8 @@ function roundStartLocal() {
   if (S.round <= 1) S.matchCoins = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
   if (S.round <= 1) { S.statsDone = false; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
-  for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
+  for (const p of S.players) { p.alive = true; p.nades = NADE.perRound; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
+  clearNades(); updateNadeHud();
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
   flag.reset(); flag.setShown(S.gm === 'flag'); S.flagNote = '';
@@ -184,14 +187,15 @@ function showTips() {
     const r = (id) => $(id).getBoundingClientRect();
     const st = r('stick'), fi = r('fireBtn'), je = r('jetBtn'), cr = r('crouchBtn'), ai = r('aimBtn');
     add('<b>Move</b> with your left thumb', st.left + st.width / 2, st.top - 12, -30, -100);
-    add('<b>Drag</b> anywhere here to aim', innerWidth * 0.66, innerHeight * 0.36, -50, -50);
+    const nb = r('nadeBtn'); add('<b>Drag</b> on this side to aim', nb.left - 26, nb.top + nb.height / 2, -100, -50); // beside the top button, clear of the others
     add('<b>Hold</b> to shoot', fi.left + fi.width / 2, fi.top + fi.height / 2, -50, -50); // right on the button: the buttons around it leave no room beside it
     add('<b>Hold</b> to fly', je.left - 10, je.top + je.height / 2, -100, -50);
     add('Crouch', cr.left - 10, cr.top + cr.height / 2, -100, -50);
     add('Zoom', ai.left + ai.width / 2, ai.top - 10, -50, -100);
+    add('Grenade', nb.left + nb.width / 2, nb.top - 10, -50, -100);
   } else {
     const card = document.createElement('div'); card.className = 'tipCard';
-    for (const [k, v] of [['WASD', 'move'], ['Shift', 'sprint'], ['Mouse', 'aim'], ['Click', 'shoot'], ['Right click', 'zoom'], ['Space', 'jetpack'], ['C', 'crouch'], ['Esc', 'pause and scores']]) { const a = document.createElement('b'); a.textContent = k; const b = document.createElement('span'); b.textContent = v; card.append(a, b); }
+    for (const [k, v] of [['WASD', 'move'], ['Shift', 'sprint'], ['Mouse', 'aim'], ['Click', 'shoot'], ['Right click', 'zoom'], ['Space', 'jetpack'], ['C', 'crouch'], ['G', 'paint grenade'], ['Esc', 'pause and scores']]) { const a = document.createElement('b'); a.textContent = k; const b = document.createElement('span'); b.textContent = v; card.append(a, b); }
     el.appendChild(card);
   }
   tipsOn = true; el.classList.add('show'); clearTimeout(tipsT); tipsT = setTimeout(hideTips, 9000);
@@ -326,12 +330,12 @@ function onPaint(kind, ball, hit) {
   if (ball.auth && P.team !== ball.team) eliminate(P, ball.owner, hit.point);
   else paint.burst(hit.point, hit.normal, ball.color, 6);
 }
-function eliminate(P, killerId, point) {
+function eliminate(P, killerId, point, how = '') { // how: 'g' when a paint grenade did it
   if (!P.alive || S.phase !== 'play') return;
-  if (S.online) S.net.broadcast({ t: 'out', id: P.id, by: killerId, p: [+point.x.toFixed(2), +point.y.toFixed(2), +point.z.toFixed(2)] });
-  outLocal(P, byId(killerId), point);
+  if (S.online) S.net.broadcast({ t: 'out', id: P.id, by: killerId, p: [+point.x.toFixed(2), +point.y.toFixed(2), +point.z.toFixed(2)], w: how === 'g' ? 1 : undefined });
+  outLocal(P, byId(killerId), point, how);
 }
-function outLocal(P, K, point) {
+function outLocal(P, K, point, how = '') {
   if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false;
   if (P.outR !== S.round) { P.outR = S.round; P.outs++; P.credited = false; } // a late snapshot and the tag itself both land here; count it once
   if (K && K !== P && !P.credited) { P.credited = true; K.tags++; }
@@ -340,16 +344,16 @@ function outLocal(P, K, point) {
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
-  if (P === S.me) { sfx.tagged(); buzz([70, 50, 110]); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { earn(PAY.tag); ch.event('tag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
+  if (P === S.me) { updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  else if (K && K === S.me) { earn(PAY.tag); ch.event('tag'); if (how === 'g') ch.event('nadeTag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
 }
 const POPS = ['SPLAT!', 'TAGGED!', 'GOTCHA!', 'SPLAT!', 'BAM!'];
-function comicPop(point, team) {
+function comicPop(point, team, word) {
   const v = point.clone(); v.y += 0.35; v.project(camera); if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return;
   const el = document.createElement('div'); el.className = 'pop'; el.style.color = TEAM[team].paintCss; // the word is your paint color
-  el.textContent = POPS[Math.random() * POPS.length | 0];
+  el.textContent = word || POPS[Math.random() * POPS.length | 0];
   el.style.left = ((v.x + 1) / 2 * innerWidth).toFixed(1) + 'px'; el.style.top = ((1 - v.y) / 2 * innerHeight).toFixed(1) + 'px';
   el.style.setProperty('--r', (Math.random() * 14 - 10).toFixed(1) + 'deg');
   if (isTouch) el.style.fontSize = '24px';
@@ -404,6 +408,94 @@ function localFire() {
   paint.fire(o, dir, TEAM[P.team], P.id, S.host);
   vm.kick(); sfx.shot(0);
   if (S.online) { const m = { t: 'f', id: P.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] }; if (S.host) S.net.broadcast(m); else S.net.toHost(m); }
+}
+
+// ---------------- paint grenades ----------------
+let nadeN = 1;
+const v3 = (a) => [+a.x.toFixed(3), +a.y.toFixed(3), +a.z.toFixed(3)];
+function nadeStart(P, o, v, fuse, exceptPeer) { // the host's (or solo) copy: the one that tags
+  nades.throw({ id: 'g' + (nadeN++), owner: P.id, team: P.team, color: TEAM[P.team].paint, o, v, fuse, auth: S.host });
+  if (S.online && S.host) S.net.broadcast({ t: 'gn', id: P.id, o: v3(o), v: v3(v), fu: +fuse.toFixed(2) }, exceptPeer);
+  if (P !== S.me) sfx.toss(camera.position.distanceTo(o));
+}
+function throwNade() {
+  const P = S.me; if (!P || !P.alive || S.phase !== 'play' || S.paused || !(P.nades > 0)) return;
+  const now = performance.now(); if (now - (S.lastNade || 0) < 400) return; S.lastNade = now;
+  // it comes down where the crosshair points: on the grass, or just behind the bunker you are looking at
+  camera.getWorldDirection(fwdV);
+  const o = camera.position.clone().addScaledVector(fwdV, 0.4); o.y -= 0.15;
+  ray.set(camera.position, fwdV); ray.far = 26;
+  const h = ray.intersectObjects(park.hitMeshes, false)[0];
+  let d = fwdV.y < -0.01 ? camera.position.y / -fwdV.y : 26; if (h && h.distance < d) d = h.distance + 1.2;
+  const fx = fwdV.x, fz = fwdV.z, fl = Math.hypot(fx, fz) || 1; d = THREE.MathUtils.clamp(d * fl, 3, 24) - 1.0; // a little short: it hops on
+  const tx = camera.position.x + fx / fl * d, tz = camera.position.z + fz / fl * d, ty = park.floorAt(tx, tz, 0.3, 0.05) + 0.1;
+  const T = 0.7 + d * 0.05, v = new THREE.Vector3((tx - o.x) / T, (ty - o.y + 0.5 * NADE.gravity * T * T) / T, (tz - o.z) / T);
+  const fuse = Math.max(NADE.fuse, T + 0.4);
+  P.nades--; updateNadeHud(); sfx.toss(0); vm.kick(); buzz(15);
+  if (S.online && !S.host) { S.net.toHost({ t: 'gn', o: v3(o), v: v3(v), fu: +fuse.toFixed(2) }); nades.throw({ id: 'L' + (nadeN++), owner: P.id, team: P.team, color: TEAM[P.team].paint, o, v, fuse, auth: false }); }
+  else nadeStart(P, o, v, fuse);
+}
+// a bot lobs one at a spot: picks an arc that comes down there, and skips it if the first part would hit its own bunker
+function botNade(P, tx, tz) {
+  if (!(P.nades > 0) || S.phase !== 'play' || !P.alive) return false;
+  const f = fwdOf(P.yaw), o = new THREE.Vector3(P.x + f.x * 0.3, (P.y || 0) + 1.5, P.z + f.z * 0.3); // stands up to throw
+  const d = Math.hypot(tx - o.x, tz - o.z), T = 0.7 + d * 0.05;
+  const v = new THREE.Vector3((tx - o.x) / T, (0.1 - o.y + 0.5 * NADE.gravity * T * T) / T, (tz - o.z) / T);
+  if (!Grenades.pathClear(park, o, v, T * 0.45)) return false;
+  P.nades--; nadeStart(P, o, v, T + 0.2 + Math.random() * 0.3); return true;
+}
+const nadeUp = new THREE.Vector3(0, 1, 0), nadeA = new THREE.Vector3(), nadeB = new THREE.Vector3(), nadeD = new THREE.Vector3();
+function nadeBurst(g) {
+  g.el?.remove(); g.el = null;
+  const c = g.p, col = g.color, d = camera.position.distanceTo(c);
+  // paint everywhere: a big splat where it burst, a ring of smaller ones on the grass, and any bunker close by gets splashed
+  nadeA.copy(c).y += 0.2;
+  if (c.y < 0.3) paint.splat(nadeB.set(c.x, 0, c.z), nadeUp, col, 1.4);
+  for (let k = 0; k < 10; k++) {
+    const a = (k + Math.random() * 0.6) / 10 * Math.PI * 2, r = 0.9 + Math.random() * 1.5;
+    nadeB.set(c.x + Math.cos(a) * r, 0.05, c.z + Math.sin(a) * r);
+    if (c.y < 1.5 && !park.blocked(nadeA, nadeB)) { nadeB.y = 0; paint.splat(nadeB, nadeUp, col, 0.3 + Math.random() * 0.3); }
+  }
+  for (let k = 0; k < 12; k++) {
+    const a = k / 12 * Math.PI * 2; ray.set(nadeA, nadeD.set(Math.cos(a), 0.12, Math.sin(a)).normalize()); ray.far = NADE.radius;
+    const h = ray.intersectObjects(park.hitMeshes, false)[0];
+    if (h) paint.splat(h.point, h.face.normal.clone().transformDirection(h.object.matrixWorld), col, 0.42 + Math.random() * 0.25);
+  }
+  paint.burst(nadeA, nadeUp, col, 36);
+  for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2 + Math.random() * 0.3, s = 3.5 + Math.random() * 2; puffs.emit(nadeA, Math.cos(a) * s, 0.6 + Math.random() * 1.2, Math.sin(a) * s, 0.24, 0.85, col); }
+  sfx.boom(d); if (d < 10) buzz(d < 4 ? 70 : 30);
+  if (d < 32) comicPop(c, g.team, 'SPLOOSH!');
+  if (!g.auth || S.phase !== 'play') return;
+  for (const P of S.players) {
+    if (!P.alive || P.team === g.team) continue;
+    const py = THREE.MathUtils.clamp(c.y, (P.y || 0) + 0.2, eyeY(P));
+    if (Math.hypot(P.x - c.x, py - c.y, P.z - c.z) > NADE.radius) continue;
+    // cover works: they are only tagged if the burst can reach some part of them
+    nadeB.set(P.x, py, P.z); const chest = new THREE.Vector3(P.x, chestY(P), P.z);
+    if (park.blocked(nadeA, nadeB) && park.blocked(nadeA, chest) && park.blocked(nadeA, nadeD.set(P.x, eyeY(P) + 0.1, P.z))) continue;
+    eliminate(P, g.owner, chest, 'g');
+  }
+}
+function clearNades() { for (const g of nades.list) { g.el?.remove(); g.el = null; } nades.clear(); }
+// an enemy grenade near you: a pulsing warning where it is (or at the screen edge if it is behind you)
+const warnV = new THREE.Vector3();
+function updateNadeWarn() {
+  const me = S.me;
+  for (const g of nades.list) {
+    const near = S.mode === 'game' && me && me.alive && g.team !== me.team && g.t > 0.15 && Math.hypot(g.p.x - me.x, g.p.z - me.z) < NADE.radius + 3;
+    if (near && !g.el) { g.el = document.createElement('div'); g.el.className = 'nadeWarn'; g.el.textContent = '!'; $('hud').appendChild(g.el); }
+    if (!g.el) continue;
+    g.el.style.opacity = near ? '1' : '0'; if (!near) continue;
+    warnV.copy(g.p).project(camera); let x = warnV.x, y = warnV.y;
+    if (warnV.z > 1) { x = -x; y = -y; if (Math.abs(x) + Math.abs(y) < 1e-3) y = -1; }
+    const m = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.8, warnV.z > 1 ? 1 : 0); if (m > 1) { x /= m; y /= m; }
+    g.el.style.transform = 'translate(' + ((x + 1) / 2 * innerWidth).toFixed(1) + 'px,' + ((1 - y) / 2 * innerHeight).toFixed(1) + 'px) translate(-50%,-50%)';
+  }
+}
+function updateNadeHud() {
+  const n = S.me && S.me.alive !== false ? (S.me.nades || 0) : 0;
+  for (const id of ['nadeBtn', 'nadeKey']) $(id).classList.toggle('off', n <= 0);
+  $('nadeN').textContent = $('nadeN2').textContent = String(n);
 }
 
 // ---------------- online messages ----------------
@@ -464,6 +556,13 @@ function hostMsg(from, m) {
       break;
     }
     case 'q': hostSay(P, m.i); break;
+    case 'gn': {
+      if (!P || !P.alive || S.phase !== 'play' || !(P.nades > 0) || !Array.isArray(m.o) || !Array.isArray(m.v)) return;
+      const o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]), v = new THREE.Vector3(+m.v[0], +m.v[1], +m.v[2]);
+      if (!isFinite(o.x + o.y + o.z + v.x + v.y + v.z) || Math.hypot(o.x - P.x, o.z - P.z) > 2 || Math.abs(o.y - eyeY(P)) > 1.5) return;
+      if (v.length() > NADE.speed + 5) v.setLength(NADE.speed + 5);
+      P.nades--; nadeStart(P, o, v, THREE.MathUtils.clamp(+m.fu || NADE.fuse, NADE.fuse, 2.6), from); break;
+    }
     case 'f': {
       if (!P || !P.alive || S.phase !== 'play' || !Array.isArray(m.o) || !Array.isArray(m.d)) return;
       let o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]); const dir = new THREE.Vector3(+m.d[0], +m.d[1], +m.d[2]);
@@ -502,7 +601,14 @@ function clientMsg(from, m) {
       const o = new THREE.Vector3(m.o[0], m.o[1], m.o[2]), d = new THREE.Vector3(m.d[0], m.d[1], m.d[2]);
       paint.fire(o, d, TEAM[P ? P.team : 'red'], m.id, false); sfx.shot(camera.position.distanceTo(o)); break;
     }
-    case 'out': outLocal(byId(m.id), byId(m.by), m.p ? new THREE.Vector3(m.p[0], m.p[1], m.p[2]) : null); break;
+    case 'out': outLocal(byId(m.id), byId(m.by), m.p ? new THREE.Vector3(m.p[0], m.p[1], m.p[2]) : null, m.w ? 'g' : ''); break;
+    case 'gn': { // someone else's grenade: fly it here too, for the look (the host decides who it tags)
+      const P = byId(m.id); if (!P || P === S.me || !Array.isArray(m.o) || !Array.isArray(m.v)) return;
+      const o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]), v = new THREE.Vector3(+m.v[0], +m.v[1], +m.v[2]);
+      if (!isFinite(o.x + o.y + o.z + v.x + v.y + v.z)) return;
+      nades.throw({ id: 'r' + (nadeN++), owner: P.id, team: P.team, color: TEAM[P.team].paint, o, v, fuse: THREE.MathUtils.clamp(+m.fu || NADE.fuse, 0.4, 3), auth: false });
+      sfx.toss(camera.position.distanceTo(o)); break;
+    }
     case 'end': S.scores = m.sc; roundEndLocal(m.w, m.by ? byId(m.by) : null); break;
     case 'q': showSay(byId(m.id), m.i); break;
     case 'fl': flagLocal(m.e, byId(m.id), +m.x || 0, +m.y || 0, +m.z || 0); break;
@@ -603,14 +709,14 @@ function goFullscreen() {
 function lockPointer() { if (!isTouch && S.mode === 'game') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } }
 function enterGame() {
   S.mode = 'game'; S.paused = false; S.ended = false; hideScreens(); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
-  $('talkBtn').classList.toggle('hidden', !S.online); toggleTalk(false);
+  $('talkBtn').classList.toggle('hidden', !S.online); toggleTalk(false); $('nadeKey').classList.toggle('hidden', isTouch); updateNadeHud();
   if (S.me) vm.setTeam(TEAM[S.me.team], S.me.outfit.gun);
   for (const p of S.players) ensureAvatar(p);
   S.phase = 'idle'; updateHud(true);
 }
 function showLobby() {
   S.mode = 'lobby'; S.phase = 'idle'; S.paused = false; document.exitPointerLock?.();
-  $('hud').classList.add('hidden'); show('lobby'); paint.clear();
+  $('hud').classList.add('hidden'); show('lobby'); paint.clear(); clearNades();
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.host) { hostRoster(); placeTeams(); sendRoster(); } else placeTeams();
   for (const p of S.players) ensureAvatar(p);
@@ -633,7 +739,7 @@ function leaveToMenu() {
   if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
-  paint.clear(); puffs.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges(); flag.setShown(false); renderModes();
+  paint.clear(); puffs.clear(); clearNades(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges(); flag.setShown(false); renderModes();
 }
 function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false; toggleTalk(false);
   $('pauseTitle').textContent = S.online ? 'Scores' : 'Paused'; $('resumeBtn').textContent = S.online ? 'Back to the game' : 'Resume'; // online the match keeps going
@@ -702,7 +808,7 @@ $('helpBtn').addEventListener('click', () => { // the controls text and the chal
   $('helpBtn').textContent = open ? 'Challenges' : 'Controls'; $('helpBtn').setAttribute('aria-expanded', String(open));
 });
 renderChallenges();
-$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch. Online, the speech button sends quick callouts.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause. Online, T opens quick callouts and a number key sends one.';
+$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch, and the round button lobs your paint grenade (one each round). Online, the speech button sends quick callouts.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, G to lob your paint grenade (one each round), Esc to pause. Online, T opens quick callouts and a number key sends one.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
@@ -921,6 +1027,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' && S.mode === 'game') e.preventDefault(); // Space is the jetpack, never a page scroll or a button press
   if (S.mode === 'game' && (e.code === 'KeyC' || e.code === 'ControlLeft') && S.me && S.me.alive) { S.me.crouch = !S.me.crouch; }
   if (S.mode === 'game' && S.online && e.code === 'KeyT') toggleTalk();
+  if (S.mode === 'game' && (e.code === 'KeyG' || e.code === 'KeyQ') && !e.repeat) throwNade();
   if (talkOpen && /^Digit[1-9]$/.test(e.code)) { const n = +e.code.slice(5) - 1; if (n < talkIdx.length) say(talkIdx[n]); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -953,6 +1060,7 @@ function onTouchStart(e) {
     if (el && el.closest('#jetBtn')) { if (touch.jet === null) { touch.jet = t.identifier; touch.jx = t.clientX; touch.jy = t.clientY; $('jetBtn').classList.add('down'); } continue; }
     if (el && el.closest('#aimBtn')) { if (S.me && S.me.alive) { S.aiming = !S.aiming; $('aimBtn').classList.toggle('on', S.aiming); } continue; }
     if (el && el.closest('#crouchBtn')) { if (S.me && S.me.alive) { S.me.crouch = !S.me.crouch; $('crouchBtn').classList.toggle('on', S.me.crouch); } continue; }
+    if (el && el.closest('#nadeBtn')) { throwNade(); $('nadeBtn').classList.add('down'); setTimeout(() => $('nadeBtn').classList.remove('down'), 160); continue; }
     if (el && el.closest('#pauseBtn')) { pause(); continue; }
     if (el && el.closest('#talkBtn')) { toggleTalk(); continue; }
     if (el && el.closest('.qBtn')) { say(+el.closest('.qBtn').dataset.i); continue; }
@@ -1231,7 +1339,9 @@ function frame() {
       // the host flies the bots, and lets anyone who is out drop gently to the ground
       if (S.host) for (const p of S.players) if (p !== S.me && (p.isBot || !p.alive)) flyStep(p, dt, p.isBot && p.alive && S.phase === 'play' && p.jetWant && flag.holder !== p);
       paint.update(dt, hitPlayer, onPaint);
+      nades.update(dt, nadeBurst);
     }
+    updateNadeWarn();
     if (S.online) {
       S.sendT -= dt; S.snapT -= dt;
       if (S.host && S.snapT <= 0) { S.snapT = 1 / 15; hostSnapshot(); }
@@ -1258,4 +1368,4 @@ renderer.compile(scene, camera);
 frame();
 requestAnimationFrame(() => $('loading').classList.add('done'));
 if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-window.__pp = { dyn, S, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, ch, eliminate, endRound, start: () => $('soloBtn').click() };
+window.__pp = { dyn, S, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, ch, nades, eliminate, endRound, start: () => $('soloBtn').click() };

@@ -26,6 +26,14 @@ export class Sfx {
     const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.06);
     this.env(g, t, 0.002, 0.45 * v, 0.07); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.1);
   }
+  // a paint grenade: a soft lob, then a deep wet whump
+  toss(dist = 0) { if (!this.ctx) return; const t = this.ctx.currentTime, v = this.vol(dist); this.noiseHit(t, 'highpass', 5200, 0.8, 0.12 * v, 0.02); this.noiseHit(t + 0.03, 'bandpass', 700, 0.7, 0.16 * v, 0.16); }
+  boom(dist = 0) {
+    if (!this.ctx) return; const t = this.ctx.currentTime, v = this.vol(dist * 0.6);
+    this.noiseHit(t, 'lowpass', 520, 0.7, 0.95 * v, 0.38); this.noiseHit(t + 0.012, 'bandpass', 1300, 1.1, 0.42 * v, 0.2);
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(36, t + 0.28);
+    this.env(g, t, 0.004, 0.8 * v, 0.32); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.4);
+  }
   splat(dist = 0) { if (!this.ctx) return; const t = this.ctx.currentTime, v = this.vol(dist); this.noiseHit(t, 'lowpass', 900 + Math.random() * 400, 0.8, 0.35 * v, 0.09); }
   tagged() { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'lowpass', 700, 0.9, 0.9, 0.16); this.noiseHit(t, 'bandpass', 2400, 2, 0.3, 0.05); }
   hitConfirm() { if (!this.ctx) return; const t = this.ctx.currentTime; for (const [f, d] of [[880, 0], [1320, 0.07]]) { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; this.env(g, t + d, 0.005, 0.18, 0.12); o.connect(g).connect(this.out); o.start(t + d); o.stop(t + d + 0.2); } }

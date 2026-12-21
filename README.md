@@ -4,6 +4,8 @@ A first person paintball game in a sunny city park. You and your buddies take on
 
 Everyone wears a jetpack. Hold the jet to fly over bunkers, hover for a shot, or land on the inflatable decks and bunkers that float on tethers above the field. Fuel lasts a few seconds and refills once you are standing on something.
 
+Everyone also gets one **paint grenade** each round. It lands where your crosshair points (on the grass, or just behind the bunker you are looking at), blinks faster as the fuse runs down, then bursts into a ring of paint that tags any enemy close by who is not behind cover. An enemy grenade near you shows a red warning marker, so you have a moment to run. Bots throw them at players who duck out of sight, and dodge the ones they spot.
+
 ## Play
 
 * **In a browser (phone or computer):** https://bdoggzz.github.io/sonoran-strike/
@@ -19,7 +21,7 @@ Pick the mode on the main menu, or in the lobby when you host an online game. Th
 
 ## Outfits and coins
 
-You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5 for every round you play and 50 for winning the match (25 against Easy bots, 80 against Hard bots), plus 25 for hanging the flag in Center flag and a 100 coin bonus for your first match win each day. The main menu also shows three **daily challenges** (things like "Tag 2 players while flying" or "Win a round untouched") that pay 40 to 100 extra coins each; everyone gets the same three, and a new set starts at midnight. A red dot on the Outfits button means something new is in your price range. The end of every match (and the pause menu) shows a scoreboard with everyone's tags and outs, and the player with the most tags is the MVP. Spend them in **Outfits** on the main menu: hats and helmets (a backwards cap, a pom beanie, a spiky mohawk, a cowboy hat, a viking helmet, an astro helmet and a crown), body styles (racing stripes, a hoodie, a tactical vest, a tuxedo and robot armor), jetpack flames (blue, toxic green, purple and a color cycling rainbow) and marker finishes (stealth, pearl, chrome and gold) that you see in your own hands every match. Your player stands on the lawn next to the menu so you can try things on and spin them around before you buy. Friends see your outfit in online games, and bots dress up too. Outfits are just for looks; they never change how you play. There are no real money purchases.
+You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5 for every round you play and 50 for winning the match (25 against Easy bots, 80 against Hard bots), plus 25 for hanging the flag in Center flag and a 100 coin bonus for your first match win each day. The main menu also shows three **daily challenges** (things like "Tag 2 players while flying", "Tag someone with a paint grenade" or "Win a round untouched") that pay 40 to 100 extra coins each; everyone gets the same three, and a new set starts at midnight. A red dot on the Outfits button means something new is in your price range. The end of every match (and the pause menu) shows a scoreboard with everyone's tags and outs, and the player with the most tags is the MVP. Spend them in **Outfits** on the main menu: hats and helmets (a backwards cap, a pom beanie, a spiky mohawk, a cowboy hat, a viking helmet, an astro helmet and a crown), body styles (racing stripes, a hoodie, a tactical vest, a tuxedo and robot armor), jetpack flames (blue, toxic green, purple and a color cycling rainbow) and marker finishes (stealth, pearl, chrome and gold) that you see in your own hands every match. Your player stands on the lawn next to the menu so you can try things on and spin them around before you buy. Friends see your outfit in online games, and bots dress up too. Outfits are just for looks; they never change how you play. There are no real money purchases.
 
 Coins and outfits are saved on your device. With **Sign in with Google** turned on (free, see [SIGNIN-SETUP.md](SIGNIN-SETUP.md)), buying needs a Google sign in and everything is saved to your Google account, so it follows you to any phone or computer. [Privacy](privacy.html).
 
@@ -36,9 +38,9 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 
 ## Controls
 
-**Phone:** left thumb moves (push all the way to sprint), right thumb looks. Hold the paint button to fire and slide it to aim while you shoot. Hold the flame button to fly (you can slide it to aim too). The scope button zooms and the arrows button crouches. Turn the phone sideways.
+**Phone:** left thumb moves (push all the way to sprint), right thumb looks. Hold the paint button to fire and slide it to aim while you shoot. Hold the flame button to fly (you can slide it to aim too). The scope button zooms, the arrows button crouches and the round button above the flame lobs your paint grenade. Turn the phone sideways.
 
-**Computer:** WASD to move, Shift to sprint, hold Space to fly, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.
+**Computer:** WASD to move, Shift to sprint, hold Space to fly, mouse to aim, left click to shoot, right click to zoom, C to crouch, G (or Q) for your paint grenade, Esc to pause.
 
 ## Tech
 

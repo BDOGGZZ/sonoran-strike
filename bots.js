@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BALL } from './marker.js';
 import { ringOf, enemyOf } from './flag.js';
+import { NADE } from './grenade.js';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
 export const eyeY = (p) => (p.y || 0) + (p.crouch ? 1.02 : 1.58); // y: how high their feet are (jetpacks, or standing on a bunker)
@@ -20,6 +21,7 @@ export class Bot {
     this.mem = null; this.underFire = 0; this.recoverT = 0; this.boredT = 0;
     this.hopT = 0; this.hopCD = 3 + Math.random() * 5; this.P.jetWant = false;
     this.flagT = 0.3 + Math.random() * 0.4; this.chase = null; this.waitDrop = 3 + Math.random() * 4;
+    this.nadeCD = 6 + Math.random() * 10; this.dodge = null;
     this.pickSpot(true);
   }
   // choose a bunker to run to: at breakout one in our lane on our half, later one further forward
@@ -163,6 +165,42 @@ export class Bot {
       if (this.enemy) { this.mem = { x: this.enemy.x, z: this.enemy.z, t: this.t }; this.boredT = 0; }
     }
     if (this.enemy) this.seeT += dt; else this.boredT += dt;
+    // an enemy grenade close by: get away from it (after a moment to notice it)
+    // not every bot spots every grenade, and the ones that do take a moment
+    if (!this.dodge) for (const g of this.g.nades || []) {
+      if (g.team === P.team || g.fuse - g.t < 0.15) continue;
+      const dx = P.x - g.p.x, dz = P.z - g.p.z, d = Math.hypot(dx, dz) || 0.01;
+      if (d > NADE.radius + 0.7) continue;
+      const seen = g.seen || (g.seen = new Map());
+      if (!seen.has(P.id)) seen.set(P.id, Math.random() < 0.45 + 0.25 * this.skill ? g.t + (0.35 + Math.random() * 0.35) / this.skill : 1e9);
+      if (g.t < seen.get(P.id)) continue;
+      const q = this.reach(P.x + dx / d * 3.4, P.z + dz / d * 3.4); this.dodge = { x: q.x, z: q.z, t: 1.0 }; this.lastD = 1e9; break;
+    }
+    if (this.dodge) {
+      P.crouch = false; this.dodge.t -= dt;
+      const done = this.moveTo(dt, this.dodge.x, this.dodge.z, 5.6);
+      if (this.enemy && this.seeT > 0.6) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); } else this.faceTo(this.dodge.x, this.dodge.z);
+      if (done || this.dodge.t <= 0) { this.dodge = null; this.lastD = 1e9; if (this.spot) this.target = this.coverPos(this.spot); }
+      this.g.park.collide(P, 0.32); P.vx = (P.x - ox) / Math.max(dt, 1e-4); P.vz = (P.z - oz) / Math.max(dt, 1e-4);
+      return;
+    }
+    // someone we just lost sight of, hiding behind a bunker in range: lob a paint grenade at them
+    this.nadeCD -= dt;
+    if (this.nadeCD <= 0 && P.nades > 0 && (this.state === 'hide' || this.state === 'peek' || this.state === 'hunt' || this.state === 'move')) {
+      this.nadeCD = 1.4 + Math.random() * 1.4;
+      // the target: someone who just ducked out of sight, or someone dug in behind cover in a long standoff
+      const m = this.mem, E = this.enemy;
+      const hiding = m && this.t - m.t > 0.5 && this.t - m.t < 5 && !E;
+      const dug = E && this.seeT > 2.5 && (E.speed || 0) < 0.6;
+      if ((hiding || dug) && Math.random() < 0.45 + 0.2 * this.skill) {
+        const ax = dug ? E.x : m.x, az = dug ? E.z : m.z;
+        const dx = ax - P.x, dz = az - P.z, d = Math.hypot(dx, dz), err = 1.2 / this.skill;
+        if (d > 5 && d < 24) {
+          const tx = ax - dx / d * 0.9 + (Math.random() - 0.5) * 2 * err, tz = az - dz / d * 0.9 + (Math.random() - 0.5) * 2 * err; // a little short: it hops on
+          this.faceTo(tx, tz); if (this.g.nade(P, tx, tz)) { this.nadeCD = 8; P.crouch = false; this.hideT = Math.max(this.hideT, 0.5); }
+        }
+      }
+    }
     const react = (0.55 / this.skill + 0.3) * (this.enemy && !this.enemy.isBot ? 1.15 : 1); // time to notice and aim before the first shot
     switch (this.state) {
       case 'breakout': case 'move': {

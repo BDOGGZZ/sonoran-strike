@@ -275,7 +275,17 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 #jetBtn svg { width: 28px; height: 28px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #jetBtn.down { background: rgba(255,255,255,0.85); transform: scale(0.95); }
 #jetBtn.down svg { stroke: #0e1218; }
-#touch.out #aimBtn, #touch.out #crouchBtn, #touch.out #jetBtn, #touch.out #stick { display: none; }
+#touch.out #aimBtn, #touch.out #crouchBtn, #touch.out #jetBtn, #touch.out #stick, #touch.out #nadeBtn { display: none; }
+/* paint grenade: a button in the arc around fire (touch), a small key card in the corner (keyboard) */
+#nadeBtn { position: absolute; right: calc(max(26px, env(safe-area-inset-right)) + 116px); bottom: calc(max(30px, env(safe-area-inset-bottom)) + 182px); width: 52px; height: 52px; }
+#nadeBtn svg, #nadeKey svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#nadeBtn.down { background: rgba(255,255,255,0.85); transform: scale(0.94); } #nadeBtn.down svg { stroke: #0e1218; }
+#nadeBtn b, #nadeKey b { position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #ffd21f; color: #0e1218; font: 800 11.5px/19px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px rgba(11,13,20,0.85); }
+#nadeBtn.off, #nadeKey.off { opacity: 0.35; } #nadeBtn.off b, #nadeKey.off b { display: none; }
+#nadeKey { position: absolute; right: max(22px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 10px; border-radius: 14px; }
+#nadeKey kbd { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: rgba(255,255,255,0.2); color: #fff; font: 700 12px system-ui, sans-serif; }
+.nadeWarn { position: absolute; left: 0; top: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #e8443a; font: 900 24px/1 system-ui, sans-serif; box-shadow: 0 0 0 3px #0b0d14, 0 0 0 7px rgba(232,68,58,0.55); pointer-events: none; animation: nadePulse 0.42s ease-in-out infinite alternate; transition: opacity 0.15s; }
+@keyframes nadePulse { from { box-shadow: 0 0 0 3px #0b0d14, 0 0 0 5px rgba(232,68,58,0.35); } to { box-shadow: 0 0 0 3px #0b0d14, 0 0 0 11px rgba(232,68,58,0.7); } }
 /* jetpack fuel: a slim bar under the crosshair that only shows while you are using it or it is refilling */
 #fuel { position: absolute; left: 50%; top: calc(50% + 30px); width: 64px; height: 5px; margin-left: -32px; border-radius: 3px; background: rgba(12,16,22,0.4); overflow: hidden; opacity: 0; transition: opacity 0.25s; box-shadow: 0 0 2px rgba(0,0,0,0.3); }
 #fuel.on { opacity: 1; }
