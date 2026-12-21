@@ -463,6 +463,7 @@ function hostMsg(from, m) {
       P.vx = (x - P.x) / dt; P.vz = (z - P.z) / dt; P.vy = (y - P.y) / dt; P.x = x; P.z = z; P.y = y; P.yaw = +m.yaw || 0; P.pitch = +m.pitch || 0; P.crouch = !!m.c; P.jet = !!m.j;
       break;
     }
+    case 'q': hostSay(P, m.i); break;
     case 'f': {
       if (!P || !P.alive || S.phase !== 'play' || !Array.isArray(m.o) || !Array.isArray(m.d)) return;
       let o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]); const dir = new THREE.Vector3(+m.d[0], +m.d[1], +m.d[2]);
@@ -503,6 +504,7 @@ function clientMsg(from, m) {
     }
     case 'out': outLocal(byId(m.id), byId(m.by), m.p ? new THREE.Vector3(m.p[0], m.p[1], m.p[2]) : null); break;
     case 'end': S.scores = m.sc; roundEndLocal(m.w, m.by ? byId(m.by) : null); break;
+    case 'q': showSay(byId(m.id), m.i); break;
     case 'fl': flagLocal(m.e, byId(m.id), +m.x || 0, +m.y || 0, +m.z || 0); break;
     case 'match': S.scores = m.sc; matchEndLocal(m.w); break;
     case 'lobby': showLobby(); break;
@@ -548,6 +550,52 @@ function addFeed(K, P) {
   if (K) d.append(nm(K), ' tagged ', nm(P)); else if (P) d.append(nm(P), ' is out');
   f.prepend(d); while (f.children.length > 4) f.lastChild.remove(); setTimeout(() => d.remove(), 5000);
 }
+// ---------------- quick chat (online games): preset callouts only, so there is nothing to moderate ----------------
+const QUICK = ['Nice shot!', 'Cover me!', 'Go for the flag!', 'Behind you!', 'Thanks!', 'Good game!'];
+const TEAM_ONLY = new Set([1, 2, 3]); // plans stay with your own team; the friendly ones go to everybody
+let talkOpen = false, talkIdx = [], lastSay = 0; const bubbles = [];
+function toggleTalk(on = !talkOpen) {
+  talkOpen = !!on && S.online && S.mode === 'game';
+  if (talkOpen) {
+    const m = $('talkMenu'); m.textContent = ''; talkIdx = QUICK.map((q, i) => i).filter(i => i !== 2 || S.gm === 'flag');
+    talkIdx.forEach((i, n) => { const b = document.createElement('button'); b.className = 'qBtn glass'; b.dataset.i = i; if (!isTouch) { const k = document.createElement('kbd'); k.textContent = String(n + 1); b.appendChild(k); } b.append(QUICK[i]); b.onclick = () => say(i); m.appendChild(b); });
+  }
+  $('talkMenu').classList.toggle('hidden', !talkOpen); $('talkBtn').classList.toggle('on', talkOpen);
+}
+function say(i) {
+  toggleTalk(false); if (!S.online || !S.me || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
+  const now = performance.now(); if (now - lastSay < 1500) return; lastSay = now;
+  if (S.host) hostSay(S.me, i); else S.net.toHost({ t: 'q', i });
+}
+function hostSay(P, i) { // the host checks it and passes it on to everyone
+  if (!P || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
+  const now = performance.now(); if (P.sayT && now - P.sayT < 1200) return; P.sayT = now;
+  S.net.broadcast({ t: 'q', id: P.id, i }); showSay(P, i);
+}
+function showSay(P, i) {
+  if (!P || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
+  if (TEAM_ONLY.has(i) && S.me && P.team !== S.me.team) return;
+  const f = $('feed'), d = document.createElement('div'), b = document.createElement('b'); d.className = 'say';
+  b.className = P.team === 'red' ? 'red' : 'blue'; b.textContent = P.name; d.append(b, ' ' + QUICK[i]);
+  f.prepend(d); while (f.children.length > 4) f.lastChild.remove(); setTimeout(() => d.remove(), 5000);
+  sfx.click();
+  if (P === S.me) return; // a speech bubble over everyone else's head for a moment
+  for (const o of bubbles.filter(o => o.P === P)) { o.el.remove(); bubbles.splice(bubbles.indexOf(o), 1); }
+  const el = document.createElement('div'); el.className = 'bubble ' + (P.team === 'red' ? 'red' : 'blue'); el.textContent = QUICK[i]; $('hud').appendChild(el);
+  bubbles.push({ P, el, t: 2.8 });
+}
+const bubV = new THREE.Vector3();
+function updateBubbles(dt) {
+  for (let k = bubbles.length - 1; k >= 0; k--) {
+    const o = bubbles[k]; o.t -= dt;
+    if (o.t <= 0 || S.mode !== 'game' || !S.players.includes(o.P) || !o.P.avatar) { o.el.remove(); bubbles.splice(k, 1); continue; }
+    const G = o.P.avatar.group.position, sc = THREE.MathUtils.clamp(G.distanceTo(camera.position) / 7, 1, 2.4);
+    bubV.set(G.x, G.y + 2.02 + 0.26 * sc, G.z).project(camera); // just above the name tag, which grows with distance the same way
+    const vis = bubV.z < 1 && Math.abs(bubV.x) < 1.05 && Math.abs(bubV.y) < 1.05 && o.P.seen > 0; // never shows someone hiding
+    o.el.style.opacity = vis ? Math.min(1, o.t * 3).toFixed(2) : '0';
+    if (vis) o.el.style.transform = 'translate(' + ((bubV.x + 1) / 2 * innerWidth).toFixed(1) + 'px,' + ((1 - bubV.y) / 2 * innerHeight).toFixed(1) + 'px) translate(-50%,-100%)';
+  }
+}
 function goFullscreen() {
   if (!isTouch) return;
   try { const r = document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); r && r.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch (e) { /* not supported */ }
@@ -555,6 +603,7 @@ function goFullscreen() {
 function lockPointer() { if (!isTouch && S.mode === 'game') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } }
 function enterGame() {
   S.mode = 'game'; S.paused = false; S.ended = false; hideScreens(); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
+  $('talkBtn').classList.toggle('hidden', !S.online); toggleTalk(false);
   if (S.me) vm.setTeam(TEAM[S.me.team], S.me.outfit.gun);
   for (const p of S.players) ensureAvatar(p);
   S.phase = 'idle'; updateHud(true);
@@ -586,7 +635,7 @@ function leaveToMenu() {
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
   paint.clear(); puffs.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges(); flag.setShown(false); renderModes();
 }
-function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false;
+function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false; toggleTalk(false);
   $('pauseTitle').textContent = S.online ? 'Scores' : 'Paused'; $('resumeBtn').textContent = S.online ? 'Back to the game' : 'Resume'; // online the match keeps going
   renderBoard($('pauseBoard')); show('pause'); }
 // the scoreboard: both teams side by side, most tags first, with the match MVP marked
@@ -653,7 +702,7 @@ $('helpBtn').addEventListener('click', () => { // the controls text and the chal
   $('helpBtn').textContent = open ? 'Challenges' : 'Controls'; $('helpBtn').setAttribute('aria-expanded', String(open));
 });
 renderChallenges();
-$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.';
+$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch. Online, the speech button sends quick callouts.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause. Online, T opens quick callouts and a number key sends one.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
@@ -718,6 +767,7 @@ $('fill').onchange = (e) => { if (!S.host) return; S.fill = e.target.checked; ho
 $('startBtn').onclick = () => { if (!S.host) return; goFullscreen(); if (S.online) S.net.broadcast({ t: 'start' }); enterGame(); lockPointer(); startMatch(); };
 $('leaveBtn').onclick = () => leaveToMenu();
 $('pauseBtn').onclick = () => pause();
+$('talkBtn').onclick = () => toggleTalk();
 $('resumeBtn').onclick = () => resume();
 $('quitBtn').onclick = () => leaveToMenu();
 $('againBtn').onclick = () => { if (S.online) { if (S.host) { S.net.broadcast({ t: 'lobby' }); showLobby(); } } else { enterGame(); lockPointer(); startMatch(); } };
@@ -870,6 +920,8 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Space' && S.mode === 'game') e.preventDefault(); // Space is the jetpack, never a page scroll or a button press
   if (S.mode === 'game' && (e.code === 'KeyC' || e.code === 'ControlLeft') && S.me && S.me.alive) { S.me.crouch = !S.me.crouch; }
+  if (S.mode === 'game' && S.online && e.code === 'KeyT') toggleTalk();
+  if (talkOpen && /^Digit[1-9]$/.test(e.code)) { const n = +e.code.slice(5) - 1; if (n < talkIdx.length) say(talkIdx[n]); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 canvas.addEventListener('mousedown', (e) => {
@@ -902,6 +954,9 @@ function onTouchStart(e) {
     if (el && el.closest('#aimBtn')) { if (S.me && S.me.alive) { S.aiming = !S.aiming; $('aimBtn').classList.toggle('on', S.aiming); } continue; }
     if (el && el.closest('#crouchBtn')) { if (S.me && S.me.alive) { S.me.crouch = !S.me.crouch; $('crouchBtn').classList.toggle('on', S.me.crouch); } continue; }
     if (el && el.closest('#pauseBtn')) { pause(); continue; }
+    if (el && el.closest('#talkBtn')) { toggleTalk(); continue; }
+    if (el && el.closest('.qBtn')) { say(+el.closest('.qBtn').dataset.i); continue; }
+    if (talkOpen) toggleTalk(false); // a tap anywhere else closes the list
     if (t.clientX < innerWidth * 0.42 && touch.stick === null) { touch.stick = t.identifier; touch.sx = t.clientX; touch.sy = t.clientY; touch.mx = touch.my = 0; stickEl.style.left = (t.clientX - 64) + 'px'; stickEl.style.top = (t.clientY - 64) + 'px'; stickEl.style.bottom = 'auto'; stickEl.classList.add('on'); knob.style.transform = ''; }
     else if (touch.look === null) { touch.look = t.identifier; touch.lx = t.clientX; touch.ly = t.clientY; touch.tapT = performance.now(); touch.moved = 0; }
   }
@@ -1064,7 +1119,7 @@ function placeTag(P) {
     tagA.copy(camera.position); tagB.set(P.rx, eyeY(P), P.rz);
     want = tagA.distanceTo(tagB) < 34 && !park.blocked(tagA, tagB) ? 1 : 0;
   }
-  P.tagWant = want;
+  P.tagWant = P.seen = want;
 }
 // two players standing close together would stack their names into a jumble: the nearer name wins, the other fades
 const tagBoxes = [];
@@ -1190,7 +1245,7 @@ function frame() {
     view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5);
     if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4) applyFov(); }
   updateCamera(dt);
-  flag.update(T, S.me); if (S.mode === 'game') updateObjective();
+  flag.update(T, S.me); if (S.mode === 'game') updateObjective(); updateBubbles(dt);
   const showVM = (S.mode === 'game' && S.me && S.me.alive) || (shop.open && shop.slot === 'gun');
   if (showVM && S.mode === 'game') vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.grounded ? S.me.speed || 0 : 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;

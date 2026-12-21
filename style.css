@@ -234,6 +234,18 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .round { border-radius: 50%; display: grid; place-items: center; pointer-events: auto; }
 #pauseBtn { position: absolute; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); width: 40px; height: 40px; }
 #pauseBtn svg { width: 22px; height: 22px; fill: #fff; }
+/* quick chat: a bubble button beside pause, a short list of callouts, and bubbles over players' heads */
+#talkBtn { position: absolute; top: max(12px, env(safe-area-inset-top)); left: calc(max(14px, env(safe-area-inset-left)) + 50px); width: 40px; height: 40px; }
+#talkBtn svg { width: 21px; height: 21px; fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
+#talkBtn.on { background: rgba(255,255,255,0.85); } #talkBtn.on svg { stroke: #0e1218; }
+#talkMenu { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 50px); left: max(14px, env(safe-area-inset-left)); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: auto; }
+.qBtn { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 15px 0 12px; border-radius: 12px; font-size: 14px; font-weight: 650; color: #fff; pointer-events: auto; background: rgba(12,16,22,0.5); animation: fadeIn 0.15s ease-out; }
+.qBtn:active { background: rgba(255,255,255,0.85); color: #0e1218; }
+.qBtn kbd { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: rgba(255,255,255,0.18); font: 700 12px system-ui, sans-serif; }
+#feed .say { font-weight: 500; }
+.bubble { position: absolute; left: 0; top: 0; padding: 6px 11px; border-radius: 12px; background: #fff; color: #0e1218; font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 0 0 2.5px #0b0d14; pointer-events: none; will-change: transform; }
+.bubble::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: #fff; transform: translateX(-50%) rotate(45deg); box-shadow: 2.5px 2.5px 0 0 #0b0d14; }
+.bubble.blue { border-top: 4px solid #2f7cf6; } .bubble.red { border-top: 4px solid #e8443a; }
 
 /* touch controls */
 #touch { position: absolute; inset: 0; pointer-events: none; }

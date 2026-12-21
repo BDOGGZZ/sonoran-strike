@@ -30,6 +30,8 @@ Coins and outfits are saved on your device. With **Sign in with Google** turned 
 3. In the lobby each player picks Blue or Red, and the host picks the mode. Empty spots can be filled with bots.
 4. The host taps **Start match**.
 
+During an online match, the speech button next to pause (or T on a keyboard) opens quick callouts like "Cover me!", "Behind you!" and "Nice shot!". They pop up in the corner and as a speech bubble over your player. Plans only go to your own team; friendly ones like "Good game!" go to everyone. There is no typing, so there is nothing to moderate.
+
 Online play is free. Players connect straight to each other (peer to peer), and the host's device runs the match. Some cell networks block direct connections, so if a friend cannot join, try WiFi.
 
 ## Controls
