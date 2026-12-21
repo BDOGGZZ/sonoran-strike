@@ -518,3 +518,32 @@ body.lefty #stick { left: auto; right: max(36px, env(safe-area-inset-right)); }
 @media (max-height: 460px) { .matchOpts { gap: 6px 14px; padding-top: 0; } .matchNote { font-size: 11.5px; } }
 @media (max-width: 620px) { .matchOpts { grid-template-columns: 1fr; } }
 @media (max-height: 380px) { .modesPanel { padding-top: 12px; padding-bottom: 12px; } }
+
+/* awards: a tab on the Career screen */
+.carHead { gap: 14px; }
+.carHead h2 { flex: none; }
+.carTabs { flex: 1; max-width: 260px; margin-left: auto; grid-template-columns: 1fr 1fr; }
+.carTabs button b { margin-left: 4px; font-size: 11px; font-weight: 800; color: rgba(255,255,255,0.55); }
+.carTabs button.on b { color: rgba(14,18,24,0.55); }
+.carStats { display: flex; flex-direction: column; gap: inherit; }
+.awGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-content: start; overflow-y: auto; scrollbar-width: none; min-height: 0; }
+.awGrid::-webkit-scrollbar { display: none; }
+.awTile { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 11px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.07); color: #fff; text-align: left; cursor: default; }
+.awTile svg { width: 40px; height: 40px; grid-row: span 3; }
+.awTile svg .rib { fill: rgba(255,255,255,0.14); }
+.awTile svg .disc { fill: rgba(255,255,255,0.12); stroke: rgba(255,255,255,0.22); stroke-width: 1.4; }
+.awTile svg .star { fill: rgba(255,255,255,0.3); }
+.awTile b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.awTile span { font-size: 11.5px; color: rgba(255,255,255,0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.awTile .awFoot { display: flex; align-items: center; gap: 8px; margin-top: 4px; min-width: 0; }
+.awTile .awBar { flex: 1; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.14); overflow: hidden; }
+.awTile .awBar i { display: block; height: 100%; border-radius: 3px; background: rgba(255,255,255,0.55); }
+.awTile em { flex: none; font-size: 10.5px; font-style: normal; color: rgba(255,255,255,0.55); white-space: nowrap; }
+.awTile.done { background: rgba(255,255,255,0.11); }
+.awTile.done em { color: #ffd21f; font-weight: 700; }
+.awTile.t0.done svg .rib { fill: #3d79d8; } .awTile.t0.done svg .disc { fill: #d9945a; stroke: #f0b884; } .awTile.t0.done svg .star { fill: #fff3e4; }
+.awTile.t1.done svg .rib { fill: #d84a3d; } .awTile.t1.done svg .disc { fill: #c3ccd6; stroke: #eef2f6; } .awTile.t1.done svg .star { fill: #fff; }
+.awTile.t2.done svg .rib { fill: #7a4fd6; } .awTile.t2.done svg .disc { fill: #ffd21f; stroke: #fff0a6; } .awTile.t2.done svg .star { fill: #fffbe6; }
+@media (max-height: 460px) { .awGrid { gap: 6px; } .awTile { padding: 6px 10px; grid-template-columns: 34px minmax(0, 1fr); } .awTile svg { width: 34px; height: 34px; } .awTile b { font-size: 13px; } .awTile .awFoot { margin-top: 2px; } }
+@media (max-width: 560px) { .awGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 460px) { .awGrid { grid-template-columns: 1fr; } .carHead { flex-wrap: wrap; } .carTabs { order: 3; flex-basis: 100%; max-width: none; } }

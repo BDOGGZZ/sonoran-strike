@@ -9,6 +9,7 @@ import { Sfx } from './audio.js';
 import { Comic } from './comic.js';
 import { Puffs } from './fx.js';
 import { XP, levelOf, levelPay } from './outfits.js';
+import { AWARDS, awardValue, awardProgress, newAwards } from './awards.js';
 import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf, dailyReady, claimDaily, hasNew, markSeen } from './outfits.js';
 import { Account } from './account.js';
 import { Challenges } from './challenges.js';
@@ -108,7 +109,16 @@ function showCoins() {
   const fresh = !shop.open && hasNew(wallet.w); $('shopBtn').classList.toggle('new', fresh); $('endShopBtn').classList.toggle('new', fresh);
   $('dailyNote').classList.toggle('hidden', !dailyReady());
 }
-wallet.onChange = () => { showCoins(); account.save(); };
+wallet.onChange = () => { showCoins(); account.save(); awardsDirty = true; };
+// awards: checked whenever the record changes; each pays its coins once, with a note on screen
+let awardsDirty = true;
+function checkAwards() {
+  awardsDirty = false; const got = newAwards(wallet.record, wallet.awards); if (!got.length) return;
+  let sum = 0; for (const a of got) if (wallet.claimAward(a.id)) sum += a.pay;
+  if (!sum) return; earn(sum); sfx.streak(2);
+  if (got.length <= 2) for (const a of got) chToast('Award: ' + a.name + ', +' + a.pay + ' coins'); else chToast(got.length + ' awards earned, +' + sum + ' coins');
+  if (carOpen) renderCareer();
+}
 // daily challenges: three small goals a day that pay extra coins
 const ch = new Challenges();
 ch.onDone = (c) => { earn(c.pay); chToast('Challenge done: ' + c.text + ', +' + c.pay + ' coins'); gainXp(XP.chal); wallet.addStat('d'); renderChallenges(); };
@@ -300,7 +310,7 @@ function matchEndLocal(w) {
   if (won) earn(Math.round(PAY.match * len().pay * (S.online ? 1 : MATCH_PAY[settings.bots] || 1))); // harder bots and longer matches pay more
   const bonus = won && claimDaily(); if (bonus) earn(PAY.daily);
   if (S.me && S.matchXp) gainXp(XP.match + (won ? XP.win : 0)); // only for a match you played in
-  const best = recordMatch(won); // before the coin line, so challenge coins are counted in it
+  const best = recordMatch(won); checkAwards(); // before the coin line, so challenge and award coins are counted in it
   $('endTitle').textContent = won ? 'Victory' : 'Defeat';
   $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins' + (bonus ? ', daily bonus' : '');
   $('endXpTxt').textContent = S.matchXp ? '+' + S.matchXp + ' XP' : ''; $('endXp').classList.toggle('hidden', !S.me); renderLevel();
@@ -1121,8 +1131,32 @@ function renderCareer() {
   const fav = Object.keys(MODE_NAME).sort((a, b) => (st[b] || 0) - (st[a] || 0))[0], f = $('carFav'); f.textContent = '';
   if (st[fav] > 0) { const b = document.createElement('b'); b.textContent = MODE_NAME[fav]; f.append('Favorite mode: ', b, ' (' + st[fav] + (st[fav] === 1 ? ' match)' : ' matches)')); }
   else f.textContent = st.m ? 'Your favorite mode shows here after your next match.' : 'Play a match to start your career.';
+  renderAwards();
 }
-function openCareer() { renderCareer(); show('career'); carOpen = true; }
+const MEDAL = '<svg viewBox="0 0 40 40" aria-hidden="true"><path class="rib" d="M12.5 2h6.5l4 11h-6.5zM27.5 2H21l-4 11h6.5z"/><circle class="disc" cx="20" cy="24.5" r="11.5"/><path class="star" d="M20 17.6l2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z"/></svg>';
+function renderAwards() {
+  const st = wallet.record, have = wallet.awards, g = $('carAwards'); g.textContent = '';
+  $('awCount').textContent = AWARDS.filter(a => have.includes(a.id)).length + '/' + AWARDS.length;
+  // the ones still to get first, closest to done at the top; then the ones you have
+  const list = [...AWARDS].sort((a, b) => (have.includes(a.id) - have.includes(b.id)) || (have.includes(a.id) ? 0 : awardValue(st, b) / b.goal - awardValue(st, a) / a.goal));
+  for (const a of list) {
+    const done = have.includes(a.id), t = document.createElement('button'); t.type = 'button'; t.className = 'awTile t' + a.tier + (done ? ' done' : '');
+    t.innerHTML = MEDAL; const nm = document.createElement('b'), tx = document.createElement('span'), foot = document.createElement('div'), em = document.createElement('em');
+    nm.textContent = a.name; tx.textContent = a.text; foot.className = 'awFoot';
+    if (done) em.textContent = 'Earned, +' + a.pay + ' coins';
+    else { const bar = document.createElement('i'), fill = document.createElement('i'); bar.className = 'awBar'; fill.style.width = Math.round(Math.min(1, awardValue(st, a) / a.goal) * 100) + '%'; bar.appendChild(fill); foot.appendChild(bar); em.textContent = awardProgress(st, a); }
+    foot.appendChild(em); t.append(nm, tx, foot); t.title = a.text + (done ? ' (earned)' : ', pays ' + a.pay + ' coins'); g.appendChild(t);
+  }
+}
+let carTab = 'stats';
+function setCarTab(tab) {
+  if (tab === 'awards' && carTab !== 'awards') { const h = $('carStats').offsetHeight; $('carAwards').style.height = h > 80 ? h + 'px' : ''; }
+  carTab = tab; $('carStats').classList.toggle('hidden', tab !== 'stats'); $('carAwards').classList.toggle('hidden', tab !== 'awards');
+  for (const b of $('carTabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.t === tab);
+}
+for (const b of $('carTabs').querySelectorAll('button')) b.onclick = () => setCarTab(b.dataset.t);
+addEventListener('resize', () => { if (carTab === 'awards') $('carAwards').style.height = ''; });
+function openCareer() { renderCareer(); carTab = ''; setCarTab('stats'); show('career'); carOpen = true; }
 function closeCareer() { carOpen = false; if (S.mode === 'menu') { show('menu'); padBackTo('carBtn'); } else hideScreens(); }
 $('carBtn').onclick = () => openCareer();
 $('carDone').onclick = () => closeCareer();
@@ -1832,6 +1866,7 @@ function frame() {
     if (S.me && (S.phase === 'play' || S.phase === 'roundEnd' || S.phase === 'countdown') && !S.paused) S.playT = (S.playT || 0) + dt;
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   if (S.online && S.net && S.mode !== 'menu') heartbeat();
+  if (awardsDirty) checkAwards();
   updateAvatars(gdt); updateShop(dt); updateJetFx(gdt); updateCele(dt);
   shields.update(S.mode === 'game' ? gdt : 1, S.mode === 'game' ? S.players : [], (P) => TEAM[P.team].paint); shieldFx(); slowFx();
   { const live = S.mode === 'game' && S.me && S.me.alive, want = live && S.aiming ? 1 : 0, jw = live && S.me.jet ? 1 : 0, z0 = view.zoom, j0 = view.jet, k0 = view.kill;

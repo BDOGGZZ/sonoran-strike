@@ -158,10 +158,13 @@
 </div>
 <div id="career" class="screen hidden">
   <div class="panel carPanel">
-    <div class="setHead"><h2>Career</h2><button id="carDone" class="btn">Back</button></div>
+    <div class="setHead carHead"><h2>Career</h2><div class="seg carTabs" id="carTabs"><button data-t="stats">Stats</button><button data-t="awards">Awards <b id="awCount"></b></button></div><button id="carDone" class="btn">Back</button></div>
+    <div id="carStats" class="carStats">
     <div class="carTop"><div class="carLv"><b id="carLv">1</b><span>Level</span></div><div class="carXp"><div class="carXpTxt"><span id="carXpTxt"></span><em id="carXpAll"></em></div><i class="xpBar" id="carBar"><i></i></i></div></div>
     <div class="carGrid" id="carGrid"></div>
     <p class="carFav" id="carFav"></p>
+    </div>
+    <div id="carAwards" class="awGrid hidden"></div>
   </div>
 </div>
 <div id="settings" class="screen hidden">

@@ -110,7 +110,8 @@ export function levelOf(xp) {
 }
 export const levelPay = (lv) => Math.min(200, 20 + lv * 10); // coins for reaching a level
 function cleanSt(st) { const o = { ...ZERO_ST }; if (st && typeof st === 'object') for (const k in o) o[k] = Math.max(0, Math.min(1e7, Math.floor(+st[k] || 0))); return o; }
-function fresh() { return { coins: START_COINS, owned: [], eq: { ...DEFAULT }, st: { ...ZERO_ST }, v: 1 }; }
+function fresh() { return { coins: START_COINS, owned: [], eq: { ...DEFAULT }, st: { ...ZERO_ST }, aw: [], v: 1 }; }
+const cleanAw = (aw) => (Array.isArray(aw) ? [...new Set(aw.filter(k => typeof k === 'string' && /^[a-z0-9]{1,16}$/.test(k)))].slice(0, 64) : []); // awards earned (see awards.js)
 function clean(w) {
   const out = fresh();
   if (w && typeof w === 'object') {
@@ -118,6 +119,7 @@ function clean(w) {
     if (Array.isArray(w.owned)) out.owned = [...new Set(w.owned.filter(k => typeof k === 'string' && valid(...k.split(':'))))].slice(0, 100);
     if (w.eq) out.eq = decode(encode({ ...DEFAULT, ...w.eq }));
     out.st = cleanSt(w.st || w.stats);
+    out.aw = cleanAw(w.aw);
   }
   for (const s of SLOTS) if (!owns(out, s.key, out.eq[s.key])) out.eq[s.key] = DEFAULT[s.key]; // can only wear what you own
   return out;
@@ -143,11 +145,13 @@ export class Wallet {
   equip(slot, id) { if (!this.owns(slot, id)) return false; this.w.eq[slot] = id; this.save(); return true; }
   // signing in: what you own here and in your account are combined, and you keep the bigger coin balance
   merge(cloud) {
-    const c = clean(cloud), m = { coins: Math.max(c.coins, this.w.coins), owned: [...new Set([...c.owned, ...this.w.owned])], eq: cloud ? c.eq : this.w.eq, st: maxSt(c.st, this.w.st), v: 1 };
+    const c = clean(cloud), m = { coins: Math.max(c.coins, this.w.coins), owned: [...new Set([...c.owned, ...this.w.owned])], eq: cloud ? c.eq : this.w.eq, st: maxSt(c.st, this.w.st), aw: [...new Set([...c.aw, ...this.w.aw])], v: 1 };
     this.w = clean(m); this.save(); return this.w;
   }
-  data() { return { coins: this.w.coins, owned: [...this.w.owned], eq: { ...this.w.eq }, st: { ...this.w.st } }; }
+  data() { return { coins: this.w.coins, owned: [...this.w.owned], eq: { ...this.w.eq }, st: { ...this.w.st }, aw: [...this.w.aw] }; }
   get record() { return this.w.st; }
+  get awards() { return this.w.aw; }
+  claimAward(id) { if (this.w.aw.includes(id) || this.w.aw.length >= 64) return false; this.w.aw.push(id); this.save(); return true; }
   addXp(n) { if (n > 0) { this.w.st.xp = Math.min(1e7, this.w.st.xp + Math.floor(n)); this.save(); } }
   addStat(k, n = 1) { if (k in ZERO_ST && n > 0) { this.w.st[k] = Math.min(1e7, (this.w.st[k] || 0) + Math.floor(n)); this.save(); } }
   maxStat(k, v) { if (k in ZERO_ST && v > (this.w.st[k] || 0)) { this.w.st[k] = Math.min(1e7, Math.floor(v)); this.save(); } }

@@ -1,12 +1,12 @@
 rules_version = '2';
 // Paintball Park: each player has one record, users/{their user id}, that only they can read or write.
-// It holds coins, the outfits they own, what they are wearing, their match record, career stats and level, and when it was last saved. Nothing else is allowed.
+// It holds coins, the outfits they own, what they are wearing, their match record, career stats, awards and level, and when it was last saved. Nothing else is allowed.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['coins', 'owned', 'eq', 'stats', 'updated'])
+        && request.resource.data.keys().hasOnly(['coins', 'owned', 'eq', 'stats', 'aw', 'updated'])
         && request.resource.data.coins is int
         && request.resource.data.coins >= 0 && request.resource.data.coins <= 1000000
         && request.resource.data.owned is list && request.resource.data.owned.size() <= 100
@@ -19,6 +19,7 @@ service cloud.firestore {
           && request.resource.data.stats.get('z', 0) is int && request.resource.data.stats.get('c', 0) is int && request.resource.data.stats.get('r', 0) is int
           && request.resource.data.stats.get('tp', 0) is int && request.resource.data.stats.get('me', 0) is int && request.resource.data.stats.get('mf', 0) is int
           && request.resource.data.stats.get('mz', 0) is int && request.resource.data.stats.get('mr', 0) is int && request.resource.data.stats.get('d', 0) is int))
+        && (!('aw' in request.resource.data) || (request.resource.data.aw is list && request.resource.data.aw.size() <= 64))
         && request.resource.data.updated is int;
     }
     // everything else is closed

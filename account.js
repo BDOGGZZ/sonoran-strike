@@ -69,7 +69,7 @@ export class Account {
   async flush() {
     clearTimeout(this.saveT); if (!this.user) return;
     const d = this.wallet.data();
-    try { await this.fb.setDoc(this.ref(), { coins: d.coins, owned: d.owned, eq: d.eq, stats: d.st, updated: Date.now() }); }
+    try { await this.fb.setDoc(this.ref(), { coins: d.coins, owned: d.owned, eq: d.eq, stats: d.st, aw: d.aw, updated: Date.now() }); }
     catch (e) { /* offline: the device copy is safe, and the next change saves again */ }
   }
   // remove everything we keep about you: the saved outfits, then the sign in account itself
