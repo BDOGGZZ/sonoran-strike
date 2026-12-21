@@ -19,7 +19,7 @@ export class Bot {
     this.stuckT = 0; this.lastD = 1e9; this.detour = null; this.peekSide = Math.random() < 0.5 ? -1 : 1;
     this.mem = null; this.underFire = 0; this.recoverT = 0; this.boredT = 0;
     this.hopT = 0; this.hopCD = 3 + Math.random() * 5; this.P.jetWant = false;
-    this.flagT = 0.3 + Math.random() * 0.4; this.chase = null;
+    this.flagT = 0.3 + Math.random() * 0.4; this.chase = null; this.waitDrop = 3 + Math.random() * 4;
     this.pickSpot(true);
   }
   // choose a bunker to run to: at breakout one in our lane on our half, later one further forward
@@ -82,21 +82,23 @@ export class Bot {
     if (H === P) { if (this.state !== 'carry') { const r = ringOf(enemyOf(P.team)); this.ringSpot = this.reach(r.x, r.z); this.state = 'carry'; this.huntT = 0; this.detour = null; this.lastD = 1e9; this.spot = null; } return; }
     if (this.state === 'carry') { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); return; }
     if (!H) {
-      // one runner per team: the closest bot, unless a teammate is already right there
+      // one runner per team: the closest bot, unless a teammate is already right there. After a drop the
+      // flag is usually in someone's sights, so wait a few seconds before running out for it (unless it is close)
       const near = (o) => Math.hypot(o.x - F.x, o.z - F.z), mine = near(P);
       if (mates.some(o => !o.brain && near(o) < 4)) return;
+      if (!F.home && F.clock - F.dropT < this.waitDrop && mine > 5) return;
       const runner = mates.filter(o => o.brain).sort((a, b) => near(a) - near(b))[0];
-      if (runner === P && this.state !== 'getflag') { this.state = 'getflag'; this.huntT = 0; this.detour = null; this.lastD = 1e9; this.spot = null; }
+      if (runner === P && this.state !== 'getflag' && (this.underFire <= 0 || mine < 6)) { this.state = 'getflag'; this.huntT = 0; this.detour = null; this.lastD = 1e9; this.spot = null; }
       else if (runner !== P && this.state === 'getflag' && mine > near(runner) + 3) { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
       return;
     }
     if (this.state === 'getflag') { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
     if (H.team !== P.team) {
-      // they have it: the two closest of us go after the carrier
+      // they have it: the closest of us goes after the carrier; everyone else shoots at them from cover
       if (this.chase === H) return;
-      const chasers = mates.filter(o => o.brain).sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z)).slice(0, 2);
+      const chasers = mates.filter(o => o.brain).sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z)).slice(0, 1);
       if (chasers.includes(P)) { this.chase = H; this.startHunt(); this.retargetT = 0; }
-    } else if (this.state === 'hide') this.advanceT = Math.min(this.advanceT, 1.5); // our carrier is running: push up with them
+    }
   }
   canSee(o) {
     const P = this.P; tmpA.set(P.x, eyeY(P), P.z); tmpB.set(o.x, chestY(o), o.z);
@@ -104,8 +106,8 @@ export class Bot {
     return !this.g.park.blocked(tmpA, tmpB);
   }
   findEnemy() {
-    let best = null, bd = 1e9;
-    for (const o of this.g.players) { if (!o.alive || o.team === this.P.team) continue; const d = Math.hypot(o.x - this.P.x, o.z - this.P.z); if (d < bd && this.canSee(o)) { bd = d; best = o; } }
+    let best = null, bd = 1e9; const H = this.g.flag && this.g.flag.holder;
+    for (const o of this.g.players) { if (!o.alive || o.team === this.P.team) continue; const d = Math.hypot(o.x - this.P.x, o.z - this.P.z) * (o === H ? 0.7 : 1); if (d < bd && this.canSee(o)) { bd = d; best = o; } } // a flag carrier comes first
     return best;
   }
   faceTo(x, z) { this.P.yaw = Math.atan2(-(x - this.P.x), -(z - this.P.z)); }
@@ -233,11 +235,12 @@ export class Bot {
       if (this.state === 'getflag' || this.state === 'carry') {
         P.crouch = false;
         const tgt = this.state === 'carry' ? this.ringSpot : this.flagSpot(F);
-        const arrived = this.moveTo(dt, tgt.x, tgt.z, this.state === 'carry' ? 4.9 : 5.2);
+        const arrived = this.moveTo(dt, tgt.x, tgt.z, this.state === 'carry' ? 5.8 : 5.2); // a carrier sprints for it
         if (this.enemy && this.seeT > react && Math.hypot(this.enemy.x - P.x, this.enemy.z - P.z) < 24) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
         else this.faceTo(tgt.x, tgt.z);
         this.huntT = (this.huntT || 0) + dt;
-        if (this.state === 'getflag' && (this.huntT > 18 || (arrived && F.holder !== P && this.huntT > 4))) { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
+        const far = Math.hypot(F.x - P.x, F.z - P.z) > 8;
+        if (this.state === 'getflag' && (this.huntT > 18 || (arrived && F.holder !== P && this.huntT > 4) || (this.underFire > 1.2 && far && Math.random() < 0.5))) { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
       }
     }
     this.g.park.collide(P, 0.32);

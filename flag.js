@@ -24,6 +24,7 @@ export class Flag {
   constructor(scene, park, quality) {
     this.park = park; this.uT = { value: 0 };
     const seg = quality === 'low' ? 16 : 28;
+    this.clock = 0; this.dropT = 0; // seconds, for the bots: how long the flag has been lying there
     this.holder = null; this.x = HOME.x; this.z = HOME.z; this.homeY = park.floorAt(HOME.x, HOME.z, 1.2, 0.05); // on the middle bunker, not the sky deck floating above it this.y = this.homeY; this.home = true;
 
     // the flag: a dark pole with a gold knob, and a cloth that ripples in the wind (pinned at the pole)
@@ -71,11 +72,11 @@ export class Flag {
   setShown(on) { this.shown = on; this.model.visible = on; this.rings.visible = on; }
   reset() { this.holder = null; this.x = HOME.x; this.z = HOME.z; this.y = this.homeY; this.home = true; }
   take(P) { this.holder = P; this.home = false; }
-  drop(x, y, z) { this.holder = null; this.home = false; this.x = x; this.y = y; this.z = z; }
+  drop(x, y, z) { this.holder = null; this.home = false; this.x = x; this.y = y; this.z = z; this.dropT = this.clock; }
   // how close you have to be to grab it: from beside the middle bunker, or right next to it on the grass
   reach() { return this.home ? 2.1 : 1.2; }
   update(T, me) {
-    this.uT.value = T;
+    this.uT.value = T; this.clock = T;
     if (!this.shown) return;
     const g = this.model, H = this.holder;
     if (H) {
