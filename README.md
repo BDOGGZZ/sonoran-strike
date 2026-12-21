@@ -10,9 +10,16 @@ Everyone wears a jetpack. Hold the jet to fly over bunkers, hover for a shot, or
 * **Install on iPhone:** open the link in Safari, tap Share, then **Add to Home Screen**.
 * **Install on Android:** open the link in Chrome and tap **Install app**, or download `PaintballPark.apk` from the **Releases** page.
 
+## Game modes
+
+* **Elimination:** one hit and you're out. Tag the whole other team to win the round.
+* **Center flag:** the classic tournament format. A flag waits on the middle bunker. Grab it and carry it into the ring behind the other team's start line to win the round (tagging everyone still works too). The flag is too heavy to fly with, so your jetpack is off while you carry it, and if you get tagged it drops right where you fell. A marker on screen always points to the flag, or to the ring once you have it, and bots play the mode properly: one runs for the flag, the carrier heads for the ring, and the closest two chase down an enemy carrier.
+
+Pick the mode on the main menu, or in the lobby when you host an online game. The first team to win 3 rounds wins the match.
+
 ## Outfits and coins
 
-You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5 for every round you play and 50 for winning the match (25 against Easy bots, 80 against Hard bots), plus a 100 coin bonus for your first match win each day. The main menu also shows three **daily challenges** (things like "Tag 2 players while flying" or "Win a round untouched") that pay 40 to 100 extra coins each; everyone gets the same three, and a new set starts at midnight. A red dot on the Outfits button means something new is in your price range. The end of every match (and the pause menu) shows a scoreboard with everyone's tags and outs, and the player with the most tags is the MVP. Spend them in **Outfits** on the main menu: hats and helmets (a backwards cap, a pom beanie, a spiky mohawk, a cowboy hat, a viking helmet, an astro helmet and a crown), body styles (racing stripes, a hoodie, a tactical vest, a tuxedo and robot armor), jetpack flames (blue, toxic green, purple and a color cycling rainbow) and marker finishes (stealth, pearl, chrome and gold) that you see in your own hands every match. Your player stands on the lawn next to the menu so you can try things on and spin them around before you buy. Friends see your outfit in online games, and bots dress up too. Outfits are just for looks; they never change how you play. There are no real money purchases.
+You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5 for every round you play and 50 for winning the match (25 against Easy bots, 80 against Hard bots), plus 25 for hanging the flag in Center flag and a 100 coin bonus for your first match win each day. The main menu also shows three **daily challenges** (things like "Tag 2 players while flying" or "Win a round untouched") that pay 40 to 100 extra coins each; everyone gets the same three, and a new set starts at midnight. A red dot on the Outfits button means something new is in your price range. The end of every match (and the pause menu) shows a scoreboard with everyone's tags and outs, and the player with the most tags is the MVP. Spend them in **Outfits** on the main menu: hats and helmets (a backwards cap, a pom beanie, a spiky mohawk, a cowboy hat, a viking helmet, an astro helmet and a crown), body styles (racing stripes, a hoodie, a tactical vest, a tuxedo and robot armor), jetpack flames (blue, toxic green, purple and a color cycling rainbow) and marker finishes (stealth, pearl, chrome and gold) that you see in your own hands every match. Your player stands on the lawn next to the menu so you can try things on and spin them around before you buy. Friends see your outfit in online games, and bots dress up too. Outfits are just for looks; they never change how you play. There are no real money purchases.
 
 Coins and outfits are saved on your device. With **Sign in with Google** turned on (free, see [SIGNIN-SETUP.md](SIGNIN-SETUP.md)), buying needs a Google sign in and everything is saved to your Google account, so it follows you to any phone or computer. [Privacy](privacy.html).
 
@@ -20,7 +27,7 @@ Coins and outfits are saved on your device. With **Sign in with Google** turned 
 
 1. One person taps **Host online game**. A four letter room code shows up.
 2. Tap **Invite** to send friends a link (it opens the game with the code filled in), or they can type the code. Then they tap **Join**.
-3. In the lobby each player picks Blue or Red. Empty spots can be filled with bots.
+3. In the lobby each player picks Blue or Red, and the host picks the mode. Empty spots can be filled with bots.
 4. The host taps **Start match**.
 
 Online play is free. Players connect straight to each other (peer to peer), and the host's device runs the match. Some cell networks block direct connections, so if a friend cannot join, try WiFi.

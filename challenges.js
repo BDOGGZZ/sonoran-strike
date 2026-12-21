@@ -14,6 +14,7 @@ const POOL = [
   { id: 'hard', ev: 'hardWin', goal: 1, pay: 100, text: 'Beat the Hard bots' },
   { id: 'mvp', ev: 'mvp', goal: 1, pay: 60, text: 'Be the MVP of a match' },
   { id: 'big', ev: 'bigMatch', goal: 1, pay: 50, text: 'Get 3 tags in one match' },
+  { id: 'cap', ev: 'capture', goal: 1, pay: 70, text: 'Hang the flag (Center flag)' },
 ];
 const KEY = 'pp_ch';
 const dayOf = (d = new Date()) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();

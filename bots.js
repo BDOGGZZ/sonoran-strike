@@ -1,6 +1,7 @@
 // Bot players: break out to a bunker, hide, peek, shoot in short bursts, and push up when it looks safe.
 import * as THREE from 'three';
 import { BALL } from './marker.js';
+import { ringOf, enemyOf } from './flag.js';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
 export const eyeY = (p) => (p.y || 0) + (p.crouch ? 1.02 : 1.58); // y: how high their feet are (jetpacks, or standing on a bunker)
@@ -18,6 +19,7 @@ export class Bot {
     this.stuckT = 0; this.lastD = 1e9; this.detour = null; this.peekSide = Math.random() < 0.5 ? -1 : 1;
     this.mem = null; this.underFire = 0; this.recoverT = 0; this.boredT = 0;
     this.hopT = 0; this.hopCD = 3 + Math.random() * 5; this.P.jetWant = false;
+    this.flagT = 0.3 + Math.random() * 0.4; this.chase = null;
     this.pickSpot(true);
   }
   // choose a bunker to run to: at breakout one in our lane on our half, later one further forward
@@ -72,6 +74,29 @@ export class Bot {
     this.underFire = 1.4; this.mem = { x: src.x, z: src.z, t: this.t };
     if (this.state === 'peek' && Math.random() < 0.55) { this.state = 'hide'; this.hideT = 0.7 + Math.random() * 0.9; this.peekSide *= -1; }
     if (!this.enemy && src.alive && this.canSee(src)) { this.enemy = src; this.seeT = 0.3; }
+  }
+  // a spot beside the flag, on our side of it (it often sits on the middle bunker)
+  flagSpot(F) { const P = this.P, dx = P.x - F.x, dz = P.z - F.z, d = Math.hypot(dx, dz) || 1, k = Math.min(d, F.home ? 1.0 : 0.3); return this.reach(F.x + dx / d * k, F.z + dz / d * k); }
+  flagThink(F) {
+    const P = this.P, H = F.holder, mates = this.g.players.filter(o => o.alive && o.team === P.team);
+    if (H === P) { if (this.state !== 'carry') { const r = ringOf(enemyOf(P.team)); this.ringSpot = this.reach(r.x, r.z); this.state = 'carry'; this.huntT = 0; this.detour = null; this.lastD = 1e9; this.spot = null; } return; }
+    if (this.state === 'carry') { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); return; }
+    if (!H) {
+      // one runner per team: the closest bot, unless a teammate is already right there
+      const near = (o) => Math.hypot(o.x - F.x, o.z - F.z), mine = near(P);
+      if (mates.some(o => !o.brain && near(o) < 4)) return;
+      const runner = mates.filter(o => o.brain).sort((a, b) => near(a) - near(b))[0];
+      if (runner === P && this.state !== 'getflag') { this.state = 'getflag'; this.huntT = 0; this.detour = null; this.lastD = 1e9; this.spot = null; }
+      else if (runner !== P && this.state === 'getflag' && mine > near(runner) + 3) { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
+      return;
+    }
+    if (this.state === 'getflag') { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
+    if (H.team !== P.team) {
+      // they have it: the two closest of us go after the carrier
+      if (this.chase === H) return;
+      const chasers = mates.filter(o => o.brain).sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z)).slice(0, 2);
+      if (chasers.includes(P)) { this.chase = H; this.startHunt(); this.retargetT = 0; }
+    } else if (this.state === 'hide') this.advanceT = Math.min(this.advanceT, 1.5); // our carrier is running: push up with them
   }
   canSee(o) {
     const P = this.P; tmpA.set(P.x, eyeY(P), P.z); tmpB.set(o.x, chestY(o), o.z);
@@ -186,9 +211,9 @@ export class Bot {
     if (this.state === 'hunt') {
       P.crouch = false; this.huntT += dt; this.retargetT -= dt;
       if (this.retargetT <= 0) {
-        this.retargetT = 1.5; const e = this.nearestEnemy();
+        this.retargetT = this.chase ? 0.6 : 1.5; const e = this.chase && this.chase.alive ? this.chase : this.nearestEnemy();
         if (e) {
-          const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, sd = this.peekSide * 0.45, R = Math.min(13, d);
+          const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, sd = this.peekSide * 0.45, R = Math.min(this.chase ? 5 : 13, d);
           this.target = this.reach(Math.max(-15.5, Math.min(15.5, e.x + (ux - uz * sd) * R)), Math.max(-24.5, Math.min(24.5, e.z + (uz + ux * sd) * R)));
         }
       }
@@ -197,7 +222,23 @@ export class Bot {
       if (this.enemy && this.seeT > react) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
       else if (this.target) this.faceTo(this.target.x, this.target.z);
       // found someone (or got there): take the closest cover and fight from it
-      if ((this.enemy && this.seeT > react + 0.9) || this.underFire > 0 || arrived || this.huntT > 9) { if (!this.pickNear()) { this.retargetT = 0; this.huntT = 0; } }
+      if (!this.chase && ((this.enemy && this.seeT > react + 0.9) || this.underFire > 0 || arrived || this.huntT > 9)) { if (!this.pickNear()) { this.retargetT = 0; this.huntT = 0; } }
+      if (this.chase && (!this.chase.alive || this.huntT > 20)) { this.chase = null; if (!this.pickNear()) this.huntT = 0; }
+    }
+    // center flag: run for it, run it home, or run down whoever has it
+    const F = this.g.flag;
+    if (F) {
+      this.flagT -= dt;
+      if (this.flagT <= 0) { this.flagT = 0.45 + Math.random() * 0.2; this.flagThink(F); }
+      if (this.state === 'getflag' || this.state === 'carry') {
+        P.crouch = false;
+        const tgt = this.state === 'carry' ? this.ringSpot : this.flagSpot(F);
+        const arrived = this.moveTo(dt, tgt.x, tgt.z, this.state === 'carry' ? 4.9 : 5.2);
+        if (this.enemy && this.seeT > react && Math.hypot(this.enemy.x - P.x, this.enemy.z - P.z) < 24) { this.faceTo(this.enemy.x, this.enemy.z); this.shootAt(dt, this.enemy, true); }
+        else this.faceTo(tgt.x, tgt.z);
+        this.huntT = (this.huntT || 0) + dt;
+        if (this.state === 'getflag' && (this.huntT > 18 || (arrived && F.holder !== P && this.huntT > 4))) { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
+      }
     }
     this.g.park.collide(P, 0.32);
     P.vx = (P.x - ox) / Math.max(dt, 1e-4); P.vz = (P.z - oz) / Math.max(dt, 1e-4);

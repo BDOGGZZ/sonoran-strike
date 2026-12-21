@@ -53,7 +53,7 @@ export const MARKER_LOOKS = {
 export const DEFAULT = { head: 'wrap', body: 'jersey', jet: 'classic', gun: 'team' };
 export const START_COINS = 150;
 // coins for playing: a tag, a round your team wins, the match, and a little just for playing a round
-export const PAY = { tag: 10, round: 15, played: 5, match: 50, daily: 100 }; // daily: extra for your first match win each day
+export const PAY = { tag: 10, round: 15, played: 5, match: 50, daily: 100, flag: 25 }; // flag: for hanging the flag in center flag; // daily: extra for your first match win each day
 
 const valid = (slot, id) => !!ITEMS[slot] && ITEMS[slot].some(i => i.id === id);
 export const itemOf = (slot, id) => ITEMS[slot].find(i => i.id === id) || ITEMS[slot][0];

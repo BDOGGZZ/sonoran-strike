@@ -28,11 +28,13 @@
   <div id="top">
     <div id="score"><b id="sb" class="blue">0</b><span id="timer">2:30</span><b id="sr" class="red">0</b></div>
     <div id="dots"><div id="dotsB"></div><div id="dotsR"></div></div>
+    <div id="flagNote" class="flagNote hidden"></div>
   </div>
   <div id="feed"></div>
   <div id="cross"><i></i></div>
   <div id="fuel"><i id="fuelFill"></i></div>
   <div id="coinPop"><i class="coin"></i><em></em></div>
+  <div id="objMark" class="objMark hidden"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3.5"/><path d="M6.6 4.2h11.2l-2.6 4 2.6 4H6.6z"/></svg></i><b class="arr"></b><em></em></div>
   <div id="banner"></div>
   <div id="sub"></div>
     <div id="spec" class="hidden"></div>
@@ -54,6 +56,7 @@
       <label class="field"><span>Your name</span><input id="name" maxlength="14" placeholder="Player" autocomplete="off" spellcheck="false"></label>
       <button id="soloBtn" class="btn primary soloBtn"><span>Play with bots</span><b id="dailyNote" class="coins daily hidden" title="Your first match win each day pays 100 extra coins"><i class="coin"></i>+100 first win</b></button>
       <div class="botRow"><span>Bots</span><div class="seg" id="botLevel"><button data-b="easy">Easy</button><button data-b="normal">Normal</button><button data-b="hard">Hard</button></div></div>
+      <div class="botRow"><span>Mode</span><div class="seg seg2" id="modeSel"><button data-m="elim">Elimination</button><button data-m="flag">Center flag</button></div></div>
       <button id="shopBtn" class="btn shopBtn"><span>Outfits</span><b class="coins"><i class="coin"></i><em id="coinsMenu">0</em></b></button>
     </div>
     <div class="col">
@@ -100,7 +103,8 @@
       <div class="team red"><div class="th"><i></i>Red team</div><ul id="listR"></ul><button class="btn" id="toRed">Join Red</button></div>
     </div>
     <div class="lobbyFoot">
-      <label class="toggle" id="fillWrap"><input type="checkbox" id="fill" checked><span></span>Fill empty spots with bots</label>
+      <div class="seg seg2 lobbyMode" id="lobbyMode" title="Game mode"><button data-m="elim">Elimination</button><button data-m="flag">Center flag</button></div>
+      <label class="toggle" id="fillWrap"><input type="checkbox" id="fill" checked><span></span>Fill with bots</label>
       <div class="grow"></div>
       <button class="btn" id="leaveBtn">Leave</button>
       <button class="btn primary" id="startBtn">Start match</button>

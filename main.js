@@ -11,6 +11,7 @@ import { Puffs } from './fx.js';
 import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf, dailyReady, claimDaily, hasNew, markSeen } from './outfits.js';
 import { Account } from './account.js';
 import { Challenges } from './challenges.js';
+import { Flag, ringOf, enemyOf, RING_R } from './flag.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
@@ -23,6 +24,7 @@ const settings = {
   sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0',
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
+  gm: localStorage.getItem('pp_mode') === 'flag' ? 'flag' : 'elim', // game mode: elimination, or center flag
 };
 const BOTNAMES = { blue: ['Justin', 'Meg', 'Judah', 'Cohen', 'Ava', 'Leo'], red: ['Tyler', 'Marcus', 'Drew', 'Riley', 'Sam', 'Kai'] };
 const TEAM_SIZE = 5, MAX_HUMANS = 5, WIN_ROUNDS = 3, ROUND_TIME = 150;
@@ -44,6 +46,7 @@ const paint = new Paint(scene, park);
 const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
 const puffs = new Puffs(scene, settings.quality);
+const flag = new Flag(scene, park, settings.quality);
 const ray = new THREE.Raycaster();
 // ink outlines and halftone shading, on every setting; only a GPU that can't draw into a half float image goes without
 const comic = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Comic(renderer, settings.quality) : null;
@@ -62,10 +65,10 @@ addEventListener('resize', resize); resize();
 // ---------------- state ----------------
 const S = {
   mode: 'menu', online: false, host: true, net: null, myId: 'h',
-  players: [], me: null, phase: 'idle', phaseT: 0, time: ROUND_TIME, scores: { blue: 0, red: 0 }, round: 0,
+  players: [], me: null, gm: 'elim', phase: 'idle', phaseT: 0, time: ROUND_TIME, scores: { blue: 0, red: 0 }, round: 0,
   fill: true, paused: false, spec: 0, eye: 1.62, bobT: 0, lastFire: 0, firing: false, sendT: 0, snapT: 0, hudT: 0, pending: null, botN: 1, orbit: 0, ended: false,
 };
-const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir) };
+const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir), get flag() { return S.gm === 'flag' && S.mode === 'game' ? flag : null } };
 
 // ---------------- coins, outfits and the Google account ----------------
 const wallet = new Wallet(), account = new Account(wallet);
@@ -143,7 +146,7 @@ function placeTeams() {
     });
   }
 }
-const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit) })), fill: S.fill, sc: S.scores });
+const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit) })), fill: S.fill, sc: S.scores, gm: S.gm });
 function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if (S.mode === 'lobby') { renderLobby(); for (const p of S.players) ensureAvatar(p); } }
 
 // ---------------- rounds (the host runs these; everyone shows them) ----------------
@@ -164,6 +167,7 @@ function roundStartLocal() {
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
+  flag.reset(); flag.setShown(S.gm === 'flag'); S.flagNote = '';
   $('sub').textContent = ''; S.specNote = ''; setSpec(''); banner('Round ' + S.round, 1.4); updateHud(true);
 }
 function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); if (tipsOn) { clearTimeout(tipsT); tipsT = setTimeout(hideTips, 2600); } }
@@ -192,16 +196,18 @@ function showTips() {
   }
   tipsOn = true; el.classList.add('show'); clearTimeout(tipsT); tipsT = setTimeout(hideTips, 9000);
 }
-function endRound(w) {
+function endRound(w, by) { // by: whoever hung the flag, in center flag
   if (w) S.scores[w]++;
-  if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores });
-  roundEndLocal(w);
+  if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores, by: by ? by.id : undefined });
+  roundEndLocal(w, by);
 }
-function roundEndLocal(w) {
+function roundEndLocal(w, by) {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
   const mine = S.me && w === S.me.team;
+  if (by && by === S.me) { earn(PAY.flag); ch.event('capture'); }
   if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); if (mine && S.me.alive) ch.event('cleanRound'); }
-  banner(!w ? 'Draw' : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
+  if (by) flag.drop(ringOf(enemyOf(by.team)).x, 0, ringOf(enemyOf(by.team)).z); // planted in the ring
+  banner(!w ? 'Draw' : by ? (by === S.me ? 'You hung the flag!' : mine ? 'Flag hung! Round won' : TEAM[w].name + ' hung the flag') : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
   $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name; updateHud(true);
 }
 function endMatch() {
@@ -247,12 +253,42 @@ function hostPhases(dt) {
   else if (S.phase === 'play') {
     S.time -= dt;
     for (const p of S.players) if (p.brain && p.alive) p.brain.update(dt);
+    if (S.gm === 'flag' && flagTick()) return;
     const b = aliveOn('blue'), r = aliveOn('red');
     if (b === 0 || r === 0 || S.time <= 0) endRound(b > r ? 'blue' : r > b ? 'red' : null);
   } else if (S.phase === 'roundEnd') {
     S.phaseT -= dt;
     if (S.phaseT <= 0) { if (S.scores.blue >= WIN_ROUNDS || S.scores.red >= WIN_ROUNDS) endMatch(); else startRound(); }
   }
+}
+// ---------------- center flag (the host decides who has it; everyone shows it) ----------------
+function flagEvent(e, P, x = 0, y = 0, z = 0) {
+  if (S.online) S.net.broadcast({ t: 'fl', e, id: P ? P.id : '', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) });
+  flagLocal(e, P, x, y, z);
+}
+function flagLocal(e, P, x, y, z) {
+  if (e === 'take' && P) {
+    flag.take(P);
+    if (P === S.me) { banner('You have the flag!', 1.6); buzz(40); $('jetBtn').classList.add('off'); }
+    sfx.whistle(); S.flagNote = '';
+  } else if (e === 'drop') { if (flag.holder === S.me) $('jetBtn').classList.remove('off'); flag.drop(x, y, z); }
+}
+// returns true when the round just ended
+function flagTick() {
+  const H = flag.holder;
+  if (H) {
+    if (!H.alive || !S.players.includes(H)) { const y = park.floorAt(H.x, H.z, H.y || 0, 0.1); flagEvent('drop', H, H.x, y, H.z); return false; }
+    const r = ringOf(enemyOf(H.team));
+    if (Math.hypot(H.x - r.x, H.z - r.z) < RING_R + 0.2 && (H.y || 0) < 1.2) { endRound(H.team, H); return true; }
+    return false;
+  }
+  let best = null, bd = flag.reach();
+  for (const P of S.players) {
+    if (!P.alive || (P.team !== 'blue' && P.team !== 'red') || Math.abs((P.y || 0) - flag.y) > 1.7) continue;
+    const d = Math.hypot(P.x - flag.x, P.z - flag.z); if (d < bd) { bd = d; best = P; }
+  }
+  if (best) flagEvent('take', best);
+  return false;
 }
 function countdownTick() {
   const n = Math.ceil(S.phaseT - 0.2);
@@ -454,6 +490,10 @@ function clientMsg(from, m) {
         P.x = e[1]; P.z = e[2]; P.yaw = e[3]; P.pitch = e[4]; P.crouch = !!e[5]; P.y = e[7] || 0; P.jet = !!e[8];
         if (!e[6] && P.alive) outLocal(P, null, null);
       }
+      if (Array.isArray(m.fl) && S.gm === 'flag' && S.phase === 'play') {
+        const H = m.fl[0] ? byId(m.fl[0]) : null;
+        if (H && flag.holder !== H) flagLocal('take', H); else if (!H && flag.holder) flagLocal('drop', null, +m.fl[1] || 0, +m.fl[2] || 0, +m.fl[3] || 0);
+      }
       break;
     }
     case 'f': {
@@ -462,7 +502,8 @@ function clientMsg(from, m) {
       paint.fire(o, d, TEAM[P ? P.team : 'red'], m.id, false); sfx.shot(camera.position.distanceTo(o)); break;
     }
     case 'out': outLocal(byId(m.id), byId(m.by), m.p ? new THREE.Vector3(m.p[0], m.p[1], m.p[2]) : null); break;
-    case 'end': S.scores = m.sc; roundEndLocal(m.w); break;
+    case 'end': S.scores = m.sc; roundEndLocal(m.w, m.by ? byId(m.by) : null); break;
+    case 'fl': flagLocal(m.e, byId(m.id), +m.x || 0, +m.y || 0, +m.z || 0); break;
     case 'match': S.scores = m.sc; matchEndLocal(m.w); break;
     case 'lobby': showLobby(); break;
     case 'full': toast('That game is full'); leaveToMenu(); break;
@@ -482,12 +523,12 @@ function applyRoster(m) {
     P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
     if (S.mode !== 'game') P.alive = !!e.alive;
   }
-  S.fill = !!m.fill; if (m.sc) S.scores = m.sc;
+  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = m.gm === 'flag' ? 'flag' : 'elim'; renderModes();
   if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; S.specNote = 'You will join at the start of the next round.'; } }
   if (S.mode === 'lobby') { placeTeams(); renderLobby(); }
   if (S.mode !== 'menu') for (const p of S.players) ensureAvatar(p);
 }
-function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0, +p.y.toFixed(2), p.jet ? 1 : 0]) }); }
+function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0, +p.y.toFixed(2), p.jet ? 1 : 0]), fl: S.gm === 'flag' ? [flag.holder ? flag.holder.id : '', +flag.x.toFixed(2), +flag.y.toFixed(2), +flag.z.toFixed(2)] : undefined }); }
 
 // ---------------- screens ----------------
 const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end'];
@@ -524,7 +565,7 @@ function showLobby() {
   for (const p of S.players) { p.alive = true; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   if (S.host) { hostRoster(); placeTeams(); sendRoster(); } else placeTeams();
   for (const p of S.players) ensureAvatar(p);
-  renderLobby();
+  flag.setShown(false); renderLobby(); renderModes();
 }
 function renderLobby() {
   $('roomCode').textContent = S.net ? S.net.code : '----';
@@ -543,7 +584,7 @@ function leaveToMenu() {
   if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
-  paint.clear(); puffs.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges();
+  paint.clear(); puffs.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges(); flag.setShown(false); renderModes();
 }
 function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false;
   $('pauseTitle').textContent = S.online ? 'Scores' : 'Paused'; $('resumeBtn').textContent = S.online ? 'Back to the game' : 'Resume'; // online the match keeps going
@@ -582,6 +623,20 @@ for (const b of $('botLevel').querySelectorAll('button')) {
   b.classList.toggle('on', b.dataset.b === settings.bots);
   b.onclick = () => { settings.bots = b.dataset.b; localStorage.setItem('pp_bots', settings.bots); for (const o of $('botLevel').querySelectorAll('button')) o.classList.toggle('on', o === b); };
 }
+// game mode: on the menu for games with bots, in the lobby for the host of an online game
+function renderModes() {
+  const cur = S.mode === 'lobby' ? S.gm : settings.gm;
+  for (const id of ['modeSel', 'lobbyMode']) for (const o of $(id).querySelectorAll('button')) { o.classList.toggle('on', o.dataset.m === cur); o.disabled = id === 'lobbyMode' && !S.host; }
+  const tip = cur === 'flag' ? 'Center flag: carry the middle flag to their ring, or tag everyone' : 'Elimination: tag the whole other team to win a round';
+  $('modeSel').title = tip; $('lobbyMode').title = tip;
+}
+for (const id of ['modeSel', 'lobbyMode']) for (const b of $(id).querySelectorAll('button')) b.onclick = () => {
+  if (id === 'lobbyMode' && !S.host) return;
+  settings.gm = b.dataset.m; localStorage.setItem('pp_mode', settings.gm);
+  if (id === 'lobbyMode') { S.gm = settings.gm; sendRoster(); }
+  renderModes();
+};
+renderModes();
 // sound and vibration switches (on the menu and the pause screen); vibration only where the phone supports it
 const canBuzz = isTouch && typeof navigator.vibrate === 'function';
 function buzz(ms) { if (canBuzz && settings.vibe) try { navigator.vibrate(ms); } catch (e) { /* not allowed here */ } }
@@ -602,7 +657,7 @@ $('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint)
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
-  S.online = false; S.host = true; S.myId = 'h'; S.players = []; S.fill = true;
+  S.online = false; S.host = true; S.myId = 'h'; S.players = []; S.fill = true; S.gm = settings.gm;
   S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.players.push(S.me);
   hostRoster(); enterGame(); lockPointer(); startMatch();
 };
@@ -612,7 +667,7 @@ $('hostBtn').onclick = async () => {
   $('hostBtn').disabled = true; toast('Opening a room...');
   try {
     await net.host();
-    S.online = true; S.host = true; S.myId = 'h'; S.players = []; S.fill = true;
+    S.online = true; S.host = true; S.myId = 'h'; S.players = []; S.fill = true; S.gm = settings.gm;
     S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.players.push(S.me);
     showLobby(); $('toast').classList.remove('show');
   } catch (e) { toast(e.message); net.close(); S.net = null; }
@@ -899,7 +954,7 @@ function updateMe(dt) {
   P.x += P.vx * dt; P.z += P.vz * dt;
   for (const o of S.players) { if (o === P || !o.alive || Math.abs(P.y - o.y) > 1.5) continue; const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 1e-4) { P.x = o.x + dx / d * 0.62; P.z = o.z + dz / d * 0.62; } }
   park.collide(P, 0.32);
-  const hit = flyStep(P, dt, canMove && (keys.Space || touch.jet !== null));
+  const hit = flyStep(P, dt, canMove && flag.holder !== P && (keys.Space || touch.jet !== null)); // the flag is too heavy to fly with
   if (hit > 4.5) { S.land = Math.min(0.15, hit * 0.01); sfx.land(Math.min(1, hit / 15)); }
   P.speed = Math.hypot(P.vx, P.vz);
   P.rx = P.x; P.rz = P.z; P.ry = P.y; // you are always exactly where you are (paint seen on other screens is traced against these)
@@ -1047,6 +1102,44 @@ function updateHud(force) {
   $('cross').style.display = S.me && S.me.alive && !S.paused ? '' : 'none';
 }
 
+// ---------------- center flag on screen: a marker that points to the flag (or where to take it) and a short note ----------------
+const objV = new THREE.Vector3(); let objKey = '', jetOff = false;
+function updateObjective() {
+  const on = S.gm === 'flag' && S.mode === 'game' && (S.phase === 'countdown' || S.phase === 'play') && !S.paused;
+  const mark = $('objMark'), noteEl = $('flagNote');
+  const mineFlag = on && S.me && flag.holder === S.me;
+  if (mineFlag !== jetOff) { jetOff = mineFlag; $('jetBtn').classList.toggle('off', jetOff); }
+  if (!on) { if (objKey !== 'off') { objKey = 'off'; mark.classList.add('hidden'); noteEl.classList.add('hidden'); } return; }
+  const H = flag.holder, me = S.me, myTeam = me ? me.team : 'blue';
+  let col, note, tx, ty, tz;
+  if (H === me && me) { const r = ringOf(enemyOf(myTeam)); tx = r.x; ty = 0.6; tz = r.z; col = enemyOf(myTeam); note = 'Take it to the ' + TEAM[col].name.toLowerCase() + ' ring'; }
+  else if (H) { tx = H.rx ?? H.x; ty = (H.ry ?? H.y ?? 0) + 2.5; tz = H.rz ?? H.z; col = H.team; note = H.team === myTeam ? TEAM[H.team].name + ' has the flag. Cover them!' : TEAM[H.team].name + ' has the flag. Stop them!'; if (H.team === myTeam) ty += 0.2; }
+  else { tx = flag.x; ty = flag.y + 3.3; tz = flag.z; col = 'flag'; note = flag.home ? 'Grab the flag. Take it to the ' + TEAM[enemyOf(myTeam)].name.toLowerCase() + ' ring' : 'The flag is down. Grab it!'; }
+  const key = col + note + S.phase;
+  if (key !== objKey) {
+    objKey = key; mark.classList.toggle('hidden', S.phase !== 'play'); noteEl.classList.remove('hidden'); // no marker over the countdown
+    mark.dataset.c = col; noteEl.dataset.c = col; noteEl.textContent = note;
+  }
+  // put the marker over the target, or on the edge of the screen pointing the way when it is out of view
+  objV.set(tx, ty, tz).project(camera);
+  const W = innerWidth, Ht = innerHeight, behind = objV.z > 1;
+  let x = (objV.x + 1) / 2 * W, y = (1 - objV.y) / 2 * Ht; if (behind) { x = W - x; y = Ht - y; }
+  const mx = 56, top = 128, bot = isTouch ? 70 : 40, cx = W / 2, cy = Ht / 2; // top: below the score and the note
+  const off = behind || x < mx || x > W - mx || y < top || y > Ht - bot;
+  if (off) {
+    let dx = x - cx, dy = y - cy; if (behind && Math.abs(dy) < 1) dy = 1; if (Math.hypot(dx, dy) < 1) dx = 1;
+    const k = Math.min((dx > 0 ? W - mx - cx : cx - mx) / Math.abs(dx || 1e-6), (dy > 0 ? Ht - bot - cy : cy - top) / Math.abs(dy || 1e-6));
+    x = cx + dx * k; y = cy + dy * k;
+    mark.style.setProperty('--a', Math.atan2(dy, dx) + 'rad');
+  }
+  mark.classList.toggle('edge', off);
+  const d = me ? Math.hypot(tx - me.x, tz - me.z) : 0;
+  mark.classList.toggle('near', !off && d < 6); // right in front of you: the flag or ring speaks for itself
+  mark.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%)';
+  const dt = Math.round(d) + ' m';
+  const em = mark.querySelector('em'); if (em.textContent !== dt) em.textContent = dt;
+}
+
 // ---------------- main loop ----------------
 let T = 0, lastNow = performance.now(); const DTMAX = new URLSearchParams(location.search).has('fast') ? 0.15 : 0.05;
 // automatic resolution: if the phone can't keep up, draw a few less pixels until it can; if that doesn't
@@ -1080,7 +1173,7 @@ function frame() {
       else if (S.phase === 'play') S.time -= dt;
       updateMe(dt); aimAssist();
       // the host flies the bots, and lets anyone who is out drop gently to the ground
-      if (S.host) for (const p of S.players) if (p !== S.me && (p.isBot || !p.alive)) flyStep(p, dt, p.isBot && p.alive && S.phase === 'play' && p.jetWant);
+      if (S.host) for (const p of S.players) if (p !== S.me && (p.isBot || !p.alive)) flyStep(p, dt, p.isBot && p.alive && S.phase === 'play' && p.jetWant && flag.holder !== p);
       paint.update(dt, hitPlayer, onPaint);
     }
     if (S.online) {
@@ -1096,6 +1189,7 @@ function frame() {
     view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5);
     if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4) applyFov(); }
   updateCamera(dt);
+  flag.update(T, S.me); if (S.mode === 'game') updateObjective();
   const showVM = (S.mode === 'game' && S.me && S.me.alive) || (shop.open && shop.slot === 'gun');
   if (showVM && S.mode === 'game') vm.update(dt, camera, scene.environment, park.sunDir, Math.min(1.2, (S.me.grounded ? S.me.speed || 0 : 0) / 5), S.me.crouch ? 1 : 0, S.lookDX || 0, S.lookDY || 0, view.zoom);
   S.lookDX = S.lookDY = 0;
