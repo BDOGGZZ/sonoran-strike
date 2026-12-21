@@ -47,6 +47,11 @@ export class Shields {
     }
     for (const P of [...this.on.keys()]) if (!players.includes(P)) this.drop(P);
   }
+  // build the bubble's shader while the game loads, so the first one never stutters
+  warm(on) {
+    if (on) { this.w = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uC: { value: new THREE.Color() }, uA: { value: 0 } }, transparent: true, depthWrite: false })); this.w.position.y = -50; this.scene.add(this.w); }
+    else if (this.w) { this.scene.remove(this.w); this.w = null; } // its material is kept (never disposed), which keeps the compiled shader around for every bubble after
+  }
   drop(P) { const m = this.on.get(P); if (!m) return; this.scene.remove(m); m.material.dispose(); this.on.delete(P); }
   clear() { for (const P of [...this.on.keys()]) this.drop(P); }
 }

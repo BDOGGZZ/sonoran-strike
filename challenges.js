@@ -18,6 +18,7 @@ const POOL = [
   { id: 'zone', ev: 'zoneWin', goal: 1, pay: 70, text: 'Be in the zone when your team fills it (Zone)' },
   { id: 'nade', ev: 'nadeTag', goal: 1, pay: 50, text: 'Tag someone with a paint grenade' },
   { id: 'nade2', ev: 'nadeTag', goal: 3, pay: 100, text: 'Tag 3 players with paint grenades' },
+  { id: 'rush8', ev: 'rushTag', goal: 8, pay: 70, text: 'Tag 8 players in Tag rush' },
 ];
 const KEY = 'pp_ch';
 const dayOf = (d = new Date()) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
