@@ -6,6 +6,8 @@ Everyone wears a jetpack. Hold the jet to fly over bunkers, hover for a shot, or
 
 Everyone also gets one **paint grenade** each round. It lands where your crosshair points (on the grass, or just behind the bunker you are looking at), blinks faster as the fuse runs down, then bursts into a ring of paint that tags any enemy close by who is not behind cover. An enemy grenade near you shows a red warning marker, so you have a moment to run. Paint that flies close past your head makes a whizz, and a red arc around the crosshair points back at whoever fired it. Bots throw them at players who duck out of sight, and dodge the ones they spot.
 
+When you get tagged, your view turns to whoever got you (zooming in a little if they were far away) and a card shows their name and how far off they were. Then you watch your teammates for the rest of the round; click or tap to skip ahead or switch who you watch.
+
 ## Play
 
 * **In a browser (phone or computer):** https://bdoggzz.github.io/sonoran-strike/

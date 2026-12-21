@@ -18,6 +18,20 @@ import { Grenades, NADE } from './grenade.js';
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
 let specText = '';
+// tagged by: for a couple of seconds after you're out, your view turns to whoever got you, with their name and how far
+const kcCam = new THREE.PerspectiveCamera();
+const KILL_SECS = 2.6;
+function killCamOn() { const KC = S.killCam; return !!KC && KC.t < KILL_SECS && S.mode === 'game' && S.players.includes(KC.K) && !!S.me && !S.me.alive; }
+function startKillCam(K, how) {
+  endKillCam(); if (!K || K === S.me) return;
+  const d = Math.hypot(K.x - S.me.x, K.z - S.me.z, (K.y || 0) - (S.me.y || 0));
+  S.killCam = { K, t: 0, z: THREE.MathUtils.clamp((d - 9) / 26, 0, 1) * 0.9 }; // far away: zoom in a little so you can see them
+  const c = $('killCard'), b = c.querySelector('b'); b.textContent = K.name; b.className = K.team === 'red' ? 'red' : 'blue';
+  c.querySelector('span').textContent = (how === 'g' ? 'Paint grenade, ' : '') + Math.round(d) + ' m away';
+  c.classList.remove('hidden'); clearTimeout(c.t); c.t = setTimeout(endKillCam, KILL_SECS * 1000);
+}
+function endKillCam() { if (S.killCam) S.killCam.t = KILL_SECS; const c = $('killCard'); if (c) { clearTimeout(c.t); c.classList.add('hidden'); } }
+function nextSpec() { if (killCamOn()) endKillCam(); else S.spec++; }
 function setSpec(t) { if (t === specText) return; specText = t; const e = $('spec'); e.textContent = t; e.classList.toggle('hidden', !t); }
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const settings = {
@@ -54,8 +68,8 @@ const ray = new THREE.Raycaster();
 // ink outlines and halftone shading, on every setting; only a GPU that can't draw into a half float image goes without
 const comic = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Comic(renderer, settings.quality) : null;
 
-const view = { baseFov: 60, zoom: 0, jet: 0 };
-const applyFov = () => { camera.fov = view.baseFov * (1 + 0.05 * view.jet) / (1 + 0.45 * view.zoom); camera.updateProjectionMatrix(); }; // a touch wider while the jetpack burns
+const view = { baseFov: 60, zoom: 0, jet: 0, kill: 0 };
+const applyFov = () => { camera.fov = view.baseFov * (1 + 0.05 * view.jet) / (1 + 0.45 * view.zoom + view.kill); camera.updateProjectionMatrix(); }; // a touch wider while the jetpack burns
 function resize() {
   const w = innerWidth, h = innerHeight, a = w / h;
   renderer.setSize(w, h); if (comic) comic.setSize(w, h, renderer.getPixelRatio());
@@ -187,7 +201,7 @@ function startRound() {
 }
 function roundStartLocal() {
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = ROUND_TIME; S.lastCount = 4;
-  paint.clear(); puffs.clear(); S.spec = 0; S.firing = false;
+  paint.clear(); puffs.clear(); S.spec = 0; S.firing = false; endKillCam();
   if (S.round <= 1) S.matchCoins = S.matchXp = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
   if (S.round <= 1) { S.statsDone = false; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
@@ -405,7 +419,7 @@ function outLocal(P, K, point, how = '') {
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
-  if (P === S.me) { updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  if (P === S.me) { startKillCam(K, how); updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
   else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (how === 'g') ch.event('nadeTag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
@@ -1139,7 +1153,7 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 canvas.addEventListener('mousedown', (e) => {
   if (S.mode !== 'game' || isTouch) return;
   if (document.pointerLockElement !== canvas) { if (!S.paused && !S.ended) lockPointer(); return; }
-  if (e.button === 0) { if (S.me && !S.me.alive) S.spec++; else S.firing = true; }
+  if (e.button === 0) { if (S.me && !S.me.alive) nextSpec(); else S.firing = true; }
   if (e.button === 2) S.aiming = true;
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) S.firing = false; if (e.button === 2) S.aiming = false; });
@@ -1161,7 +1175,7 @@ function onTouchStart(e) {
   if (S.mode !== 'game' || S.paused || S.ended) return;
   for (const t of e.changedTouches) {
     const el = document.elementFromPoint(t.clientX, t.clientY);
-    if (el && el.closest('#fireBtn')) { touch.fire = t.identifier; touch.fx = t.clientX; touch.fy = t.clientY; if (S.me && !S.me.alive) S.spec++; else S.firing = true; $('fireBtn').classList.add('down'); continue; }
+    if (el && el.closest('#fireBtn')) { touch.fire = t.identifier; touch.fx = t.clientX; touch.fy = t.clientY; if (S.me && !S.me.alive) nextSpec(); else S.firing = true; $('fireBtn').classList.add('down'); continue; }
     if (el && el.closest('#jetBtn')) { if (touch.jet === null) { touch.jet = t.identifier; touch.jx = t.clientX; touch.jy = t.clientY; $('jetBtn').classList.add('down'); } continue; }
     if (el && el.closest('#aimBtn')) { if (S.me && S.me.alive) { S.aiming = !S.aiming; $('aimBtn').classList.toggle('on', S.aiming); } continue; }
     if (el && el.closest('#crouchBtn')) { if (S.me && S.me.alive) { S.me.crouch = !S.me.crouch; $('crouchBtn').classList.toggle('on', S.me.crouch); } continue; }
@@ -1198,7 +1212,7 @@ function onTouchMove(e) {
 function onTouchEnd(e) {
   for (const t of e.changedTouches) {
     if (t.identifier === touch.stick) { touch.stick = null; touch.mx = touch.my = 0; stickEl.classList.remove('on'); stickEl.style.left = stickEl.style.top = stickEl.style.bottom = ''; knob.style.transform = ''; }
-    else if (t.identifier === touch.look) { touch.look = null; if (S.me && !S.me.alive && touch.moved < 12 && performance.now() - touch.tapT < 300) S.spec++; }
+    else if (t.identifier === touch.look) { touch.look = null; if (S.me && !S.me.alive && touch.moved < 12 && performance.now() - touch.tapT < 300) nextSpec(); }
     else if (t.identifier === touch.fire) { touch.fire = null; S.firing = false; $('fireBtn').classList.remove('down'); }
     else if (t.identifier === touch.jet) { touch.jet = null; $('jetBtn').classList.remove('down'); }
   }
@@ -1274,6 +1288,14 @@ function updateCamera(dt) {
     setSpec('');
     return;
   }
+  if (S.mode === 'game' && P && killCamOn()) { // just tagged: stay put and turn to face whoever did it
+    const KC = S.killCam, K = KC.K; KC.t += dt;
+    camera.position.set(P.x, P.y + S.eye, P.z);
+    kcCam.position.copy(camera.position); kcCam.lookAt(K.rx, chestY(K) + 0.1, K.rz);
+    if (KC.t > 0.5) camera.quaternion.slerp(kcCam.quaternion, 1 - Math.exp(-6 * dt));
+    setSpec('');
+    return;
+  }
   if (S.mode === 'game' && P) { // out: follow a teammate (or anyone still in)
     let list = S.players.filter(o => o.alive && o.team === P.team); if (!list.length) list = S.players.filter(o => o.alive);
     if (S.gm === 'flag' && flag.holder && list.includes(flag.holder)) list = [flag.holder, ...list.filter(o => o !== flag.holder)]; // follow the flag first
@@ -1328,7 +1350,7 @@ function placeTag(P) {
   // so a tag floating over a bunker never gives away someone hiding behind it
   let want = P.alive && P !== S.specT ? 1 : 0;
   const mine = S.me ? S.me.team : null;
-  if (want && S.mode === 'game' && mine && P.team !== mine) {
+  if (want && S.mode === 'game' && mine && P.team !== mine && !(killCamOn() && S.killCam.K === P)) { // whoever just tagged you always shows
     tagA.copy(camera.position); tagB.set(P.rx, eyeY(P), P.rz);
     want = tagA.distanceTo(tagB) < 34 && !park.blocked(tagA, tagB) ? 1 : 0;
   }
@@ -1456,9 +1478,10 @@ function frame() {
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   if (S.online && S.net && S.mode !== 'menu') heartbeat();
   updateAvatars(dt); updateShop(dt); updateJetFx(dt);
-  { const live = S.mode === 'game' && S.me && S.me.alive, want = live && S.aiming ? 1 : 0, jw = live && S.me.jet ? 1 : 0, z0 = view.zoom, j0 = view.jet;
-    view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5);
-    if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4) applyFov(); }
+  { const live = S.mode === 'game' && S.me && S.me.alive, want = live && S.aiming ? 1 : 0, jw = live && S.me.jet ? 1 : 0, z0 = view.zoom, j0 = view.jet, k0 = view.kill;
+    const kw = killCamOn() && S.killCam.t > 0.5 ? S.killCam.z : 0;
+    view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5); view.kill = k0 + (kw - k0) * Math.min(1, dt * 3);
+    if (Math.abs(view.zoom - z0) > 1e-4 || Math.abs(view.jet - j0) > 1e-4 || Math.abs(view.kill - k0) > 1e-4) applyFov(); }
   updateCamera(dt);
   flag.update(T, S.me); if (S.mode === 'game') updateObjective(); updateBubbles(dt);
   const showVM = (S.mode === 'game' && S.me && S.me.alive) || (shop.open && shop.slot === 'gun');

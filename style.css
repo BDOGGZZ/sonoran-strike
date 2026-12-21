@@ -249,6 +249,11 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   100% { opacity: 0; transform: translate(-50%, -175%) rotate(var(--r, -7deg)) scale(0.96); }
 }
 #spec { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 8px 16px; border-radius: 14px; background: rgba(12,16,22,0.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 14px; font-weight: 600; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
+#killCard { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 9px 20px 10px; border-radius: 16px; background: rgba(12,16,22,0.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; pointer-events: none; animation: kcIn 0.35s 0.45s both cubic-bezier(.2,1.4,.4,1); }
+#killCard small { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.7); }
+#killCard b { font-size: 22px; font-weight: 800; line-height: 1.15; } #killCard b.blue { color: #7fb0ff; } #killCard b.red { color: #ff8a82; }
+#killCard span { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.8); }
+@keyframes kcIn { from { opacity: 0; transform: translateX(-50%) scale(0.85); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
 #sub { position: absolute; left: 0; right: 0; top: calc(30% + 58px); text-align: center; font-size: 16px; font-weight: 600; color: rgba(255,255,255,0.85); text-shadow: 0 1px 10px rgba(0,0,0,0.4); }
 .glass { background: rgba(255,255,255,0.16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .round { border-radius: 50%; display: grid; place-items: center; pointer-events: auto; }
@@ -340,6 +345,7 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   .board .row { height: 24px; font-size: 12.5px; } .board .hd { height: 20px; } .board { gap: 8px; margin-top: 0; }
   .boardBtns { width: 210px; gap: 8px; } .endCoins { font-size: 12.5px; padding: 5px 9px; }
   #banner { font-size: 34px; } #sub { top: calc(30% + 44px); }
+  #killCard { top: 63%; padding: 7px 16px 8px; } #killCard b { font-size: 18px; } #killCard span { font-size: 12px; }
   #spec { font-size: 12px; padding: 6px 12px; bottom: max(14px, env(safe-area-inset-bottom)); }
 }
 /* short, wide screens (phones held sideways): menu in two columns so nothing gets cut off */
