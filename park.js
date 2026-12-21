@@ -4,6 +4,14 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/BufferGeometryUtils.js';
 
+// two looks for the park: a clear afternoon, and a warm sunset with the sun low off to the side (so neither team stares into it)
+export const LOOKS = {
+  day: { sun: [-0.45, 0.78, 0.42], sunC: 0xfff1dc, sunI: 2.7, hemiS: 0xcfe3ff, hemiG: 0x5c7a3a, hemiI: 1.05, zen: [0.25, 0.52, 0.88], hor: [0.76, 0.86, 0.96], glow: [1.0, 0.9, 0.75], glowP: 8, glowK: 0.12,
+    cloud: [1, 1, 1], ground: [0.62, 0.72, 0.62], envZen: [0.32, 0.55, 0.92], envHor: [0.80, 0.88, 0.97], sunSpot: [1.0, 0.92, 0.8], fog: 0xc2d9f0, env: 0.85, lamp: 0x3a3428 },
+  sunset: { sun: [-0.9, 0.3, 0.3], sunC: 0xffb27a, sunI: 2.8, hemiS: 0xffd2bc, hemiG: 0x627042, hemiI: 1.25, zen: [0.24, 0.33, 0.62], hor: [1.0, 0.68, 0.46], glow: [1.0, 0.56, 0.28], glowP: 3, glowK: 0.42,
+    cloud: [1.0, 0.8, 0.7], ground: [0.74, 0.62, 0.5], envZen: [0.36, 0.42, 0.68], envHor: [1.0, 0.74, 0.55], sunSpot: [1.0, 0.7, 0.42], fog: 0xe6b9a0, env: 0.75, lamp: 0xffcf8a },
+};
+const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 export const FIELD = { hx: 17, hz: 26 }; // half size of the playing field inside the net (meters)
 export const TEAM = {
   blue: { name: 'Blue', color: 0x2f7cf6, css: '#2f7cf6', paint: 0xffd21f, paintCss: '#ffd21f' },
@@ -122,54 +130,69 @@ export class Park {
       sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
     }
     s.add(sun, sun.target); this.sun = sun;
-    s.add(new THREE.HemisphereLight(0xcfe3ff, 0x5c7a3a, 1.05));
+    this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5c7a3a, 1.05); s.add(this.hemi);
     // soft image based light from a clean sky gradient, for gentle reflections on the inflatables and goggles
     const envScene = new THREE.Scene();
     const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false,
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `varying vec3 vP; uniform vec3 uSun; void main(){ float h = vP.y; vec3 sky = mix(vec3(0.80,0.88,0.97), vec3(0.32,0.55,0.92), smoothstep(0.0, 0.7, h));
+      fragmentShader: `varying vec3 vP; uniform vec3 uSun, uZen, uHor, uSpot; void main(){ float h = vP.y; vec3 sky = mix(uHor, uZen, smoothstep(0.0, 0.7, h));
         vec3 gr = mix(vec3(0.42,0.55,0.30), vec3(0.30,0.40,0.22), smoothstep(0.0, -0.5, h)); vec3 c = h > 0.0 ? sky : gr;
-        c = pow(c, vec3(2.2)); c += vec3(1.0,0.92,0.8) * pow(max(dot(vP, uSun), 0.0), 64.0) * 6.0; gl_FragColor = vec4(c, 1.0); }`,
-      uniforms: { uSun: { value: this.sunDir } },
+        c = pow(c, vec3(2.2)); c += uSpot * pow(max(dot(vP, uSun), 0.0), 64.0) * 6.0; gl_FragColor = vec4(c, 1.0); }`,
+      uniforms: { uSun: { value: this.sunDir }, uZen: { value: v3(LOOKS.day.envZen) }, uHor: { value: v3(LOOKS.day.envHor) }, uSpot: { value: v3(LOOKS.day.sunSpot) } },
     }));
     envScene.add(dome);
-    this._envScene = envScene;
+    this._envScene = envScene; this._envDome = dome;
   }
   // called by the game once the renderer exists
   makeEnvironment(renderer) {
+    this.renderer = renderer;
     const pmrem = new THREE.PMREMGenerator(renderer);
     const rt = pmrem.fromScene(this._envScene, 0.03);
-    this.scene.environment = rt.texture; this.scene.environmentIntensity = 0.85;
-    pmrem.dispose(); this._envScene.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    if (this._envRT) this._envRT.dispose(); this._envRT = rt; // the dome stays around so a new look can relight it
+    this.scene.environment = rt.texture; this.scene.environmentIntensity = (LOOKS[this.look] || LOOKS.day).env;
+    pmrem.dispose();
     return rt;
+  }
+  // switch between the afternoon and the sunset: sun, sky, fog, the soft fill light, reflections and the lamp globes
+  setLook(name) {
+    const L = LOOKS[name] || LOOKS.day; this.look = LOOKS[name] ? name : 'day';
+    this.sunDir.set(...L.sun).normalize(); this.sun.position.copy(this.sunDir).multiplyScalar(80);
+    this.sun.color.set(L.sunC); this.sun.intensity = L.sunI;
+    this.hemi.color.set(L.hemiS); this.hemi.groundColor.set(L.hemiG); this.hemi.intensity = L.hemiI;
+    const u = this.sky.material.uniforms;
+    u.uZen.value.set(...L.zen); u.uHor.value.set(...L.hor); u.uGlow.value.set(...L.glow); u.uGlowP.value = L.glowP; u.uGlowK.value = L.glowK; u.uCloud.value.set(...L.cloud); u.uGround.value.set(...L.ground);
+    this.scene.fog.color.set(L.fog);
+    const e = this._envDome.material.uniforms; e.uZen.value.set(...L.envZen); e.uHor.value.set(...L.envHor); e.uSpot.value.set(...L.sunSpot);
+    if (this.lampMat) this.lampMat.emissive.set(L.lamp);
+    if (this.renderer) this.makeEnvironment(this.renderer);
   }
 
   // ---------- sky: smooth gradient, sun glow and soft drifting clouds ----------
   buildSky() {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uSun: { value: this.sunDir }, uTime: { value: 0 } },
+      uniforms: { uSun: { value: this.sunDir }, uTime: { value: 0 }, uZen: { value: v3(LOOKS.day.zen) }, uHor: { value: v3(LOOKS.day.hor) }, uGlow: { value: v3(LOOKS.day.glow) }, uGlowP: { value: 8 }, uGlowK: { value: 0.12 }, uCloud: { value: v3(LOOKS.day.cloud) }, uGround: { value: v3(LOOKS.day.ground) } },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
       fragmentShader: `
-        varying vec3 vP; uniform vec3 uSun; uniform float uTime;
+        varying vec3 vP; uniform vec3 uSun, uZen, uHor, uGlow, uCloud, uGround; uniform float uTime, uGlowP, uGlowK;
         float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(mix(h21(i), h21(i + vec2(1,0)), u.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), u.x), u.y); }
         float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++){ s += a * vn(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
         void main(){
           vec3 d = normalize(vP); float h = max(d.y, 0.0);
-          vec3 zen = vec3(0.25, 0.52, 0.88), hor = vec3(0.76, 0.86, 0.96);
+          vec3 zen = uZen, hor = uHor;
           vec3 c = mix(hor, zen, pow(smoothstep(0.0, 0.75, h), 0.8));
           float sd = max(dot(d, uSun), 0.0);
-          c += vec3(1.0, 0.9, 0.75) * (pow(sd, 8.0) * 0.12 + pow(sd, 400.0) * 1.2);
+          c += uGlow * (pow(sd, uGlowP) * uGlowK + pow(sd, 400.0) * 1.2);
           if (d.y > 0.0) {
             vec2 uv = d.xz / (d.y + 0.12) * 0.55 + vec2(uTime * 0.004, uTime * 0.0015);
             float n = fbm(uv);
             float cl = smoothstep(0.52, 0.78, n) * smoothstep(0.0, 0.18, d.y);
             float shade = 0.82 + 0.18 * smoothstep(0.5, 0.85, fbm(uv + vec2(0.07, 0.05)));
-            c = mix(c, vec3(1.0) * shade, cl * 0.9);
-          } else c = mix(hor, vec3(0.62, 0.72, 0.62), smoothstep(0.0, -0.2, d.y));
+            c = mix(c, uCloud * shade, cl * 0.9);
+          } else c = mix(hor, uGround, smoothstep(0.0, -0.2, d.y));
           c = pow(c, vec3(2.2)); // authored as sRGB colors
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
@@ -541,7 +564,7 @@ export class Park {
     const benchG = mergeGeometries([new RoundedBoxGeometry(1.8, 0.07, 0.42, 3, 0.03).translate(0, 0.45, 0), new RoundedBoxGeometry(1.8, 0.32, 0.06, 3, 0.03).translate(0, 0.72, -0.2)]);
     const benchLeg = new RoundedBoxGeometry(0.06, 0.45, 0.4, 2, 0.02).translate(0, 0.225, 0);
     const lampPole = new THREE.CylinderGeometry(0.06, 0.08, 4.2, S(24)).translate(0, 2.1, 0), lampHead = new THREE.SphereGeometry(0.22, S(32), S(16)).translate(0, 4.35, 0);
-    const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0x3a3428, roughness: 0.2 }), dark = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.4, metalness: 0.5 });
+    const lampMat = this.lampMat = new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0x3a3428, roughness: 0.2 }), dark = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.4, metalness: 0.5 });
     const ox = F.hx + 15.6, oz = F.hz + 15.6;
     for (const [x, z, ry] of [[-ox, -8, Math.PI / 2], [-ox, 8, Math.PI / 2], [ox, -8, -Math.PI / 2], [ox, 8, -Math.PI / 2], [-6, oz, Math.PI], [6, -oz, 0]]) {
       const b = new THREE.Mesh(benchG, wood); b.position.set(x, 0, z); b.rotation.y = ry; b.castShadow = true; this.scene.add(b);

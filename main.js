@@ -22,7 +22,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoi
 const settings = {
   quality: localStorage.getItem('pp_quality') || (isTouch ? 'medium' : 'high'),
   sens: +(localStorage.getItem('pp_sens') || 1),
-  sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0',
+  sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', sunset: localStorage.getItem('pp_sunset') === '1',
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
   gm: localStorage.getItem('pp_mode') === 'flag' ? 'flag' : 'elim', // game mode: elimination, or center flag
@@ -42,7 +42,7 @@ renderer.autoClear = false;
 const scene = new THREE.Scene();
 const tagScene = new THREE.Scene(); // player name tags, drawn on top of the finished image but still hidden behind walls
 const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 2500); camera.rotation.order = 'YXZ';
-const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer);
+const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer); if (settings.sunset) park.setLook('sunset');
 const paint = new Paint(scene, park);
 const sfx = new Sfx();
 const vm = new Viewmodel(TEAM.blue);
@@ -798,7 +798,7 @@ function buzz(ms) { if (canBuzz && settings.vibe) try { navigator.vibrate(ms); }
 function renderToggles() { for (const b of document.querySelectorAll('.tgl')) { b.classList.toggle('on', !!settings[b.dataset.k]); b.classList.toggle('hidden', b.dataset.k === 'vibe' && !canBuzz); } }
 for (const b of document.querySelectorAll('.tgl')) b.onclick = () => {
   const k = b.dataset.k; settings[k] = !settings[k]; localStorage.setItem('pp_' + k, settings[k] ? '1' : '0');
-  if (k === 'sound') sfx.setMuted(!settings.sound); else buzz(30);
+  if (k === 'sound') sfx.setMuted(!settings.sound); else if (k === 'sunset') park.setLook(settings.sunset ? 'sunset' : 'day'); else buzz(30);
   renderToggles();
 };
 sfx.setMuted(!settings.sound); renderToggles();

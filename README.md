@@ -25,6 +25,10 @@ You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5
 
 Coins and outfits are saved on your device. With **Sign in with Google** turned on (free, see [SIGNIN-SETUP.md](SIGNIN-SETUP.md)), buying needs a Google sign in and everything is saved to your Google account, so it follows you to any phone or computer. [Privacy](privacy.html).
 
+## Sunset
+
+Flip the **Sunset** switch on the main menu to play the park at golden hour: a low sun off to the side (so neither team is staring into it), a peach and purple sky, warm clouds, long shadows and glowing lamp posts. It changes right away and is remembered next time. It only changes the look, so friends online can each pick their own.
+
 ## Play with friends online
 
 1. One person taps **Host online game**. A four letter room code shows up.

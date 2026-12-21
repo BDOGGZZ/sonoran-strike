@@ -68,6 +68,12 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .tgl.on i { background: #ffd21f; }
 .tgl.on i::after { transform: translateX(12px); }
 .boardBtns .toggles { grid-auto-flow: row; }
+/* three switches on a phone held upright: a little tighter so they share one row */
+@media (max-width: 460px), (max-height: 460px) {
+  #menu .toggles { gap: 6px; grid-auto-columns: auto; justify-content: stretch; grid-template-columns: repeat(auto-fit, minmax(0, auto)); }
+  #menu .tgl { padding: 0 7px 0 9px; gap: 5px; font-size: 12px; }
+  #menu .tgl i { width: 26px; height: 16px; } #menu .tgl i::after { width: 12px; height: 12px; } #menu .tgl.on i::after { transform: translateX(10px); }
+}
 .help { margin: 0; font-size: 12px; color: rgba(255,255,255,0.5); line-height: 1.4; }
 
 /* ---------- coins, account and the outfit shop ---------- */
