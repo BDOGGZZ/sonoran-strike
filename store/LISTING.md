@@ -13,6 +13,8 @@ Everything here is ready to paste into the Google Play Console if you ever publi
 | `4-scoreboard.jpg` | Phone screenshot 4 | 1920 x 1080 |
 | `5-menu.jpg` | Phone screenshot 5 | 1920 x 1080 |
 | `6-flag.jpg` | Phone screenshot 6 | 1920 x 1080 |
+| `7-night.jpg` | Phone screenshot 7 | 1920 x 1080 |
+| `8-career.jpg` | Phone screenshot 8 | 1920 x 1080 |
 | `../icons/icon-512.png` | App icon | 512 x 512 |
 
 The app bundle to upload is `PaintballPark.aab` from the "latest" release on GitHub. It only appears once the `ANDROID_SIGNING` secret is set up (see [SIGNIN-SETUP.md](../SIGNIN-SETUP.md), step 5A).
@@ -25,23 +27,26 @@ Paintball Park
 
 **Short description** (80 characters max)
 
-Team paintball in a sunny park. Play bots or friends online and unlock outfits.
+Team paintball in the park, day or night. Play bots or friends, unlock outfits.
 
 **Full description**
 
 Grab your buddies, pick a team, and play paintball in the park.
 
-Paintball Park is a fast, clean team shooter where one hit and you're out. Duck behind inflatable bunkers, fire paint across a sunny field, and strap on a jetpack to fly over the action and land on floating platforms.
+Paintball Park is a fast, clean team shooter where one hit and you're out. Duck behind inflatable bunkers, fire paint across the field, and strap on a jetpack to fly over the action and land on floating platforms.
 
 PLAY YOUR WAY
 • Play against bots any time, even offline, on Easy, Normal or Hard
 • Host an online game and send friends an invite link, or share the four letter room code
-• Blue team against Red team, five a side, first to three rounds wins
-• Two modes: Elimination, or Center flag, where you grab the flag from the middle bunker and run it into the other team's ring
+• Blue team against Red team, 3 v 3, 4 v 4 or 5 v 5, in short, normal or long matches
+• Four modes: Elimination; Center flag, where you run the flag from the middle bunker into the other team's ring; Hold the zone; and Tag rush, where you are back in seconds and the first team to the tag goal wins
+• Three fields to play on, each with its own layout of bunkers
+• Play by day, at sunset, or at night under the floodlights
 
 LOOK GOOD DOING IT
 • Earn coins for every tag, round and match you win, plus a daily first win bonus
 • Three new daily challenges every day pay extra coins
+• Level up as you play, and track your wins, tags and best matches on your Career screen
 • Spend them on hats and helmets, body styles, jetpack flames and marker finishes
 • Your friends see your outfit in online games
 • Outfits are only for looks. They never change how you play.
