@@ -19,6 +19,15 @@ Everyone also gets one **paint grenade** each round. It lands where your crossha
 
 Pick the mode on the main menu, or in the lobby when you host an online game. The first team to win 3 rounds wins the match.
 
+## Fields
+
+There are two bunker layouts, and matches take turns between them so the field stays fresh:
+
+* **Classic:** the original field, with a teal cake bunker in the middle, snakes down the sides and room to run.
+* **Arena:** a crowded middle, with bricks hugging a yellow cake, tall pins to peek from and the snakes moved to the far edges, so fights break out in new places.
+
+The field's name shows at the start of each match. Online, the host's field is the one everybody plays, including anyone who joins halfway through.
+
 ## Outfits and coins
 
 You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5 for every round you play and 50 for winning the match (25 against Easy bots, 80 against Hard bots), plus 25 for hanging the flag in Center flag and a 100 coin bonus for your first match win each day. The main menu also shows three **daily challenges** (things like "Tag 2 players while flying", "Tag someone with a paint grenade" or "Win a round untouched") that pay 40 to 100 extra coins each; everyone gets the same three, and a new set starts at midnight. Playing also earns **experience**: 100 XP a tag (150 with a grenade), 60 for a round win, 200 for a match win, 150 for hanging the flag and 100 for each daily challenge. Your level shows next to your name on the main menu, on the end screen and in online lobbies, and every new level pays a few coins (more the higher you go). A red dot on the Outfits button means something new is in your price range. The end of every match (and the pause menu) shows a scoreboard with everyone's tags and outs, and the player with the most tags is the MVP. Spend them in **Outfits** on the main menu: hats and helmets (a backwards cap, a pom beanie, a spiky mohawk, a cowboy hat, a viking helmet, an astro helmet and a crown), body styles (racing stripes, a hoodie, a tactical vest, a tuxedo and robot armor), jetpack flames (blue, toxic green, purple and a color cycling rainbow) and marker finishes (stealth, pearl, chrome and gold) that you see in your own hands every match. Your player stands on the lawn next to the menu so you can try things on and spin them around before you buy. Friends see your outfit in online games, and bots dress up too. Outfits are just for looks; they never change how you play. There are no real money purchases.

@@ -12,6 +12,33 @@ export const LOOKS = {
     cloud: [1.0, 0.8, 0.7], ground: [0.74, 0.62, 0.5], envZen: [0.36, 0.42, 0.68], envHor: [1.0, 0.74, 0.55], sunSpot: [1.0, 0.7, 0.42], fog: 0xe6b9a0, env: 0.75, lamp: 0xffcf8a },
 };
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+// bunker layouts: one half of the field (the blue side, +z), each mirrored through the middle to the red side.
+// [shape, x, z, turn, color, single]. Both keep a low bunker in the very middle for the center flag to sit on.
+export const LAYOUTS = {
+  classic: { name: 'Classic', half: [
+    ['cake', 0, 0, 0, 'teal', true],
+    ['snake', -13.2, 8, 0, 'black'],
+    ['dorito', 13.5, 4.5, 0.3, 'yellow'], ['dorito', 9.5, 12, -0.2, 'yellow'],
+    ['can', -4.2, 7.5, 0, 'yellow'], ['can', 5.0, 19.5, 0, 'black'], ['can', -9.2, 18.5, 0, 'black'],
+    ['pin', 4.0, 5.0, 0, 'white'], ['pin', -7.5, 2.5, 0, 'white'],
+    ['brick', 0, 13.0, 0, 'black'], ['brick', 9.8, 1.2, Math.PI / 2, 'black'],
+    ['tomb', -4.0, 15.0, 0, 'yellow'], ['tomb', 14.0, 17.5, 0, 'white'],
+    ['brick', -2.8, 21.8, 0, 'yellow'], ['brick', 2.8, 21.8, 0, 'yellow'],
+    ['can', -11.8, 1.0, 0, 'yellow'],
+  ] },
+  // arena: a busier middle and an open snake lane on the far side, so fights happen in new places
+  arena: { name: 'Arena', half: [
+    ['cake', 0, 0, 0, 'yellow', true],
+    ['brick', -5.2, 3.2, 0.5, 'white'], ['brick', 6.2, 2.6, -0.4, 'teal'],
+    ['pin', 0, 7.6, 0, 'black'], ['pin', 9.6, 8.6, 0, 'white'], ['pin', -12.2, 11.2, 0, 'white'],
+    ['tomb', -9.4, 3.8, 0.2, 'black'], ['dorito', 10.6, 5.2, -0.3, 'yellow'],
+    ['snake', 15.0, 12.8, 0, 'black'],
+    ['can', -3.6, 12.6, 0, 'yellow'], ['can', 4.1, 13.6, 0, 'white'],
+    ['brick', -8.6, 15.6, 0, 'yellow'], ['tomb', 7.8, 18.6, 0, 'yellow'], ['dorito', -14.0, 19.2, 0.4, 'white'],
+    ['brick', 0, 18.2, 0, 'teal'],
+    ['can', -4.6, 21.6, 0, 'black'], ['can', 4.6, 21.6, 0, 'black'],
+  ] },
+};
 export const FIELD = { hx: 17, hz: 26 }; // half size of the playing field inside the net (meters)
 export const TEAM = {
   blue: { name: 'Blue', color: 0x2f7cf6, css: '#2f7cf6', paint: 0xffd21f, paintCss: '#ffd21f' },
@@ -358,33 +385,33 @@ export class Park {
     }; return m; };
     this.seams = seams; this.bunkerCols = { cols, stripeOf };
     const mats = {}; for (const k in cols) mats[k] = seams(new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.45 : 0.52, metalness: 0.0, envMapIntensity: 0.9 }), stripeOf[k]);
-    // one half of the field (the blue side, +z); each is mirrored to the red side
-    const half = [
-      ['cake', 0, 0, 0, 'teal', true], // center (not mirrored)
-      ['snake', -13.2, 8, 0, 'black'],
-      ['dorito', 13.5, 4.5, 0.3, 'yellow'], ['dorito', 9.5, 12, -0.2, 'yellow'],
-      ['can', -4.2, 7.5, 0, 'yellow'], ['can', 5.0, 19.5, 0, 'black'], ['can', -9.2, 18.5, 0, 'black'],
-      ['pin', 4.0, 5.0, 0, 'white'], ['pin', -7.5, 2.5, 0, 'white'],
-      ['brick', 0, 13.0, 0, 'black'], ['brick', 9.8, 1.2, Math.PI / 2, 'black'],
-      ['tomb', -4.0, 15.0, 0, 'yellow'], ['tomb', 14.0, 17.5, 0, 'white'],
-      ['brick', -2.8, 21.8, 0, 'yellow'], ['brick', 2.8, 21.8, 0, 'yellow'],
-      ['can', -11.8, 1.0, 0, 'yellow'],
-    ];
-    const list = [];
-    for (const [type, x, z, ry, col, single] of half) { list.push([type, x, z, ry, col]); if (!single) list.push([type, -x, -z, ry + Math.PI, col]); }
-    this.bunkers = [];
+    this.mats = mats; this.G = G; this.H = H; this.shapeInfo = shapeInfo;
+    this.bunkers = []; this.bunkerHits = []; this.layout = null;
+    this.setLayout('classic');
+  }
+  // lay out the ground bunkers (again): the old set comes off the field, with everything walking, paint and bots use
+  setLayout(name) {
+    if (!LAYOUTS[name]) name = 'classic';
+    if (this.layout === name) return false;
+    for (const m of this.bunkers) { this.scene.remove(m); if (m.userData.own) m.geometry.dispose(); }
+    const gone = new Set(this.bunkerHits);
+    for (let i = this.hitMeshes.length - 1; i >= 0; i--) if (gone.has(this.hitMeshes[i])) { if (this.hitMeshes[i].userData.own) this.hitMeshes[i].geometry.dispose(); this.hitMeshes.splice(i, 1); }
+    for (let i = this.colliders.length - 1; i >= 0; i--) if (this.colliders[i].bunker) this.colliders.splice(i, 1);
+    this.coverSpots.length = 0; this.bunkers = []; this.bunkerHits = [];
+    const { G, H, mats, shapeInfo } = this, list = [];
+    for (const [type, x, z, ry, col, single] of LAYOUTS[name].half) { list.push([type, x, z, ry, col]); if (!single) list.push([type, -x, -z, ry + Math.PI, col]); }
     for (const [type, x, z, ry, col] of list) {
       if (type === 'snake') { this.addSnake(x, z, ry, mats[col]); continue; }
       const m = new THREE.Mesh(G[type], mats[col]); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m);
-      const hm = new THREE.Mesh(H[type]); hm.position.copy(m.position); hm.rotation.y = ry; hm.updateMatrixWorld(true); this.hitMeshes.push(hm);
+      const hm = new THREE.Mesh(H[type]); hm.position.copy(m.position); hm.rotation.y = ry; hm.updateMatrixWorld(true); this.hitMeshes.push(hm); this.bunkerHits.push(hm);
       const info = shapeInfo[type];
-      const col2 = info[0] === 'c' ? { kind: 'c', x, z, r: info[1], h: info[2] } : { kind: 'b', x, z, hx: info[1], hz: info[2], h: info[3], c: Math.cos(ry), s: Math.sin(ry), top: info[4] };
+      const col2 = info[0] === 'c' ? { kind: 'c', x, z, r: info[1], h: info[2], bunker: true } : { kind: 'b', x, z, hx: info[1], hz: info[2], h: info[3], c: Math.cos(ry), s: Math.sin(ry), top: info[4], bunker: true };
       this.colliders.push(col2);
       const rad = info[0] === 'c' ? info[1] : Math.hypot(info[1], info[2]);
       this.coverSpots.push({ x, z, r: rad, h: col2.h, type });
       this.bunkers.push(m);
     }
-    this.mats = mats; this.G = G; this.H = H;
+    this.layout = name; return true;
   }
   // ---------- sky bunkers: tethered inflatables floating over the field, to fly around, hide behind and land on ----------
   buildSkyBunkers() {
@@ -447,10 +474,10 @@ export class Park {
       g.deleteAttribute('uv');
       return mergeGeometries([g.index ? g.toNonIndexed() : g, cap0.toNonIndexed(), cap1.toNonIndexed()]);
     };
-    const m = new THREE.Mesh(make(this.S(160), this.S(40)), mat); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m);
-    const hm = new THREE.Mesh(make(44, 12)); hm.position.copy(m.position); hm.rotation.y = ry; hm.updateMatrixWorld(true); this.hitMeshes.push(hm);
+    const m = new THREE.Mesh(make(this.S(160), this.S(40)), mat); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; m.userData.own = true; this.scene.add(m);
+    const hm = new THREE.Mesh(make(44, 12)); hm.position.copy(m.position); hm.rotation.y = ry; hm.updateMatrixWorld(true); hm.userData.own = true; this.hitMeshes.push(hm); this.bunkerHits.push(hm);
     const c = Math.cos(ry), s = Math.sin(ry);
-    for (let t = 0; t <= 1.001; t += 1 / 14) { const p = curve.getPointAt(Math.min(1, t)); const wx = x + p.x * c + p.z * s, wz = z - p.x * s + p.z * c; this.colliders.push({ kind: 'c', x: wx, z: wz, r: R, h: R * 2 }); }
+    for (let t = 0; t <= 1.001; t += 1 / 14) { const p = curve.getPointAt(Math.min(1, t)); const wx = x + p.x * c + p.z * s, wz = z - p.x * s + p.z * c; this.colliders.push({ kind: 'c', x: wx, z: wz, r: R, h: R * 2, bunker: true }); }
     for (const t of [0.12, 0.38, 0.62, 0.88]) { const p = curve.getPointAt(t); this.coverSpots.push({ x: x + p.x * c + p.z * s, z: z - p.x * s + p.z * c, r: R, h: R * 2, type: 'snake' }); }
     this.bunkers.push(m);
   }

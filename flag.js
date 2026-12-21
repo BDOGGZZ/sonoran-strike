@@ -70,7 +70,7 @@ export class Flag {
     this.setShown(false);
   }
   setShown(on) { this.shown = on; this.model.visible = on; this.rings.visible = on; }
-  reset() { this.holder = null; this.x = HOME.x; this.z = HOME.z; this.y = this.homeY; this.home = true; }
+  reset() { this.homeY = this.park.floorAt(HOME.x, HOME.z, 1.2, 0.05); this.holder = null; this.x = HOME.x; this.z = HOME.z; this.y = this.homeY; this.home = true; } // the field may have been laid out again
   take(P) { this.holder = P; this.home = false; }
   drop(x, y, z) { this.holder = null; this.home = false; this.x = x; this.y = y; this.z = z; this.dropT = this.clock; }
   // how close you have to be to grab it: from beside the middle bunker, or right next to it on the grass

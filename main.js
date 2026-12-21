@@ -1,6 +1,6 @@
 // Paintball Park: rounds, players, controls, online play and the HUD.
 import * as THREE from 'three';
-import { Park, FIELD, TEAM } from './park.js';
+import { Park, FIELD, TEAM, LAYOUTS } from './park.js';
 import { Avatar, tickFlames, puffColor } from './people.js';
 import { Bot, eyeY, chestY } from './bots.js';
 import { Viewmodel, Paint, BALL } from './marker.js';
@@ -167,12 +167,22 @@ const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, na
 function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if (S.mode === 'lobby') { renderLobby(); for (const p of S.players) ensureAvatar(p); } }
 
 // ---------------- rounds (the host runs these; everyone shows them) ----------------
-function startMatch() { S.scores = { blue: 0, red: 0 }; S.round = 0; S.ended = false; startRound(); }
+// matches take turns on the two fields (the host picks, and everyone gets it with each round)
+function nextField() { let last = ''; try { last = localStorage.getItem('pp_field') || ''; } catch (e) { /* private mode */ } return last === 'classic' ? 'arena' : 'classic'; }
+function setField(f) {
+  if (!LAYOUTS[f]) return; S.field = f;
+  if (park.setLayout(f)) { paint.clear(); clearNades(); }
+}
+function startMatch() {
+  S.scores = { blue: 0, red: 0 }; S.round = 0; S.ended = false;
+  const f = nextField(); setField(f); try { localStorage.setItem('pp_field', f); } catch (e) { /* private mode */ }
+  startRound();
+}
 function startRound() {
   S.round++; hostRoster(); placeTeams();
   for (const p of S.players) p.alive = true;
   ['blue', 'red'].forEach(team => S.players.filter(p => p.team === team && p.isBot).forEach((b, i) => { b.brain.skill = botSkill(b); b.brain.reset([-1, 1, 0, -1, 1][i % 5]); }));
-  if (S.online) { S.net.broadcast(rosterMsg()); S.net.broadcast({ t: 'round', r: S.round, sc: S.scores, sp: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3)]) }); }
+  if (S.online) { S.net.broadcast(rosterMsg()); S.net.broadcast({ t: 'round', r: S.round, f: S.field, sc: S.scores, sp: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3)]) }); }
   roundStartLocal();
 }
 function roundStartLocal() {
@@ -186,7 +196,8 @@ function roundStartLocal() {
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
   flag.reset(); flag.setShown(S.gm === 'flag'); S.flagNote = '';
-  $('sub').textContent = ''; S.specNote = ''; setSpec(''); banner('Round ' + S.round, 1.4); updateHud(true);
+  const ft = S.round <= 1 && LAYOUTS[S.field] ? LAYOUTS[S.field].name + ' field' : ''; $('sub').textContent = ft; if (ft) setTimeout(() => { if ($('sub').textContent === ft) $('sub').textContent = ''; }, 3000); // which field, during the countdown
+  S.specNote = ''; setSpec(''); banner('Round ' + S.round, 1.4); updateHud(true);
 }
 function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); if (tipsOn) { clearTimeout(tipsT); tipsT = setTimeout(hideTips, 2600); } }
 // a quick guide to the controls for someone's first two matches, shown over the countdown
@@ -576,7 +587,7 @@ function hostMsg(from, m) {
       const N = makePlayer(from, name, nr <= nb ? (nr < MAX_HUMANS ? 'red' : 'blue') : (nb < MAX_HUMANS ? 'blue' : 'red'), false);
       N.outfit = decode(m.o); N.lv = Math.max(1, Math.min(99, m.lv | 0)); S.players.push(N);
       if (S.mode === 'game') { N.alive = false; ensureAvatar(N); } else { hostRoster(); placeTeams(); }
-      S.net.send(from, { t: 'welcome', id: from, mode: S.mode, ph: S.phase, r: S.round, sc: S.scores, tm: S.time });
+      S.net.send(from, { t: 'welcome', id: from, mode: S.mode, ph: S.phase, r: S.round, sc: S.scores, tm: S.time, f: S.field });
       sendRoster(); toast(name + ' joined');
       break;
     }
@@ -612,10 +623,11 @@ function hostMsg(from, m) {
 }
 function clientMsg(from, m) {
   switch (m.t) {
-    case 'welcome': S.myId = m.id; S.scores = m.sc || S.scores; S.round = m.r || 0; S.pending = m; break;
+    case 'welcome': S.myId = m.id; S.scores = m.sc || S.scores; S.round = m.r || 0; S.pending = m; if (typeof m.f === 'string' && m.mode === 'game') setField(m.f); break;
     case 'roster': applyRoster(m); break;
     case 'start': enterGame(); break;
     case 'round': {
+      if (typeof m.f === 'string') setField(m.f);
       S.round = m.r; S.scores = m.sc;
       for (const [id, x, z, yaw] of m.sp) { const P = byId(id); if (P) { P.x = P.rx = x; P.z = P.rz = z; P.yaw = P.ryaw = yaw; P.pitch = 0; P.vx = P.vz = 0; landed(P); } }
       roundStartLocal(); break;
