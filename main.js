@@ -10,6 +10,7 @@ import { Comic } from './comic.js';
 import { Puffs } from './fx.js';
 import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf, dailyReady, claimDaily, hasNew, markSeen } from './outfits.js';
 import { Account } from './account.js';
+import { Challenges } from './challenges.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
@@ -74,6 +75,20 @@ function showCoins() {
   $('dailyNote').classList.toggle('hidden', !dailyReady());
 }
 wallet.onChange = () => { showCoins(); account.save(); };
+// daily challenges: three small goals a day that pay extra coins
+const ch = new Challenges();
+ch.onDone = (c) => { earn(c.pay); chToast('Challenge done: ' + c.text + ', +' + c.pay + ' coins'); renderChallenges(); };
+function renderChallenges() {
+  const el = $('chalList'); if (!el) return; el.textContent = '';
+  for (const c of ch.list()) {
+    const r = document.createElement('div'); r.className = 'chRow' + (c.done ? ' done' : '');
+    const t = document.createElement('span'); t.textContent = c.text;
+    const n = document.createElement('em'); n.textContent = c.done ? 'Done' : c.prog + '/' + c.goal;
+    const pay = document.createElement('b'); pay.className = 'coins'; pay.append(Object.assign(document.createElement('i'), { className: 'coin' }), String(c.pay));
+    const bar = document.createElement('i'); bar.className = 'chBar'; bar.style.setProperty('--p', (c.prog / c.goal).toFixed(3));
+    r.append(t, n, pay, bar); el.appendChild(r);
+  }
+}
 let coinT = 0, coinAdd = 0;
 function earn(n) {
   if (!n) return; wallet.earn(n); S.matchCoins = (S.matchCoins || 0) + n;
@@ -185,7 +200,7 @@ function endRound(w) {
 function roundEndLocal(w) {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
   const mine = S.me && w === S.me.team;
-  if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); }
+  if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); if (mine && S.me.alive) ch.event('cleanRound'); }
   banner(!w ? 'Draw' : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
   $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name; updateHud(true);
 }
@@ -199,20 +214,30 @@ function matchEndLocal(w) {
   const won = S.me && S.me.team === w;
   if (won) earn(Math.round(PAY.match * (S.online ? 1 : MATCH_PAY[settings.bots] || 1))); // harder bots pay more
   const bonus = won && claimDaily(); if (bonus) earn(PAY.daily);
+  const best = recordMatch(won); // before the coin line, so challenge coins are counted in it
   $('endTitle').textContent = won ? 'Victory' : 'Defeat';
   $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins' + (bonus ? ', daily bonus' : '');
   $('endSub').textContent = 'Blue ' + S.scores.blue + '  :  ' + S.scores.red + ' Red';
   $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
   $('menuBtn').textContent = S.online ? 'Leave' : 'Main menu';
-  renderBoard($('endBoard')); showRecord(won);
+  renderBoard($('endBoard')); showRecord(best);
   $('endShopBtn').classList.toggle('hidden', S.online); // spend what you just won (solo games; online, the host's lobby comes next)
   $('feed').textContent = ''; show('end'); $('sub').textContent = ''; setSpec('');
 }
 // your record across matches: kept with your coins, so it follows your Google account when sign in is on
-function showRecord(won) {
-  let best = false;
-  if (S.me && !S.statsDone) { S.statsDone = true; best = wallet.addMatch(won, S.me.tags || 0); }
+// counts the match once: your record, then the daily challenges it moved along
+function recordMatch(won) {
+  if (!S.me || S.statsDone) return false;
+  S.statsDone = true; const me = S.me, best = wallet.addMatch(won, me.tags || 0);
+  ch.event('match');
+  if (won) ch.event('win');
+  if (won && !S.online && settings.bots === 'hard') ch.event('hardWin');
+  if (mvpOf() === me) ch.event('mvp');
+  if ((me.tags || 0) >= 3) ch.event('bigMatch');
+  return best;
+}
+function showRecord(best) {
   const rec = wallet.record, el = $('endRec'); el.textContent = '';
   if (best) { const b = document.createElement('b'); b.textContent = 'New best: ' + rec.best + ' tags. '; el.appendChild(b); }
   el.append('Record: ' + rec.w + (rec.w === 1 ? ' win' : ' wins') + ' in ' + rec.m + (rec.m === 1 ? ' match' : ' matches') + ', ' + rec.t + (rec.t === 1 ? ' tag' : ' tags') + ' total.');
@@ -280,7 +305,7 @@ function outLocal(P, K, point) {
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
   if (P === S.me) { sfx.tagged(); buzz([70, 50, 110]); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { earn(PAY.tag); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
+  else if (K && K === S.me) { earn(PAY.tag); ch.event('tag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
 }
@@ -469,6 +494,10 @@ const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end'];
 function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
 function hideScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); }
 let toastT = 0;
+// challenge messages wait their turn so two finished at once both get read
+const chQ = []; let chBusy = false;
+function chToast(msg) { chQ.push(msg); if (!chBusy) nextChToast(); }
+function nextChToast() { const m = chQ.shift(); chBusy = !!m; if (m) { toast(m); setTimeout(nextChToast, 3000); } }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
 let bannerT = 0;
 function banner(text, secs) { const b = $('banner'); b.textContent = text; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), secs * 1000); }
@@ -514,17 +543,18 @@ function leaveToMenu() {
   if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false;
-  paint.clear(); puffs.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu');
+  paint.clear(); puffs.clear(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges();
 }
 function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false;
   $('pauseTitle').textContent = S.online ? 'Scores' : 'Paused'; $('resumeBtn').textContent = S.online ? 'Back to the game' : 'Resume'; // online the match keeps going
   renderBoard($('pauseBoard')); show('pause'); }
 // the scoreboard: both teams side by side, most tags first, with the match MVP marked
+const rank = (a, b) => (b.tags - a.tags) || (a.outs - b.outs) || (a.isBot - b.isBot) || (a.name < b.name ? -1 : 1);
+const onTeams = () => S.players.filter(p => p.team === 'blue' || p.team === 'red');
+function mvpOf() { const top = [...onTeams()].sort(rank)[0]; return top && top.tags > 0 ? top : null; } // most tags, then fewest outs
 function renderBoard(el) {
   el.textContent = '';
-  const all = S.players.filter(p => p.team === 'blue' || p.team === 'red');
-  const rank = (a, b) => (b.tags - a.tags) || (a.outs - b.outs) || (a.isBot - b.isBot) || (a.name < b.name ? -1 : 1);
-  const top = [...all].sort(rank)[0], mvp = top && top.tags > 0 ? top : null;
+  const all = onTeams(), mvp = mvpOf();
   const cell = (tag, txt) => { const c = document.createElement(tag); c.textContent = txt; return c; };
   for (const team of ['blue', 'red']) {
     const col = document.createElement('div'); col.className = 'tm';
@@ -563,6 +593,11 @@ for (const b of document.querySelectorAll('.tgl')) b.onclick = () => {
 };
 sfx.setMuted(!settings.sound); renderToggles();
 $('sens').value = settings.sens; $('sens').oninput = (e) => { settings.sens = +e.target.value; localStorage.setItem('pp_sens', settings.sens); };
+$('helpBtn').addEventListener('click', () => { // the controls text and the challenges share one spot so the menu stays short
+  const open = $('help').classList.toggle('hidden') === false; $('chal').classList.toggle('hidden', open);
+  $('helpBtn').textContent = open ? 'Challenges' : 'Controls'; $('helpBtn').setAttribute('aria-expanded', String(open));
+});
+renderChallenges();
 $('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, Esc to pause.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
@@ -1073,4 +1108,4 @@ renderer.compile(scene, camera);
 frame();
 requestAnimationFrame(() => $('loading').classList.add('done'));
 if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-window.__pp = { dyn, S, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, eliminate, endRound, start: () => $('soloBtn').click() };
+window.__pp = { dyn, S, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, ch, eliminate, endRound, start: () => $('soloBtn').click() };

@@ -65,6 +65,7 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .coins.daily .coin { width: 13px; height: 13px; }
 .acctRow { display: flex; gap: 10px; }
 .acctRow .btn { flex: 1; }
+.acctRow:not(:has(.btn:not(.hidden))) { display: none; } /* nothing to show: take no room */
 .gBtn { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; font-weight: 600; }
 .gBtn:hover { background: #f2f2f2; }
 .gBtn .g { width: 20px; height: 20px; flex: none; }
@@ -73,6 +74,23 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .acctIn span { font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .acctIn button { font-size: 13px; color: rgba(255,255,255,0.6); text-decoration: underline; text-underline-offset: 3px; padding: 0; white-space: nowrap; }
 .help a { color: rgba(255,255,255,0.6); }
+.help.links { display: flex; gap: 16px; }
+.help.links button { font-size: 12px; color: rgba(255,255,255,0.6); text-decoration: underline; text-underline-offset: 3px; padding: 0; }
+/* daily challenges card in the menu */
+.chal { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px 11px; border-radius: 14px; background: rgba(255,255,255,0.07); }
+.chHead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.65); text-transform: uppercase; letter-spacing: 1px; }
+.chHead em { font-style: normal; font-weight: 500; font-size: 11px; letter-spacing: 0; text-transform: none; color: rgba(255,255,255,0.4); white-space: nowrap; }
+#chalList { display: flex; flex-direction: column; gap: 8px; }
+.chRow { position: relative; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; padding-bottom: 6px; font-size: 13px; }
+.chRow span { font-weight: 600; line-height: 1.25; }
+.chRow em { font-style: normal; font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; }
+.chRow .coins { gap: 4px; padding: 2px 7px; border-radius: 9px; font-size: 12px; background: rgba(255,255,255,0.1); }
+.chRow .coin { width: 12px; height: 12px; vertical-align: -1px; }
+.chBar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.chBar::after { content: ''; position: absolute; inset: 0; border-radius: 2px; background: #ffd21f; transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform 0.4s; }
+.chRow.done span { color: rgba(255,255,255,0.5); }
+.chRow.done em { color: #ffd21f; }
+.chRow.done .coins { opacity: 0.5; }
 #shop { justify-content: flex-start; background: linear-gradient(90deg, rgba(8,12,18,0.5), rgba(8,12,18,0) 55%); }
 .shopPanel { width: min(420px, 50vw); gap: 10px; }
 .shopHead { display: flex; align-items: center; gap: 12px; }
@@ -247,6 +265,8 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   h1 { font-size: 26px; } .tag { font-size: 13px; }
   .btn { height: 42px; } .field input, .join input { height: 40px; }
   .seg button { height: 30px; } .tgl { height: 32px; } .help { font-size: 12px; line-height: 1.35; }
+  .chal { gap: 5px; padding: 7px 11px 8px; } #chalList { gap: 4px; } .chRow { font-size: 12.5px; padding-bottom: 5px; } .chHead { font-size: 11px; }
+  .settings { gap: 8px; }
   #roomCode { font-size: 34px; }
   .team ul { min-height: 0; } .team li { height: 28px; font-size: 13px; }
   .board .row { height: 24px; font-size: 12.5px; } .board .hd { height: 20px; } .board { gap: 8px; margin-top: 0; }
@@ -259,6 +279,9 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   .menuPanel { width: min(760px, 100%); flex-direction: row; align-items: stretch; gap: 18px; }
   .menuPanel .col { flex: 1; min-width: 0; gap: 10px; justify-content: center; }
   .menuPanel .two { grid-template-columns: 1fr; }
+}
+@media (max-height: 460px) and (min-width: 600px) {
+  .menuPanel .two { grid-template-columns: auto 1fr; } .menuPanel #hostBtn { padding: 0 14px; } /* host and join share one row */
 }
 @media (max-height: 520px) and (min-width: 600px) {
   .shopPanel { width: min(460px, 54vw); padding: 12px 14px; gap: 8px; }
