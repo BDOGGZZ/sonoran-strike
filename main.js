@@ -210,7 +210,7 @@ function startRound() {
 }
 function roundStartLocal() {
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = roundTime(); S.lastCount = 4; S.otShown = false; shields.clear();
-  paint.clear(); puffs.clear(); S.spec = 0; S.firing = false; endKillCam();
+  paint.clear(); puffs.clear(); S.spec = 0; S.firing = false; S.chain = 0; endKillCam();
   if (S.round <= 1) S.matchCoins = S.matchXp = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
   if (S.round <= 1) { S.statsDone = false; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
@@ -538,10 +538,19 @@ function outLocal(P, K, point, how = '') {
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
-  if (P === S.me) { startKillCam(K, how); updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner(S.gm === 'rush' ? 'Tagged!' : "You're out", S.gm === 'rush' ? 1.3 : 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (S.gm === 'rush') ch.event('rushTag'); if (how === 'g') ch.event('nadeTag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
+  if (P === S.me) { S.chain = 0; startKillCam(K, how); updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner(S.gm === 'rush' ? 'Tagged!' : "You're out", S.gm === 'rush' ? 1.3 : 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (S.gm === 'rush') ch.event('rushTag'); if (how === 'g') ch.event('nadeTag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); chainTag(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
+}
+// tags close together (each within 4 seconds of the last) build a chain: Double tag!, Triple tag! and on up
+const CHAIN = ['', '', 'Double tag!', 'Triple tag!', 'Quad tag!', 'Unstoppable!'];
+function chainTag() {
+  const now = performance.now(); S.chain = now - (S.chainT || 0) < 4000 ? (S.chain || 0) + 1 : 1; S.chainT = now;
+  if (S.chain < 2) return;
+  const el = $('streak'), w = document.createElement('b'); w.textContent = CHAIN[Math.min(S.chain, CHAIN.length - 1)]; if (S.chain >= 4) w.className = 'big';
+  el.textContent = ''; el.appendChild(w); setTimeout(() => { if (w.parentNode === el) w.remove(); }, 1400);
+  setTimeout(() => sfx.streak(S.chain), 60); buzz([20, 40, 30]);
 }
 const POPS = ['SPLAT!', 'TAGGED!', 'GOTCHA!', 'SPLAT!', 'BAM!'];
 function comicPop(point, team, word) {

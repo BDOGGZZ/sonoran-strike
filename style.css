@@ -467,3 +467,15 @@ body.lefty #stick { left: auto; right: max(36px, env(safe-area-inset-right)); }
 }
 @media (max-width: 520px) { .modeGrid { grid-template-columns: 1fr; } .modeCard { min-height: 0; padding: 12px 14px; } }
 @media (max-width: 520px) { .modesPanel .setHead h2 { white-space: nowrap; } .modesPanel .setHead .btn { width: 92px; } }
+/* several tags in a few seconds: a comic callout under the crosshair */
+#streak { position: absolute; left: 50%; top: 61%; transform: translateX(-50%); pointer-events: none; }
+#streak b { display: block; font-size: 30px; font-weight: 900; font-style: italic; letter-spacing: 0.5px; color: #ffd21f; white-space: nowrap; -webkit-text-stroke: 5px #0b0d14; paint-order: stroke fill; text-shadow: 3px 4px 0 #0b0d14; opacity: 0; animation: streak 1.35s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+#streak b.big { font-size: 36px; color: #ff5fa2; }
+@keyframes streak {
+  0% { opacity: 0; transform: rotate(-5deg) scale(0.4); }
+  14% { opacity: 1; transform: rotate(-5deg) scale(1.15); }
+  26% { transform: rotate(-5deg) scale(1); }
+  78% { opacity: 1; transform: rotate(-5deg) scale(1); }
+  100% { opacity: 0; transform: rotate(-5deg) translateY(-14px) scale(0.98); }
+}
+@media (max-height: 460px) { #streak b { font-size: 24px; -webkit-text-stroke-width: 4px; } #streak b.big { font-size: 28px; } }

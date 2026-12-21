@@ -65,6 +65,8 @@ export class Sfx {
       this.env(g, t + d, 0.008, 0.2, 0.24); o.connect(g).connect(this.out); o.start(t + d); o.stop(t + d + 0.35);
     }
   }
+  // several tags in a row: a quick rising run of notes, one more for each tag
+  streak(n) { if (!this.ctx) return; const t = this.ctx.currentTime, notes = [659, 784, 988, 1175, 1319, 1568].slice(0, Math.min(6, n + 1)); notes.forEach((f, i) => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; this.env(g, t + 0.1 + i * 0.065, 0.005, 0.13, 0.16); o.connect(g).connect(this.out); o.start(t + 0.1 + i * 0.065); o.stop(t + 0.1 + i * 0.065 + 0.25); }); }
   beep(high = false) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.value = high ? 1046 : 660; this.env(g, t, 0.01, 0.2, high ? 0.45 : 0.18); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.6); }
   // the jetpack's roar: one soft looping rush, louder while you burn and for jetpacks close by
   jet(level) {
