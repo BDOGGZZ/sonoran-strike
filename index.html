@@ -57,7 +57,7 @@
     <div class="col">
       <h1>Paintball <span>Park</span></h1>
       <p class="tag">Grab your buddies, pick a team, and play in the park. One hit and you're out.</p>
-      <label class="field"><span>Your name</span><input id="name" maxlength="14" placeholder="Player" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span class="nameHd">Your name<b class="lvChip" id="lvChip"><em id="lvTxt">Level 1</em><i class="xpBar"><i></i></i></b></span><input id="name" maxlength="14" placeholder="Player" autocomplete="off" spellcheck="false"></label>
       <button id="soloBtn" class="btn primary soloBtn"><span>Play with bots</span><b id="dailyNote" class="coins daily hidden" title="Your first match win each day pays 100 extra coins"><i class="coin"></i>+100 first win</b></button>
       <div class="botRow"><span>Bots</span><div class="seg" id="botLevel"><button data-b="easy">Easy</button><button data-b="normal">Normal</button><button data-b="hard">Hard</button></div></div>
       <div class="botRow"><span>Mode</span><div class="seg seg2" id="modeSel"><button data-m="elim">Elimination</button><button data-m="flag">Center flag</button></div></div>
@@ -141,6 +141,7 @@
     </div>
     <div class="boardBtns">
       <p class="coins endCoins hidden" id="endCoins"><i class="coin"></i><em></em></p>
+      <p class="endXp" id="endXp"><b id="endLv">Level 1</b><i class="xpBar"><i></i></i><em id="endXpTxt"></em></p>
       <button id="againBtn" class="btn primary">Play again</button>
       <button id="endShopBtn" class="btn shopBtn"><span>Outfits</span><b class="coins"><i class="coin"></i><em id="coinsEnd">0</em></b></button>
       <button id="menuBtn" class="btn">Main menu</button>

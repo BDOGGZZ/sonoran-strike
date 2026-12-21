@@ -8,6 +8,7 @@ import { Net } from './net.js';
 import { Sfx } from './audio.js';
 import { Comic } from './comic.js';
 import { Puffs } from './fx.js';
+import { XP, levelOf, levelPay } from './outfits.js';
 import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf, dailyReady, claimDaily, hasNew, markSeen } from './outfits.js';
 import { Account } from './account.js';
 import { Challenges } from './challenges.js';
@@ -75,14 +76,27 @@ const game = { get players() { return S.players; }, park, shoot: (P, dir) => sho
 // ---------------- coins, outfits and the Google account ----------------
 const wallet = new Wallet(), account = new Account(wallet);
 function showCoins() {
-  const c = String(wallet.coins); $('coinsMenu').textContent = c; $('coinsShop').textContent = c; $('coinsEnd').textContent = c;
+  const c = String(wallet.coins); $('coinsMenu').textContent = c; $('coinsShop').textContent = c; $('coinsEnd').textContent = c; renderLevel();
   const fresh = !shop.open && hasNew(wallet.w); $('shopBtn').classList.toggle('new', fresh); $('endShopBtn').classList.toggle('new', fresh);
   $('dailyNote').classList.toggle('hidden', !dailyReady());
 }
 wallet.onChange = () => { showCoins(); account.save(); };
 // daily challenges: three small goals a day that pay extra coins
 const ch = new Challenges();
-ch.onDone = (c) => { earn(c.pay); chToast('Challenge done: ' + c.text + ', +' + c.pay + ' coins'); renderChallenges(); };
+ch.onDone = (c) => { earn(c.pay); chToast('Challenge done: ' + c.text + ', +' + c.pay + ' coins'); gainXp(XP.chal); renderChallenges(); };
+// experience: every tag, round and win counts toward your level, and each new level pays some coins
+const myLevel = () => levelOf(wallet.record.xp).lv;
+function gainXp(n) {
+  if (!(n > 0)) return; const a = myLevel(); wallet.addXp(n); S.matchXp = (S.matchXp || 0) + n;
+  const b = myLevel(); for (let L = a + 1; L <= b; L++) { const c = levelPay(L); earn(c); chToast('Level ' + L + '! +' + c + ' coins'); }
+  if (b > a) { sfx.flag(true); if (S.me) S.me.lv = b; }
+  renderLevel();
+}
+function renderLevel() {
+  const L = levelOf(wallet.record.xp), p = Math.round(L.into / L.need * 100) + '%', tip = L.into + ' of ' + L.need + ' XP to level ' + (L.lv + 1);
+  $('lvTxt').textContent = 'Level ' + L.lv; $('lvChip').style.setProperty('--p', p); $('lvChip').title = tip;
+  $('endLv').textContent = 'Level ' + L.lv; $('endXp').style.setProperty('--p', p); $('endXp').title = tip;
+}
 function renderChallenges() {
   const el = $('chalList'); if (!el) return; el.textContent = '';
   for (const c of ch.list()) {
@@ -148,7 +162,8 @@ function placeTeams() {
     });
   }
 }
-const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit) })), fill: S.fill, sc: S.scores, gm: S.gm });
+const lvOf = (p) => p === S.me ? myLevel() : p.isBot ? 1 + (p.seed % 17) : Math.max(1, Math.min(99, p.lv | 0)); // bots get a made up level
+const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit), lv: lvOf(p) })), fill: S.fill, sc: S.scores, gm: S.gm });
 function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if (S.mode === 'lobby') { renderLobby(); for (const p of S.players) ensureAvatar(p); } }
 
 // ---------------- rounds (the host runs these; everyone shows them) ----------------
@@ -163,7 +178,7 @@ function startRound() {
 function roundStartLocal() {
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = ROUND_TIME; S.lastCount = 4;
   paint.clear(); puffs.clear(); S.spec = 0; S.firing = false;
-  if (S.round <= 1) S.matchCoins = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
+  if (S.round <= 1) S.matchCoins = S.matchXp = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
   if (S.round <= 1) { S.statsDone = false; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
   for (const p of S.players) { p.alive = true; p.nades = NADE.perRound; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
@@ -208,8 +223,8 @@ function endRound(w, by) { // by: whoever hung the flag, in center flag
 function roundEndLocal(w, by) {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
   const mine = S.me && w === S.me.team;
-  if (by && by === S.me) { earn(PAY.flag); ch.event('capture'); }
-  if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); if (mine && S.me.alive) ch.event('cleanRound'); }
+  if (by && by === S.me) { earn(PAY.flag); gainXp(XP.flag); ch.event('capture'); }
+  if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); gainXp(XP.played + (mine ? XP.round : 0)); if (mine && S.me.alive) ch.event('cleanRound'); }
   if (by) flag.drop(ringOf(enemyOf(by.team)).x, 0, ringOf(enemyOf(by.team)).z); // planted in the ring
   banner(!w ? 'Draw' : by ? (by === S.me ? 'You hung the flag!' : mine ? 'Flag hung! Round won' : TEAM[w].name + ' hung the flag') : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
   $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name; updateHud(true);
@@ -224,9 +239,11 @@ function matchEndLocal(w) {
   const won = S.me && S.me.team === w;
   if (won) earn(Math.round(PAY.match * (S.online ? 1 : MATCH_PAY[settings.bots] || 1))); // harder bots pay more
   const bonus = won && claimDaily(); if (bonus) earn(PAY.daily);
+  if (S.me && S.matchXp) gainXp(XP.match + (won ? XP.win : 0)); // only for a match you played in
   const best = recordMatch(won); // before the coin line, so challenge coins are counted in it
   $('endTitle').textContent = won ? 'Victory' : 'Defeat';
   $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins' + (bonus ? ', daily bonus' : '');
+  $('endXpTxt').textContent = S.matchXp ? '+' + S.matchXp + ' XP' : ''; $('endXp').classList.toggle('hidden', !S.me); renderLevel();
   $('endSub').textContent = 'Blue ' + S.scores.blue + '  :  ' + S.scores.red + ' Red';
   $('againBtn').textContent = S.online ? 'Back to lobby' : 'Play again';
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
@@ -366,7 +383,7 @@ function outLocal(P, K, point, how = '') {
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
   if (P === S.me) { updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { earn(PAY.tag); ch.event('tag'); if (how === 'g') ch.event('nadeTag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
+  else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (how === 'g') ch.event('nadeTag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
 }
@@ -557,7 +574,7 @@ function hostMsg(from, m) {
       const name = cleanName(m.name);
       // join the team with fewer people (friends usually end up against the host)
       const N = makePlayer(from, name, nr <= nb ? (nr < MAX_HUMANS ? 'red' : 'blue') : (nb < MAX_HUMANS ? 'blue' : 'red'), false);
-      N.outfit = decode(m.o); S.players.push(N);
+      N.outfit = decode(m.o); N.lv = Math.max(1, Math.min(99, m.lv | 0)); S.players.push(N);
       if (S.mode === 'game') { N.alive = false; ensureAvatar(N); } else { hostRoster(); placeTeams(); }
       S.net.send(from, { t: 'welcome', id: from, mode: S.mode, ph: S.phase, r: S.round, sc: S.scores, tm: S.time });
       sendRoster(); toast(name + ' joined');
@@ -648,6 +665,7 @@ function applyRoster(m) {
   for (const e of m.list) {
     let P = byId(e.id);
     if (!P) { P = makePlayer(e.id, e.name, e.team, !!e.bot); P.seed = e.seed; S.players.push(P); }
+    P.lv = Math.max(1, Math.min(99, e.lv | 0));
     if (e.id === S.myId) S.me = P;
     P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
     if (S.mode !== 'game') P.alive = !!e.alive;
@@ -748,7 +766,7 @@ function renderLobby() {
   for (const [team, el] of [['blue', $('listB')], ['red', $('listR')]]) {
     el.innerHTML = '';
     const list = S.players.filter(p => p.team === team).sort((a, b) => (a.isBot - b.isBot));
-    for (const p of list) { const li = document.createElement('li'); li.className = (p.isBot ? 'bot' : '') + (p === S.me ? ' me' : ''); li.textContent = p.name; const em = document.createElement('em'); em.textContent = p === S.me ? 'you' : p.isBot ? 'bot' : p.id === 'h' ? 'host' : ''; li.appendChild(em); el.appendChild(li); }
+    for (const p of list) { const li = document.createElement('li'); li.className = (p.isBot ? 'bot' : '') + (p === S.me ? ' me' : ''); const lv = document.createElement('b'); lv.className = 'lv'; lv.textContent = String(p === S.me ? myLevel() : p.lv || lvOf(p)); lv.title = 'Level'; li.append(lv, p.name); const em = document.createElement('em'); em.textContent = p === S.me ? 'you' : p.isBot ? 'bot' : p.id === 'h' ? 'host' : ''; li.appendChild(em); el.appendChild(li); }
   }
   const myTeam = S.me ? S.me.team : null, humans = (t) => S.players.filter(p => !p.isBot && p.team === t).length;
   $('toBlue').disabled = myTeam === 'blue' || humans('blue') >= MAX_HUMANS; $('toRed').disabled = myTeam === 'red' || humans('red') >= MAX_HUMANS;
@@ -879,7 +897,7 @@ $('joinBtn').onclick = async () => {
   sfx.unlock(); goFullscreen();
   const net = setupNet(); if (!net.available()) { toast('Online play could not load. Check your connection.'); S.net = null; return; }
   $('joinBtn').disabled = true; toast('Joining ' + code.toUpperCase() + '...');
-  try { S.online = true; S.host = false; S.players = []; await net.join(code); net.toHost({ t: 'hello', name: myName(), o: encode(wallet.eq) }); }
+  try { S.online = true; S.host = false; S.players = []; await net.join(code); net.toHost({ t: 'hello', name: myName(), o: encode(wallet.eq), lv: myLevel() }); }
   catch (e) { toast(e.message); net.close(); S.net = null; S.online = false; S.host = true; }
   $('joinBtn').disabled = false;
 };

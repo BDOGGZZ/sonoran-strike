@@ -159,6 +159,16 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .board .pl.me { background: rgba(255,255,255,0.16); font-weight: 750; }
 .board .pl.out span { opacity: 0.55; }
 .endRec { margin: 2px 0 0; font-size: 13px; color: rgba(255,255,255,0.6); }
+/* level: a chip beside your name on the menu, a bar on the end screen, a number beside names in the lobby */
+.nameHd { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lvChip { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 800; letter-spacing: 0.6px; color: #ffd21f; }
+.lvChip em { font-style: normal; }
+.xpBar { display: block; flex: none; width: 56px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.18); overflow: hidden; }
+.xpBar i { display: block; height: 100%; width: var(--p, 0%); border-radius: 3px; background: #ffd21f; transition: width 0.6s ease-out; }
+.lvChip, .endXp { --p: 0%; } .lvChip .xpBar i, .endXp .xpBar i { width: var(--p); }
+.endXp { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 12.5px; white-space: nowrap; }
+.endXp b { color: #ffd21f; font-weight: 800; } .endXp em { font-style: normal; color: rgba(255,255,255,0.75); font-weight: 600; } .endXp .xpBar { width: 64px; }
+#lobby li b.lv { display: inline-grid; place-items: center; min-width: 22px; height: 18px; margin-right: 7px; padding: 0 4px; border-radius: 6px; background: rgba(255,210,31,0.18); color: #ffd21f; font-size: 11px; font-weight: 800; vertical-align: 1px; }
 .endRec b { color: #ffd21f; }
 .board .mvp { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 6px; background: #ffd21f; color: #2a1f00; font-size: 10px; font-weight: 900; letter-spacing: 0.04em; vertical-align: 1px; }
 @media (max-width: 620px) {

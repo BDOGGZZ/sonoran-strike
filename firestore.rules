@@ -1,6 +1,6 @@
 rules_version = '2';
 // Paintball Park: each player has one record, users/{their user id}, that only they can read or write.
-// It holds coins, the outfits they own, what they are wearing, their match record, and when it was last saved. Nothing else is allowed.
+// It holds coins, the outfits they own, what they are wearing, their match record and level, and when it was last saved. Nothing else is allowed.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid} {
@@ -12,9 +12,10 @@ service cloud.firestore {
         && request.resource.data.owned is list && request.resource.data.owned.size() <= 100
         && request.resource.data.eq is map && request.resource.data.eq.size() <= 8
         && (!('stats' in request.resource.data) || (
-          request.resource.data.stats is map && request.resource.data.stats.keys().hasOnly(['m', 'w', 't', 'best'])
+          request.resource.data.stats is map && request.resource.data.stats.keys().hasOnly(['m', 'w', 't', 'best', 'xp'])
           && request.resource.data.stats.get('m', 0) is int && request.resource.data.stats.get('w', 0) is int
-          && request.resource.data.stats.get('t', 0) is int && request.resource.data.stats.get('best', 0) is int))
+          && request.resource.data.stats.get('t', 0) is int && request.resource.data.stats.get('best', 0) is int
+          && request.resource.data.stats.get('xp', 0) is int))
         && request.resource.data.updated is int;
     }
     // everything else is closed

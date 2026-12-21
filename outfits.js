@@ -85,7 +85,15 @@ export function markSeen(w) { try { localStorage.setItem(SEEN_KEY, JSON.stringif
 
 // ---------- the wallet ----------
 const KEY = 'pp_wallet';
-const ZERO_ST = { m: 0, w: 0, t: 0, best: 0 }; // your record: matches, wins, total tags, most tags in one match
+const ZERO_ST = { m: 0, w: 0, t: 0, best: 0, xp: 0 }; // your record: matches, wins, total tags, most tags in one match, and experience
+// levels: each one takes a little more experience than the last (300, 400, 500 ...), up to level 99
+export const XP = { tag: 100, nade: 50, played: 20, round: 60, match: 50, win: 200, flag: 150, chal: 100 };
+export function levelOf(xp) {
+  let lv = 1, left = Math.max(0, xp || 0), need = 300;
+  while (left >= need && lv < 99) { left -= need; lv++; need += 100; }
+  return { lv, into: lv >= 99 ? need : left, need };
+}
+export const levelPay = (lv) => Math.min(200, 20 + lv * 10); // coins for reaching a level
 function cleanSt(st) { const o = { ...ZERO_ST }; if (st && typeof st === 'object') for (const k in o) o[k] = Math.max(0, Math.min(1e7, Math.floor(+st[k] || 0))); return o; }
 function fresh() { return { coins: START_COINS, owned: [], eq: { ...DEFAULT }, st: { ...ZERO_ST }, v: 1 }; }
 function clean(w) {
@@ -125,6 +133,7 @@ export class Wallet {
   }
   data() { return { coins: this.w.coins, owned: [...this.w.owned], eq: { ...this.w.eq }, st: { ...this.w.st } }; }
   get record() { return this.w.st; }
+  addXp(n) { if (n > 0) { this.w.st.xp = Math.min(1e7, this.w.st.xp + Math.floor(n)); this.save(); } }
   // a match finished: count it, and say whether it set a new best for tags
   addMatch(won, tags) {
     const st = this.w.st; st.m++; if (won) st.w++; st.t += tags;
