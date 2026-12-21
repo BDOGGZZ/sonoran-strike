@@ -140,7 +140,7 @@ export class Bot {
   }
   findEnemy() {
     let best = null, bd = 1e9; const H = this.g.flag && this.g.flag.holder, Z = this.g.zone;
-    for (const o of this.g.players) { if (!o.alive || o.team === this.P.team) continue; const d = Math.hypot(o.x - this.P.x, o.z - this.P.z) * (o === H || (Z && inZone(o)) ? 0.7 : 1); if (d < bd && this.canSee(o)) { bd = d; best = o; } } // a flag carrier comes first
+    for (const o of this.g.players) { if (!o.alive || o.team === this.P.team || o.shieldT > 0) continue; const d = Math.hypot(o.x - this.P.x, o.z - this.P.z) * (o === H || (Z && inZone(o)) ? 0.7 : 1); if (d < bd && this.canSee(o)) { bd = d; best = o; } } // a flag carrier comes first
     return best;
   }
   faceTo(x, z) { this.P.yaw = Math.atan2(-(x - this.P.x), -(z - this.P.z)); }
@@ -185,7 +185,7 @@ export class Bot {
     // keep an eye out (a few times a second, not every frame)
     this.scanT = (this.scanT || 0) - dt;
     this.underFire = Math.max(0, this.underFire - dt);
-    if (this.enemy && !this.enemy.alive) { this.enemy = null; this.scanT = 0; }
+    if (this.enemy && (!this.enemy.alive || this.enemy.shieldT > 0)) { this.enemy = null; this.scanT = 0; }
     if (this.scanT <= 0) {
       this.scanT = 0.18 + Math.random() * 0.1; const e = this.findEnemy();
       if (e !== this.enemy) {
@@ -257,7 +257,8 @@ export class Bot {
         if (this.advanceT <= 0) {
           this.advanceT = 6 + Math.random() * 8;
           const mine = this.g.players.filter(o => o.alive && o.team === P.team).length, theirs = this.g.players.filter(o => o.alive && o.team !== P.team).length;
-          const push = mine >= theirs + 2 ? 0.85 : mine >= theirs ? 0.6 : mine === 1 ? 0.1 : 0.25;
+          let push = mine >= theirs + 2 ? 0.85 : mine >= theirs ? 0.6 : mine === 1 ? 0.1 : 0.25;
+          if (this.g.rush) push = Math.max(push, 0.55); // tag rush: you come back, so keep the pressure on
           if (this.underFire <= 0 && Math.random() < push) { P.crouch = false; if (this.pickSpot(false)) break; if (Math.random() < 0.7) { this.startHunt(); break; } P.crouch = true; }
         }
         // nobody around for a while, or the round is winding down: go find them

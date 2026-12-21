@@ -14,6 +14,7 @@ import { Account } from './account.js';
 import { Challenges } from './challenges.js';
 import { Flag, ringOf, enemyOf, RING_R } from './flag.js';
 import { Zone, inZone } from './zone.js';
+import { RUSH, Shields } from './rush.js';
 import { Grenades, NADE } from './grenade.js';
 import { Pad, BTN, focusables, step as padStep } from './pad.js';
 
@@ -23,16 +24,16 @@ let specText = '';
 // tagged by: for a couple of seconds after you're out, your view turns to whoever got you, with their name and how far
 const kcCam = new THREE.PerspectiveCamera();
 const KILL_SECS = 2.6;
-function killCamOn() { const KC = S.killCam; return !!KC && KC.t < KILL_SECS && S.mode === 'game' && S.players.includes(KC.K) && !!S.me && !S.me.alive; }
+function killCamOn() { const KC = S.killCam; return !!KC && KC.t < KC.dur && S.mode === 'game' && S.players.includes(KC.K) && !!S.me && !S.me.alive; }
 function startKillCam(K, how) {
   endKillCam(); if (!K || K === S.me) return;
   const d = Math.hypot(K.x - S.me.x, K.z - S.me.z, (K.y || 0) - (S.me.y || 0));
-  S.killCam = { K, t: 0, z: THREE.MathUtils.clamp((d - 9) / 26, 0, 1) * 0.9 }; // far away: zoom in a little so you can see them
+  S.killCam = { K, t: 0, dur: S.gm === 'rush' ? RUSH.back + 1 : KILL_SECS, z: THREE.MathUtils.clamp((d - 9) / 26, 0, 1) * 0.9 }; // tag rush: keep watching them until you are back in // far away: zoom in a little so you can see them
   const c = $('killCard'), b = c.querySelector('b'); b.textContent = K.name; b.className = K.team === 'red' ? 'red' : 'blue';
   c.querySelector('span').textContent = (how === 'g' ? 'Paint grenade, ' : '') + Math.round(d) + ' m away';
-  c.classList.remove('hidden'); clearTimeout(c.t); c.t = setTimeout(endKillCam, KILL_SECS * 1000);
+  c.classList.remove('hidden'); clearTimeout(c.t); c.t = setTimeout(() => { if (S.gm === 'rush') c.classList.add('hidden'); else endKillCam(); }, KILL_SECS * 1000); // tag rush: the card goes, the view stays on them until you are back
 }
-function endKillCam() { if (S.killCam) S.killCam.t = KILL_SECS; const c = $('killCard'); if (c) { clearTimeout(c.t); c.classList.add('hidden'); } }
+function endKillCam() { if (S.killCam) S.killCam.t = S.killCam.dur; const c = $('killCard'); if (c) { clearTimeout(c.t); c.classList.add('hidden'); } }
 function nextSpec() { if (killCamOn()) endKillCam(); else S.spec++; }
 function setSpec(t) { if (t === specText) return; specText = t; const e = $('spec'); e.textContent = t; e.classList.toggle('hidden', !t); }
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
@@ -45,7 +46,7 @@ const settings = {
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
   field: ['classic', 'arena', 'lanes'].includes(localStorage.getItem('pp_fieldpick')) ? localStorage.getItem('pp_fieldpick') : 'mix', // a field you picked, or mix: they take turns
-  gm: ['flag', 'zone'].includes(localStorage.getItem('pp_mode')) ? localStorage.getItem('pp_mode') : 'elim', // game mode: elimination, center flag or hold the zone
+  gm: ['flag', 'zone', 'rush'].includes(localStorage.getItem('pp_mode')) ? localStorage.getItem('pp_mode') : 'elim', // game mode: elimination, center flag, hold the zone or tag rush
 };
 const BOTNAMES = { blue: ['Justin', 'Meg', 'Judah', 'Cohen', 'Ava', 'Leo'], red: ['Tyler', 'Marcus', 'Drew', 'Riley', 'Sam', 'Kai'] };
 const TEAM_SIZE = 5, MAX_HUMANS = 5, WIN_ROUNDS = 3, ROUND_TIME = 150;
@@ -69,6 +70,8 @@ const vm = new Viewmodel(TEAM.blue);
 const puffs = new Puffs(scene, settings.quality);
 const flag = new Flag(scene, park, settings.quality);
 const zone = new Zone(scene);
+const shields = new Shields(scene); // tag rush: the bubble you come back in
+const GMS = ['elim', 'flag', 'zone', 'rush'], roundTime = () => (S.gm === 'rush' ? RUSH.time : ROUND_TIME);
 const nades = new Grenades(scene, park, settings.quality);
 const ray = new THREE.Raycaster();
 // ink outlines and halftone shading, on every setting; only a GPU that can't draw into a half float image goes without
@@ -91,7 +94,7 @@ const S = {
   players: [], me: null, gm: 'elim', phase: 'idle', phaseT: 0, time: ROUND_TIME, scores: { blue: 0, red: 0 }, round: 0,
   fill: true, paused: false, spec: 0, eye: 1.62, bobT: 0, lastFire: 0, firing: false, sendT: 0, snapT: 0, hudT: 0, pending: null, botN: 1, orbit: 0, ended: false,
 };
-const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir), get flag() { return S.gm === 'flag' && S.mode === 'game' ? flag : null }, get zone() { return S.gm === 'zone' && S.mode === 'game' ? zone : null }, nade: (P, x, z) => botNade(P, x, z), get nades() { return nades.list; } };
+const game = { get players() { return S.players; }, park, shoot: (P, dir) => shoot(P, dir), get flag() { return S.gm === 'flag' && S.mode === 'game' ? flag : null }, get zone() { return S.gm === 'zone' && S.mode === 'game' ? zone : null }, get rush() { return S.gm === 'rush'; }, nade: (P, x, z) => botNade(P, x, z), get nades() { return nades.list; } };
 
 // ---------------- coins, outfits and the Google account ----------------
 const wallet = new Wallet(), account = new Account(wallet);
@@ -206,18 +209,19 @@ function startRound() {
   roundStartLocal();
 }
 function roundStartLocal() {
-  S.phase = 'countdown'; S.phaseT = 3.2; S.time = ROUND_TIME; S.lastCount = 4;
+  S.phase = 'countdown'; S.phaseT = 3.2; S.time = roundTime(); S.lastCount = 4; S.otShown = false; shields.clear();
   paint.clear(); puffs.clear(); S.spec = 0; S.firing = false; endKillCam();
   if (S.round <= 1) S.matchCoins = S.matchXp = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
   if (S.round <= 1) { S.statsDone = false; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
-  for (const p of S.players) { p.alive = true; p.nades = NADE.perRound; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
+  for (const p of S.players) { p.alive = true; p.backT = null; p.shieldT = 0; p.nades = NADE.perRound; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   clearNades(); updateNadeHud();
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
   S.aiming = false; $('aimBtn').classList.remove('on');
   flag.reset(); flag.setShown(S.gm === 'flag'); S.flagNote = ''; zone.reset(); zone.setShown(S.gm === 'zone'); S.zoneSeen = null;
   const ft = S.round <= 1 && LAYOUTS[S.field] ? LAYOUTS[S.field].name + ' field' : ''; $('sub').textContent = ft; if (ft) setTimeout(() => { if ($('sub').textContent === ft) $('sub').textContent = ''; }, 3000); // which field, during the countdown
-  S.specNote = ''; setSpec(''); banner('Round ' + S.round, 1.4); updateHud(true);
+  S.specNote = ''; setSpec(''); banner(S.gm === 'rush' ? 'First to ' + RUSH.goal + ' tags' : 'Round ' + S.round, 1.4); updateHud(true);
+  $('goalTag').textContent = 'First to ' + RUSH.goal; $('goalTag').classList.toggle('hidden', S.gm !== 'rush');
 }
 function onGo() { S.phase = 'play'; banner('Go!', 0.9); sfx.whistle(); if (tipsOn) { clearTimeout(tipsT); tipsT = setTimeout(hideTips, 2600); } }
 // a quick guide to the controls for someone's first two matches, shown over the countdown
@@ -247,21 +251,22 @@ function showTips() {
   }
   tipsOn = true; el.classList.add('show'); clearTimeout(tipsT); tipsT = setTimeout(hideTips, 9000);
 }
-function endRound(w, by, how = '') { // by: whoever hung the flag, in center flag; how: 'zone' when a team filled its zone meter
-  if (w) S.scores[w]++;
-  if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores, by: by ? by.id : undefined, z: how === 'zone' ? 1 : undefined });
-  if (w && S.scores[w] >= WIN_ROUNDS) setTimeout(() => { for (const t of ['blue', 'red']) { const B = S.players.filter(o => o.isBot && o.team === t); botSay(B[Math.random() * B.length | 0], 5, 0.8, true); } }, 1100 + Math.random() * 500);
+const matchOver = (w) => S.gm === 'rush' || (!!w && S.scores[w] >= WIN_ROUNDS); // tag rush is one long round
+function endRound(w, by, how = '') { // by: whoever hung the flag, in center flag; how: 'zone' when a team filled its zone meter, 'rush' when a team reached the tag goal
+  if (w && how !== 'rush') S.scores[w]++;
+  if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores, by: by ? by.id : undefined, z: how === 'zone' ? 1 : undefined, k: how === 'rush' ? 1 : undefined });
+  if (matchOver(w)) setTimeout(() => { for (const t of ['blue', 'red']) { const B = S.players.filter(o => o.isBot && o.team === t); botSay(B[Math.random() * B.length | 0], 5, 0.8, true); } }, 1100 + Math.random() * 500);
   roundEndLocal(w, by, how);
-  if (w && S.scores[w] >= WIN_ROUNDS) S.phaseT = 1.8; // that was the match: on to the celebration
+  if (matchOver(w)) S.phaseT = 1.8; // that was the match: on to the celebration
 }
 function roundEndLocal(w, by, how = '') {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
   const mine = S.me && w === S.me.team;
   if (by && by === S.me) { earn(PAY.flag); gainXp(XP.flag); ch.event('capture'); }
   if (how === 'zone') { zone.p[w] = 1; if (mine && inZone(S.me)) { earn(PAY.flag); gainXp(XP.flag); ch.event('zoneWin'); } } // standing in it when it filled
-  if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); gainXp(XP.played + (mine ? XP.round : 0)); if (mine && S.me.alive) ch.event('cleanRound'); }
+  if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); gainXp(XP.played + (mine ? XP.round : 0)); if (mine && (S.gm === 'rush' ? !S.me.outs : S.me.alive)) ch.event('cleanRound'); }
   if (by) flag.drop(ringOf(enemyOf(by.team)).x, 0, ringOf(enemyOf(by.team)).z); // planted in the ring
-  banner(!w ? 'Draw' : how === 'zone' ? (mine ? 'Zone held! Round won' : TEAM[w].name + ' held the zone') : by ? (by === S.me ? 'You hung the flag!' : mine ? 'Flag hung! Round won' : TEAM[w].name + ' hung the flag') : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
+  banner(!w ? 'Draw' : how === 'rush' ? (mine ? 'Your team got there first!' : TEAM[w].name + ' team got there first') : how === 'zone' ? (mine ? 'Zone held! Round won' : TEAM[w].name + ' held the zone') : by ? (by === S.me ? 'You hung the flag!' : mine ? 'Flag hung! Round won' : TEAM[w].name + ' hung the flag') : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
   $('sub').textContent = TEAM.blue.name + ' ' + S.scores.blue + '  :  ' + S.scores.red + ' ' + TEAM.red.name; updateHud(true);
 }
 function endMatch() {
@@ -367,6 +372,7 @@ function hostPhases(dt) {
     botWatch(dt);
     if (S.gm === 'flag' && flagTick()) return;
     if (S.gm === 'zone') { const zw = zone.tick(dt, S.players); if (zw) { endRound(zw, null, 'zone'); return; } }
+    if (S.gm === 'rush') { rushHost(dt); return; }
     const b = aliveOn('blue'), r = aliveOn('red');
     if (b === 0 || r === 0 || S.time <= 0) {
       let w = b > r ? 'blue' : r > b ? 'red' : null;
@@ -375,9 +381,51 @@ function hostPhases(dt) {
     }
   } else if (S.phase === 'roundEnd') {
     S.phaseT -= dt;
-    if (S.phaseT <= 0) { if (S.scores.blue >= WIN_ROUNDS || S.scores.red >= WIN_ROUNDS) endMatch(); else startRound(); }
+    if (S.phaseT <= 0) { if (S.gm === 'rush' || S.scores.blue >= WIN_ROUNDS || S.scores.red >= WIN_ROUNDS) endMatch(); else startRound(); }
   }
 }
+// ---------------- tag rush (the host brings people back; everyone shows it) ----------------
+function rushHost(dt) {
+  for (const p of S.players) if (!p.alive && (p.team === 'blue' || p.team === 'red')) { if (p.backT == null) p.backT = 2; p.backT -= dt; if (p.backT <= 0) respawn(p); } // someone who just joined comes in too
+  const sb = S.scores.blue, sr = S.scores.red;
+  if (sb >= RUSH.goal || sr >= RUSH.goal || (S.time <= 0 && sb !== sr)) endRound(sb > sr ? 'blue' : 'red', null, 'rush');
+}
+// back at your own end, at the spot furthest from the other team (and never on top of a teammate)
+function spawnSpot(P) {
+  const sz = P.team === 'blue' ? 1 : -1, z = sz * (FIELD.hz - 2.5), foes = S.players.filter(o => o.alive && o.team !== P.team), mates = S.players.filter(o => o.alive && o !== P && o.team === P.team);
+  let bx = 0, bs = -1e9;
+  for (const x of SLOTS) {
+    let near = 30; for (const o of foes) near = Math.min(near, Math.hypot(o.x - x, o.z - z));
+    const sc = near + Math.random() * 2 - (mates.some(o => Math.hypot(o.x - x, o.z - z) < 1.3) ? 40 : 0);
+    if (sc > bs) { bs = sc; bx = x; }
+  }
+  const q = { x: bx, z }; park.collide(q, 0.36);
+  return [+q.x.toFixed(2), +q.z.toFixed(2), P.team === 'blue' ? 0 : +Math.PI.toFixed(3)];
+}
+function respawn(P) {
+  const [x, z, yaw] = spawnSpot(P), life = (P.life || 0) + 1;
+  if (S.online) S.net.broadcast({ t: 'rs', id: P.id, x, z, yaw, l: life });
+  respawnLocal(P, x, z, yaw, life);
+  if (P.brain) { P.brain.skill = botSkill(P); P.brain.reset([-1, 0, 1][Math.random() * 3 | 0]); }
+}
+function respawnLocal(P, x, z, yaw, life) {
+  if (!P) return;
+  P.life = life; P.alive = true; P.backT = null; P.shieldT = RUSH.shield; P.lastSt = null;
+  P.x = P.rx = x; P.z = P.rz = z; P.yaw = P.ryaw = yaw; P.pitch = 0; P.crouch = false; P.vx = P.vz = 0; P.speed = 0; landed(P); P.nades = NADE.perRound;
+  if (P.avatar) { P.avatar.setOut(false); P.avatar.clearSplats(); }
+  if (P === S.me) { endKillCam(); S.spec = 0; S.specNote = ''; S.eye = 1.62; updateNadeHud(); banner('Back in!', 0.9); buzz(25); }
+  updateHud(true);
+}
+// tag rush: a soft glow around the edge of the screen while your own bubble is up
+let sfxShown = -1;
+function shieldFx() {
+  const me = S.me, v = S.mode === 'game' && me && me.alive && me.shieldT > 0 ? Math.round(Math.min(1, me.shieldT / 0.6) * 20) / 20 : 0;
+  if (v === sfxShown) return; const el = $('shieldFx');
+  if (sfxShown <= 0 && v > 0) el.style.setProperty('--sc', me.team === 'red' ? 'rgba(255,110,95,0.5)' : 'rgba(90,155,255,0.55)');
+  sfxShown = v; el.style.opacity = v;
+}
+// tag rush, while you are out: how long until you are back
+const backNote = () => { const me = S.me; return S.gm === 'rush' && me && !me.alive && S.phase === 'play' && me.backT != null ? 'Back in ' + Math.max(1, Math.ceil(me.backT)) : ''; };
 // ---------------- center flag (the host decides who has it; everyone shows it) ----------------
 function flagEvent(e, P, x = 0, y = 0, z = 0) {
   if (S.online) S.net.broadcast({ t: 'fl', e, id: P ? P.id : '', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) });
@@ -428,7 +476,7 @@ function hitPlayer(ball, p0, p1) {
   nearMiss(ball, p0, p1);
   let best = null; const len = p0.distanceTo(p1), R = 0.27 + BALL.radius;
   for (const P of S.players) {
-    if (!P.alive || P.id === ball.owner) continue;
+    if (!P.alive || P.id === ball.owner || P.shieldT > 0) continue; // tag rush: just back in, inside the bubble
     const x = ball.auth ? P.x : P.rx, z = ball.auth ? P.z : P.rz, y = ball.auth ? P.y : P.ry;
     // quick reject against the whole step, not just where it ends: on a slow frame one step can be several meters long
     if (x < Math.min(p0.x, p1.x) - 1 || x > Math.max(p0.x, p1.x) + 1 || z < Math.min(p0.z, p1.z) - 1 || z > Math.max(p0.z, p1.z) + 1) continue;
@@ -466,8 +514,9 @@ function onPaint(kind, ball, hit) {
   else paint.burst(hit.point, hit.normal, ball.color, 6);
 }
 function eliminate(P, killerId, point, how = '') { // how: 'g' when a paint grenade did it
-  if (!P.alive || S.phase !== 'play') return;
-  if (S.online) S.net.broadcast({ t: 'out', id: P.id, by: killerId, p: [+point.x.toFixed(2), +point.y.toFixed(2), +point.z.toFixed(2)], w: how === 'g' ? 1 : undefined });
+  if (!P.alive || S.phase !== 'play' || P.shieldT > 0) return;
+  if (S.gm === 'rush') { const K = byId(killerId); if (K && K.team !== P.team && S.scores[K.team] !== undefined) S.scores[K.team]++; }
+  if (S.online) S.net.broadcast({ t: 'out', id: P.id, by: killerId, sc: S.gm === 'rush' ? S.scores : undefined, p: [+point.x.toFixed(2), +point.y.toFixed(2), +point.z.toFixed(2)], w: how === 'g' ? 1 : undefined });
   outLocal(P, byId(killerId), point, how);
   const K = byId(killerId); if (!K || K.team === P.team) return;
   const now = performance.now(); K.lastTagT = now;
@@ -480,15 +529,16 @@ function eliminate(P, killerId, point, how = '') { // how: 'g' when a paint gren
   }, 500 + Math.random() * 500);
 }
 function outLocal(P, K, point, how = '') {
-  if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false;
-  if (P.outR !== S.round) { P.outR = S.round; P.outs++; P.credited = false; } // a late snapshot and the tag itself both land here; count it once
+  if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false; P.shieldT = 0;
+  const life = S.round * 1000 + (P.life || 0); if (S.gm === 'rush' && P.backT == null) P.backT = RUSH.back;
+  if (P.outR !== life) { P.outR = life; P.outs++; P.credited = false; } // a late snapshot and the tag itself both land here; count it once
   if (K && K !== P && !P.credited) { P.credited = true; K.tags++; }
   if (S.paused) renderBoard($('pauseBoard'));
   const col = K ? TEAM[K.team].paint : 0xffffff;
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
-  if (P === S.me) { startKillCam(K, how); updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner("You're out", 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
+  if (P === S.me) { startKillCam(K, how); updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner(S.gm === 'rush' ? 'Tagged!' : "You're out", S.gm === 'rush' ? 1.3 : 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
   else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (how === 'g') ch.event('nadeTag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
@@ -532,6 +582,7 @@ function muzzleOf(P) { const f = fwdOf(P.yaw); return new THREE.Vector3(P.x + f.
 // a bot (on the host) or the host's own marker fires a real ball and tells everyone
 function shoot(P, dir, origin, exceptPeer) {
   if (S.phase !== 'play' || !P.alive) return;
+  P.shieldT = 0; // shooting pops your bubble
   const o = origin || muzzleOf(P);
   paint.fire(o, dir, TEAM[P.team], P.id, S.host);
   for (const b of S.players) if (b.brain && b.alive && b.team !== P.team) b.brain.onShot(P, o, dir); // bots notice shots flying past
@@ -541,7 +592,7 @@ function shoot(P, dir, origin, exceptPeer) {
 const fwdV = new THREE.Vector3(), tmpV = new THREE.Vector3(), specA = new THREE.Vector3(), specD = new THREE.Vector3();
 function localFire() {
   const P = S.me; if (!P || !P.alive || S.phase !== 'play') return;
-  const now = performance.now(); if (now - S.lastFire < 120) return; S.lastFire = now;
+  const now = performance.now(); if (now - S.lastFire < 120) return; S.lastFire = now; P.shieldT = 0;
   camera.getWorldDirection(fwdV);
   ray.set(camera.position, fwdV); ray.far = 90;
   const h = ray.intersectObjects(park.hitMeshes, false);
@@ -611,7 +662,7 @@ function nadeBurst(g) {
   if (d < 32) comicPop(c, g.team, 'SPLOOSH!');
   if (!g.auth || S.phase !== 'play') return;
   for (const P of S.players) {
-    if (!P.alive || P.team === g.team) continue;
+    if (!P.alive || P.team === g.team || P.shieldT > 0) continue;
     const py = THREE.MathUtils.clamp(c.y, (P.y || 0) + 0.2, eyeY(P));
     if (Math.hypot(P.x - c.x, py - c.y, P.z - c.z) > NADE.radius) continue;
     // cover works: they are only tagged if the burst can reach some part of them
@@ -692,7 +743,7 @@ function hostMsg(from, m) {
       P.team = m.team; hostRoster(); placeTeams(); sendRoster(); break;
     }
     case 'st': {
-      if (!P || !P.alive) return;
+      if (!P || !P.alive || (S.gm === 'rush' && typeof m.l === 'number' && m.l !== (P.life || 0))) return; // tag rush: a message from before they came back
       const now = performance.now(), dt = Math.max(0.03, (now - (P.lastSt || now - 50)) / 1000); P.lastSt = now;
       const x = THREE.MathUtils.clamp(+m.x || 0, -FIELD.hx, FIELD.hx), z = THREE.MathUtils.clamp(+m.z || 0, -FIELD.hz, FIELD.hz);
       const y = THREE.MathUtils.clamp(+m.y || 0, 0, 12);
@@ -718,7 +769,7 @@ function hostMsg(from, m) {
 }
 function clientMsg(from, m) {
   switch (m.t) {
-    case 'welcome': S.myId = m.id; S.scores = m.sc || S.scores; S.round = m.r || 0; S.pending = m; if (m.gm === 'flag' || m.gm === 'zone') S.gm = m.gm; if (typeof m.f === 'string' && m.mode === 'game') setField(m.f); break;
+    case 'welcome': S.myId = m.id; S.scores = m.sc || S.scores; S.round = m.r || 0; S.pending = m; if (GMS.includes(m.gm)) S.gm = m.gm; if (typeof m.f === 'string' && m.mode === 'game') setField(m.f); break;
     case 'roster': applyRoster(m); break;
     case 'start': enterGame(); break;
     case 'round': {
@@ -734,6 +785,8 @@ function clientMsg(from, m) {
         const P = byId(e[0]); if (!P || P === S.me) continue;
         P.x = e[1]; P.z = e[2]; P.yaw = e[3]; P.pitch = e[4]; P.crouch = !!e[5]; P.y = e[7] || 0; P.jet = !!e[8];
         if (!e[6] && P.alive) outLocal(P, null, null);
+        else if (e[6] && !P.alive && S.gm === 'rush' && S.phase === 'play') respawnLocal(P, e[1], e[2], e[3], (P.life || 0) + 1); // in case we missed them coming back
+        if (e[9] === 0 && P.shieldT > 0) P.shieldT = 0; // they shot: bubble gone
       }
       if (Array.isArray(m.fl) && S.gm === 'flag' && S.phase === 'play') {
         const H = m.fl[0] ? byId(m.fl[0]) : null;
@@ -747,7 +800,8 @@ function clientMsg(from, m) {
       const o = new THREE.Vector3(m.o[0], m.o[1], m.o[2]), d = new THREE.Vector3(m.d[0], m.d[1], m.d[2]);
       paint.fire(o, d, TEAM[P ? P.team : 'red'], m.id, false); sfx.shot(camera.position.distanceTo(o)); break;
     }
-    case 'out': outLocal(byId(m.id), byId(m.by), m.p ? new THREE.Vector3(m.p[0], m.p[1], m.p[2]) : null, m.w ? 'g' : ''); break;
+    case 'rs': if (typeof m.id === 'string') respawnLocal(byId(m.id), +m.x || 0, +m.z || 0, +m.yaw || 0, m.l | 0); break;
+    case 'out': if (m.sc && S.gm === 'rush') S.scores = m.sc; outLocal(byId(m.id), byId(m.by), m.p ? new THREE.Vector3(m.p[0], m.p[1], m.p[2]) : null, m.w ? 'g' : ''); break;
     case 'gn': { // someone else's grenade: fly it here too, for the look (the host decides who it tags)
       const P = byId(m.id); if (!P || P === S.me || !Array.isArray(m.o) || !Array.isArray(m.v)) return;
       const o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]), v = new THREE.Vector3(+m.v[0], +m.v[1], +m.v[2]);
@@ -755,7 +809,7 @@ function clientMsg(from, m) {
       nades.throw({ id: 'r' + (nadeN++), owner: P.id, team: P.team, color: TEAM[P.team].paint, o, v, fuse: THREE.MathUtils.clamp(+m.fu || NADE.fuse, 0.4, 3), auth: false });
       sfx.toss(camera.position.distanceTo(o)); break;
     }
-    case 'end': S.scores = m.sc; roundEndLocal(m.w, m.by ? byId(m.by) : null, m.z ? 'zone' : ''); break;
+    case 'end': S.scores = m.sc; roundEndLocal(m.w, m.by ? byId(m.by) : null, m.z ? 'zone' : m.k ? 'rush' : ''); break;
     case 'q': showSay(byId(m.id), m.i); break;
     case 'fl': flagLocal(m.e, byId(m.id), +m.x || 0, +m.y || 0, +m.z || 0); break;
     case 'match': S.scores = m.sc; matchEndLocal(m.w); break;
@@ -771,26 +825,27 @@ function applyRoster(m) {
   const ids = new Set(m.list.map(e => e.id));
   for (const P of [...S.players]) if (!ids.has(P.id)) removePlayer(P);
   for (const e of m.list) {
-    let P = byId(e.id);
-    if (!P) { P = makePlayer(e.id, e.name, e.team, !!e.bot); P.seed = e.seed; S.players.push(P); }
+    let P = byId(e.id), fresh = false;
+    if (!P) { P = makePlayer(e.id, e.name, e.team, !!e.bot); P.seed = e.seed; S.players.push(P); fresh = true; }
     P.lv = Math.max(1, Math.min(99, e.lv | 0));
     if (e.id === S.myId) S.me = P;
     P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
-    if (S.mode !== 'game') P.alive = !!e.alive;
+    if (S.mode !== 'game' || fresh) P.alive = !!e.alive; // someone who joins halfway starts out waiting, not tagged
   }
-  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = m.gm === 'flag' || m.gm === 'zone' ? m.gm : 'elim'; S.hostField = LAYOUTS[m.fp] ? m.fp : 'mix'; renderModes();
-  if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; S.specNote = 'You will join at the start of the next round.'; } }
+  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = GMS.includes(m.gm) ? m.gm : 'elim'; S.hostField = LAYOUTS[m.fp] ? m.fp : 'mix'; renderModes();
+  if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; S.specNote = S.gm === 'rush' ? 'You will be in it in a moment.' : 'You will join at the start of the next round.'; } }
   if (S.mode === 'lobby') { placeTeams(); renderLobby(); }
   if (S.mode !== 'menu') for (const p of S.players) ensureAvatar(p);
 }
-function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0, +p.y.toFixed(2), p.jet ? 1 : 0]), fl: S.gm === 'flag' ? [flag.holder ? flag.holder.id : '', +flag.x.toFixed(2), +flag.y.toFixed(2), +flag.z.toFixed(2)] : undefined, zn: S.gm === 'zone' ? [+zone.p.blue.toFixed(3), +zone.p.red.toFixed(3), ZOWN.indexOf(zone.owner)] : undefined }); }
+function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: S.players.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.crouch ? 1 : 0, p.alive ? 1 : 0, +p.y.toFixed(2), p.jet ? 1 : 0, ...(S.gm === 'rush' ? [p.shieldT > 0 ? 1 : 0] : [])]), fl: S.gm === 'flag' ? [flag.holder ? flag.holder.id : '', +flag.x.toFixed(2), +flag.y.toFixed(2), +flag.z.toFixed(2)] : undefined, zn: S.gm === 'zone' ? [+zone.p.blue.toFixed(3), +zone.p.red.toFixed(3), ZOWN.indexOf(zone.owner)] : undefined }); }
 const ZOWN = [null, 'blue', 'red', 'both'];
 
 // ---------------- screens ----------------
-const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings'];
+const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings', 'modes'];
 let setFrom = ''; // which screen the settings were opened from, while they are open
-function show(id) { if (id !== 'settings') setFrom = ''; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
-function hideScreens() { setFrom = ''; for (const s of SCREENS) $(s).classList.add('hidden'); }
+let modeFrom = ''; // which screen the mode list was opened from, while it is open
+function show(id) { if (id !== 'settings') setFrom = ''; if (id !== 'modes') modeFrom = ''; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
+function hideScreens() { setFrom = ''; modeFrom = ''; for (const s of SCREENS) $(s).classList.add('hidden'); }
 let toastT = 0;
 // challenge messages wait their turn so two finished at once both get read
 const chQ = []; let chBusy = false;
@@ -979,17 +1034,26 @@ for (const b of $('botLevel').querySelectorAll('button')) {
   b.onclick = () => { settings.bots = b.dataset.b; localStorage.setItem('pp_bots', settings.bots); for (const o of $('botLevel').querySelectorAll('button')) o.classList.toggle('on', o === b); };
 }
 // game mode: on the menu for games with bots, in the lobby for the host of an online game
+// a button shows the mode (and its icon); it opens a screen with all four, each with a line on how it plays
 function renderModes() {
-  const cur = S.mode === 'lobby' ? S.gm : settings.gm;
-  for (const id of ['modeSel', 'lobbyMode']) for (const o of $(id).querySelectorAll('button')) { o.classList.toggle('on', o.dataset.m === cur); o.disabled = id === 'lobbyMode' && !S.host; }
-  const tip = cur === 'flag' ? 'Center flag: carry the middle flag to their ring, or tag everyone' : cur === 'zone' ? 'Hold the zone: keep the middle ring to yourselves until your meter fills, or tag everyone' : 'Elimination: tag the whole other team to win a round';
-  $('modeSel').title = tip; $('lobbyMode').title = tip;
+  const cur = GMS.includes(S.mode === 'lobby' ? S.gm : settings.gm) ? (S.mode === 'lobby' ? S.gm : settings.gm) : 'elim', card = $('mc-' + cur);
+  for (const c of document.querySelectorAll('.modeCard')) c.classList.toggle('on', c === card);
+  for (const id of ['modeBtn', 'lobbyModeBtn']) {
+    const b = $(id), ic = b.querySelector('.mIc'); b.querySelector('b').textContent = card.querySelector('b').textContent; b.title = card.querySelector('span').textContent;
+    if (ic.dataset.m !== cur) { ic.dataset.m = cur; ic.innerHTML = card.querySelector('svg').outerHTML; }
+  }
+  $('lobbyModeBtn').disabled = !S.host;
 }
-for (const id of ['modeSel', 'lobbyMode']) for (const b of $(id).querySelectorAll('button')) b.onclick = () => {
-  if (id === 'lobbyMode' && !S.host) return;
-  settings.gm = b.dataset.m; localStorage.setItem('pp_mode', settings.gm);
-  if (id === 'lobbyMode') { S.gm = settings.gm; sendRoster(); }
-  renderModes();
+function openModes(from) { if (from === 'lobby' && !S.host) return; renderModes(); show('modes'); modeFrom = from; padFirst.modes = (document.querySelector('.modeCard.on') || $('modesDone')).id; }
+function closeModes() { const to = modeFrom; modeFrom = ''; if (to === 'lobby' && S.mode === 'lobby') { show('lobby'); renderLobby(); } else if (to === 'menu' && S.mode === 'menu') show('menu'); else if (S.mode !== 'game') show(S.mode === 'lobby' ? 'lobby' : 'menu'); else hideScreens(); }
+$('modeBtn').onclick = () => openModes('menu');
+$('lobbyModeBtn').onclick = () => openModes('lobby');
+$('modesDone').onclick = () => closeModes();
+for (const c of document.querySelectorAll('.modeCard')) c.onclick = () => {
+  if (modeFrom === 'lobby' && !S.host) return;
+  settings.gm = c.dataset.m; localStorage.setItem('pp_mode', settings.gm);
+  if (modeFrom === 'lobby') { S.gm = settings.gm; sendRoster(); }
+  renderModes(); closeModes();
 };
 renderModes();
 // which field: Mix takes turns between them all; the host's pick is the one everybody plays
@@ -1180,7 +1244,7 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => { if (shop.drag && e.pointerId === shop.drag.id) shop.drag = null; });
 addEventListener('pointercancel', () => { shop.drag = null; });
-addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); });
 function updateShop(dt) {
   if (!shop.open) return;
   const fit = previewFit(), key = encode(fit) + shop.team;
@@ -1241,6 +1305,7 @@ renderAccount(); account.init();
     App.addListener('backButton', () => {
       if (shop.open) closeShop();
       else if (setFrom) closeSettings();
+      else if (modeFrom) closeModes();
       else if (S.mode === 'game') { if (S.ended) leaveToMenu(); else if (S.paused) resume(); else pause(); }
       else if (S.mode === 'lobby') leaveToMenu();
       else if (performance.now() - backAt < 2200) App.exitApp(); // a second press closes the app
@@ -1348,7 +1413,7 @@ addEventListener('touchend', onTouchEnd); addEventListener('touchcancel', onTouc
 // left trigger zooms, A flies, B crouches, X or RB throws the grenade, Y opens callouts, Start pauses.
 // Everywhere else the D-pad or left stick moves a highlight between the buttons, A presses, B goes back
 const pad = new Pad(); let padSel = null, padFire = false, padAim = false, talkSel = 0;
-const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone' };
+const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone', modes: 'modesDone' };
 function padMark(el) {
   if (padSel === el) return; padSel?.classList.remove('padSel'); padSel = el;
   const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae !== el) ae.blur(); // done typing a name or code
@@ -1397,7 +1462,7 @@ function padMenu(screen, dt) {
   }
   if (pad.hit(BTN.A) && padSel) { pad.eat(BTN.A); if (padSel.tagName === 'INPUT' && padSel.type !== 'checkbox') padSel.focus(); else padSel.click(); }
   else if (pad.hit(BTN.B) || (pad.hit(BTN.START) && screen.id === 'pause')) {
-    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings();
+    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings(); else if (screen.id === 'modes') closeModes();
   }
 }
 
@@ -1475,7 +1540,7 @@ function updateCamera(dt) {
     camera.position.set(P.x, P.y + S.eye, P.z);
     kcCam.position.copy(camera.position); kcCam.lookAt(K.rx, chestY(K) + 0.1, K.rz);
     if (KC.t > 0.5) camera.quaternion.slerp(kcCam.quaternion, 1 - Math.exp(-6 * dt));
-    setSpec('');
+    setSpec(backNote());
     return;
   }
   if (S.mode === 'game' && P) { // out: follow a teammate (or anyone still in)
@@ -1490,7 +1555,7 @@ function updateCamera(dt) {
       if (hit) { const k = Math.max(0.5, hit.distance - 0.35); tmpV.copy(specA).addScaledVector(specD, k); tmpV.y += 0.75 * (1 - k / len); } // pulled in close: rise to look over their head
       camera.position.lerp(tmpV, Math.min(1, dt * (hit ? 12 : 5)));
       camera.lookAt(T.rx + f.x * 4, T.ry + 1.1, T.rz + f.z * 4);
-      setSpec((S.specNote ? S.specNote + ' ' : '') + 'Watching ' + T.name + (pad.active ? '. Press A to switch.' : isTouch ? '. Tap to switch.' : '. Click to switch.'));
+      const bn = backNote(); setSpec((S.specNote ? S.specNote + ' ' : bn ? bn + '. ' : '') + 'Watching ' + T.name + (pad.active ? '. Press A to switch.' : isTouch ? '. Tap to switch.' : '. Click to switch.'));
     } else { camera.position.lerp(tmpV.set(0, 26, 34), Math.min(1, dt * 2)); camera.lookAt(0, 0, 0); }
     return;
   }
@@ -1568,8 +1633,8 @@ function updateJetFx(dt) {
 }
 function updateHud(force) {
   S.hudT -= 1; if (!force && S.hudT > 0) return; S.hudT = 6;
-  $('sb').textContent = S.scores.blue; $('sr').textContent = S.scores.red;
-  const t = Math.max(0, Math.ceil(S.phase === 'play' ? S.time : ROUND_TIME)); $('timer').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+  $('sb').textContent = S.scores.blue; $('sr').textContent = S.scores.red; $('goalTag').classList.toggle('hidden', S.gm !== 'rush');
+  const t = Math.max(0, Math.ceil(S.phase === 'play' ? S.time : roundTime())); $('timer').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
   for (const [team, el] of [['blue', $('dotsB')], ['red', $('dotsR')]]) {
     const list = S.players.filter(p => p.team === team); let html = '';
     for (const p of list) html += `<i class="${p.alive ? '' : 'out'}"></i>`;
@@ -1663,7 +1728,8 @@ function frame() {
     if (live) {
       if (S.host) hostPhases(dt);
       else if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); }
-      else if (S.phase === 'play') S.time -= dt;
+      else if (S.phase === 'play') { S.time -= dt; if (S.me && !S.me.alive && S.me.backT > 0) S.me.backT -= dt; }
+      if (S.gm === 'rush' && S.phase === 'play' && S.time <= 0 && !S.otShown && S.scores.blue === S.scores.red) { S.otShown = true; banner('Next tag wins!', 2); sfx.whistle(); }
       updateMe(dt); aimAssist();
       // the host flies the bots, and lets anyone who is out drop gently to the ground
       if (S.host) for (const p of S.players) if (p !== S.me && (p.isBot || !p.alive)) flyStep(p, dt, p.isBot && p.alive && S.phase === 'play' && p.jetWant && flag.holder !== p);
@@ -1674,12 +1740,13 @@ function frame() {
     if (S.online) {
       S.sendT -= dt; S.snapT -= dt;
       if (S.host && S.snapT <= 0) { S.snapT = 1 / 15; hostSnapshot(); }
-      if (!S.host && S.me && S.sendT <= 0) { S.sendT = 1 / 20; S.net.toHost({ t: 'st', x: +S.me.x.toFixed(2), z: +S.me.z.toFixed(2), y: +S.me.y.toFixed(2), yaw: +S.me.yaw.toFixed(3), pitch: +S.me.pitch.toFixed(3), c: S.me.crouch ? 1 : 0, j: S.me.jet ? 1 : 0 }); }
+      if (!S.host && S.me && S.sendT <= 0) { S.sendT = 1 / 20; S.net.toHost({ t: 'st', x: +S.me.x.toFixed(2), z: +S.me.z.toFixed(2), y: +S.me.y.toFixed(2), yaw: +S.me.yaw.toFixed(3), pitch: +S.me.pitch.toFixed(3), c: S.me.crouch ? 1 : 0, j: S.me.jet ? 1 : 0, l: S.me.life || 0 }); }
     }
     updateHud(false);
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   if (S.online && S.net && S.mode !== 'menu') heartbeat();
   updateAvatars(dt); updateShop(dt); updateJetFx(dt); updateCele(dt);
+  shields.update(S.mode === 'game' ? dt : 1, S.mode === 'game' ? S.players : [], (P) => TEAM[P.team].paint); shieldFx();
   { const live = S.mode === 'game' && S.me && S.me.alive, want = live && S.aiming ? 1 : 0, jw = live && S.me.jet ? 1 : 0, z0 = view.zoom, j0 = view.jet, k0 = view.kill;
     const kw = killCamOn() && S.killCam.t > 0.5 ? S.killCam.z : 0;
     view.zoom = z0 + (want - z0) * Math.min(1, dt * 12); view.jet = j0 + (jw - j0) * Math.min(1, dt * 5); view.kill = k0 + (kw - k0) * Math.min(1, dt * 3);
