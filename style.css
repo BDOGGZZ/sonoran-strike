@@ -411,3 +411,31 @@ body.lefty #nadeBtn { right: auto; left: calc(max(26px, env(safe-area-inset-left
 body.lefty #stick { left: auto; right: max(36px, env(safe-area-inset-right)); }
 @media (max-width: 620px) { .setGrid { grid-template-columns: 1fr; gap: 14px; } }
 @media (max-height: 460px) { .setPanel { gap: 10px; } .setCol { gap: 7px; } .setGrid { gap: 18px; } .setHead .btn { height: 38px; } .setCol .tgl { height: 32px; } }
+/* which field: on the menu (Mix takes turns), and a chip the host taps through in the lobby */
+.seg.seg4 { grid-template-columns: repeat(4, 1fr); }
+.fieldChip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; width: 96px; height: 46px; padding: 0 10px; line-height: 1.1; }
+.fieldChip span { font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+.fieldChip b { font-size: 15px; font-weight: 800; }
+.fieldChip:disabled { opacity: 1; cursor: default; }
+@media (max-height: 460px) { .fieldChip { height: 40px; width: 84px; } .fieldChip b { font-size: 14px; } }
+@media (max-width: 520px) {
+  /* phones held upright: room code and Invite on top, then the field chip beside the tip */
+  .lobbyHead { flex-wrap: wrap; gap: 12px 14px; }
+  #roomCode { font-size: 36px; letter-spacing: 6px; }
+  .lobbyHead > div:first-child { order: 1; } .inviteBtn { order: 2; } .fieldChip { order: 3; }
+  .lobbyHead .tag { order: 4; flex: 1 1 150px; margin: 0; font-size: 12.5px; line-height: 1.35; }
+}
+.team li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) {
+  /* both teams side by side still fit a narrow phone: long names trim instead of pushing the list off screen */
+  .teams { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .team { padding: 10px 8px; min-width: 0; }
+  .team li { gap: 4px; padding: 0 8px; }
+  .team li em { font-size: 10px; letter-spacing: 0.4px; }
+  #lobby li b.lv { margin-right: 3px; }
+}
+@media (max-width: 520px) {
+  /* the room code box keeps its CODE hint readable on narrow phones */
+  .menuPanel .two { grid-template-columns: auto 1fr; } .menuPanel #hostBtn { padding: 0 14px; }
+  .join input { padding: 0 6px; letter-spacing: 2px; }
+}

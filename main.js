@@ -44,6 +44,7 @@ const settings = {
   sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', sunset: localStorage.getItem('pp_sunset') === '1',
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
+  field: ['classic', 'arena', 'lanes'].includes(localStorage.getItem('pp_fieldpick')) ? localStorage.getItem('pp_fieldpick') : 'mix', // a field you picked, or mix: they take turns
   gm: ['flag', 'zone'].includes(localStorage.getItem('pp_mode')) ? localStorage.getItem('pp_mode') : 'elim', // game mode: elimination, center flag or hold the zone
 };
 const BOTNAMES = { blue: ['Justin', 'Meg', 'Judah', 'Cohen', 'Ava', 'Leo'], red: ['Tyler', 'Marcus', 'Drew', 'Riley', 'Sam', 'Kai'] };
@@ -182,7 +183,7 @@ function placeTeams() {
   }
 }
 const lvOf = (p) => p === S.me ? myLevel() : p.isBot ? 1 + (p.seed % 17) : Math.max(1, Math.min(99, p.lv | 0)); // bots get a made up level
-const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit), lv: lvOf(p) })), fill: S.fill, sc: S.scores, gm: S.gm });
+const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit), lv: lvOf(p) })), fill: S.fill, sc: S.scores, gm: S.gm, fp: settings.field });
 function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if (S.mode === 'lobby') { renderLobby(); for (const p of S.players) ensureAvatar(p); } }
 
 // ---------------- rounds (the host runs these; everyone shows them) ----------------
@@ -194,7 +195,7 @@ function setField(f) {
 }
 function startMatch() {
   S.scores = { blue: 0, red: 0 }; S.round = 0; S.ended = false;
-  const f = nextField(); setField(f); try { localStorage.setItem('pp_field', f); } catch (e) { /* private mode */ }
+  const pick = LAYOUTS[settings.field] ? settings.field : '', f = pick || nextField(); setField(f); if (!pick) try { localStorage.setItem('pp_field', f); } catch (e) { /* private mode */ }
   startRound();
 }
 function startRound() {
@@ -777,7 +778,7 @@ function applyRoster(m) {
     P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
     if (S.mode !== 'game') P.alive = !!e.alive;
   }
-  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = m.gm === 'flag' || m.gm === 'zone' ? m.gm : 'elim'; renderModes();
+  S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = m.gm === 'flag' || m.gm === 'zone' ? m.gm : 'elim'; S.hostField = LAYOUTS[m.fp] ? m.fp : 'mix'; renderModes();
   if (S.pending && S.me) { const p = S.pending; S.pending = null; if (p.mode === 'lobby') showLobby(); else { enterGame(); S.phase = p.ph; S.time = p.tm; S.me.alive = false; S.specNote = 'You will join at the start of the next round.'; } }
   if (S.mode === 'lobby') { placeTeams(); renderLobby(); }
   if (S.mode !== 'menu') for (const p of S.players) ensureAvatar(p);
@@ -920,11 +921,12 @@ function showLobby() {
   flag.setShown(false); zone.setShown(false); renderLobby(); renderModes();
 }
 function renderLobby() {
+  renderFields();
   $('roomCode').textContent = S.net ? S.net.code : '----';
   for (const [team, el] of [['blue', $('listB')], ['red', $('listR')]]) {
     el.innerHTML = '';
     const list = S.players.filter(p => p.team === team).sort((a, b) => (a.isBot - b.isBot));
-    for (const p of list) { const li = document.createElement('li'); li.className = (p.isBot ? 'bot' : '') + (p === S.me ? ' me' : ''); const lv = document.createElement('b'); lv.className = 'lv'; lv.textContent = String(p === S.me ? myLevel() : p.lv || lvOf(p)); lv.title = 'Level'; li.append(lv, p.name); const em = document.createElement('em'); em.textContent = p === S.me ? 'you' : p.isBot ? 'bot' : p.id === 'h' ? 'host' : ''; li.appendChild(em); el.appendChild(li); }
+    for (const p of list) { const li = document.createElement('li'); li.className = (p.isBot ? 'bot' : '') + (p === S.me ? ' me' : ''); const lv = document.createElement('b'); lv.className = 'lv'; lv.textContent = String(p === S.me ? myLevel() : p.lv || lvOf(p)); lv.title = 'Level'; const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name; li.append(lv, nm); const em = document.createElement('em'); em.textContent = p === S.me ? 'you' : p.isBot ? 'bot' : p.id === 'h' ? 'host' : ''; li.appendChild(em); el.appendChild(li); }
   }
   const myTeam = S.me ? S.me.team : null, humans = (t) => S.players.filter(p => !p.isBot && p.team === t).length;
   $('toBlue').disabled = myTeam === 'blue' || humans('blue') >= MAX_HUMANS; $('toRed').disabled = myTeam === 'red' || humans('red') >= MAX_HUMANS;
@@ -990,6 +992,18 @@ for (const id of ['modeSel', 'lobbyMode']) for (const b of $(id).querySelectorAl
   renderModes();
 };
 renderModes();
+// which field: Mix takes turns between them all; the host's pick is the one everybody plays
+const FIELDS = ['mix', 'classic', 'arena', 'lanes'], fieldName = (f) => (LAYOUTS[f] ? LAYOUTS[f].name : 'Mix');
+function renderFields() {
+  for (const b of $('fieldSel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.f === settings.field);
+  const f = S.online && !S.host ? S.hostField || 'mix' : settings.field, c = $('lobbyField');
+  c.querySelector('b').textContent = fieldName(f); c.disabled = S.online && !S.host;
+  c.title = f === 'mix' ? 'Mix: the fields take turns' : 'Every match on ' + fieldName(f);
+}
+function pickField(f) { settings.field = FIELDS.includes(f) ? f : 'mix'; localStorage.setItem('pp_fieldpick', settings.field); renderFields(); if (S.mode === 'lobby' && S.host) sendRoster(); }
+for (const b of $('fieldSel').querySelectorAll('button')) b.onclick = () => pickField(b.dataset.f);
+$('lobbyField').onclick = () => { if (S.online && !S.host) return; pickField(FIELDS[(FIELDS.indexOf(settings.field) + 1) % FIELDS.length]); };
+renderFields();
 // sound and vibration switches (on the menu and the pause screen); vibration only where the phone supports it
 const canBuzz = isTouch && typeof navigator.vibrate === 'function';
 function buzz(ms) {

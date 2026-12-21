@@ -77,6 +77,7 @@
         <button id="installBtn" class="btn hidden">Install app</button>
       </div>
       <div id="acctIn" class="acctIn hidden"><span id="acctName"></span><button id="outBtn">Sign out</button><button id="delBtn">Delete my data</button></div>
+      <div class="botRow"><span>Field</span><div class="seg seg4" id="fieldSel"><button data-f="mix">Mix</button><button data-f="classic">Classic</button><button data-f="arena">Arena</button><button data-f="lanes">Lanes</button></div></div>
       <button id="setBtn" class="btn setBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><span>Settings</span></button>
       <div id="chal" class="chal"><div class="chHead"><span>Daily challenges</span><em>New ones at midnight</em></div><div id="chalList"></div></div>
       <p class="help hidden" id="help"></p>
@@ -100,6 +101,7 @@
     <div class="lobbyHead">
       <div><div class="small">Room code</div><div id="roomCode">----</div></div>
       <p class="tag" id="lobbyTip">Send friends the invite link, or have them type this code and tap Join.</p>
+      <button class="btn fieldChip" id="lobbyField" title="Which field to play on"><span>Field</span><b>Mix</b></button>
       <button class="btn inviteBtn" id="inviteBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l-1.4 1.4-1.6-1.6V15h-2V4.8L9.4 6.4 8 5l4-4 4 4zm4 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h3v2H6v10h12V10h-3V8h3a2 2 0 0 1 2 2z"/></svg>Invite</button>
     </div>
     <div class="teams">

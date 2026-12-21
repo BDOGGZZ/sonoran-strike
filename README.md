@@ -24,13 +24,13 @@ Pick the mode on the main menu, or in the lobby when you host an online game. Th
 
 ## Fields
 
-There are three bunker layouts, and matches take turns between them so the field stays fresh:
+There are three bunker layouts. Pick one with **Field** on the menu, or leave it on **Mix** and matches take turns between them so the field stays fresh:
 
 * **Classic:** the original field, with a teal cake bunker in the middle, snakes down the sides and room to run.
 * **Arena:** a crowded middle, with bricks hugging a yellow cake, tall pins to peek from and the snakes moved to the far edges, so fights break out in new places.
 * **Lanes:** two long snakes on each half split the field into three lanes, with a gap to cross by the white cake in the middle. Push up the outside lanes or fight through the center.
 
-The field's name shows at the start of each match. Online, the host's field is the one everybody plays, including anyone who joins halfway through.
+The field's name shows at the start of each match. Online, the host's field is the one everybody plays, including anyone who joins halfway through. The host can change it from the lobby by tapping the Field button next to Invite, and friends see the choice there before the match starts.
 
 ## Outfits and coins
 
