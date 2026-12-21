@@ -12,6 +12,7 @@ Everything here is ready to paste into the Google Play Console if you ever publi
 | `3-outfits.jpg` | Phone screenshot 3 | 1920 x 1080 |
 | `4-scoreboard.jpg` | Phone screenshot 4 | 1920 x 1080 |
 | `5-menu.jpg` | Phone screenshot 5 | 1920 x 1080 |
+| `6-flag.jpg` | Phone screenshot 6 | 1920 x 1080 |
 | `../icons/icon-512.png` | App icon | 512 x 512 |
 
 The app bundle to upload is `PaintballPark.aab` from the "latest" release on GitHub. It only appears once the `ANDROID_SIGNING` secret is set up (see [SIGNIN-SETUP.md](../SIGNIN-SETUP.md), step 5A).
@@ -36,9 +37,11 @@ PLAY YOUR WAY
 • Play against bots any time, even offline, on Easy, Normal or Hard
 • Host an online game and send friends an invite link, or share the four letter room code
 • Blue team against Red team, five a side, first to three rounds wins
+• Two modes: Elimination, or Center flag, where you grab the flag from the middle bunker and run it into the other team's ring
 
 LOOK GOOD DOING IT
 • Earn coins for every tag, round and match you win, plus a daily first win bonus
+• Three new daily challenges every day pay extra coins
 • Spend them on hats and helmets, body styles, jetpack flames and marker finishes
 • Your friends see your outfit in online games
 • Outfits are only for looks. They never change how you play.
