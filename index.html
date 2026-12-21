@@ -107,8 +107,9 @@
   <div class="panel wide">
     <div class="lobbyHead">
       <div><div class="small">Room code</div><div id="roomCode">----</div></div>
-      <p class="tag" id="lobbyTip">Send friends the invite link, or have them type this code and tap Join.</p>
+      <p class="tag" id="lobbyTip">Share the invite link or QR code, or have friends type this code and tap Join.</p>
       <button class="btn fieldChip" id="lobbyField" title="Which field to play on"><span>Field</span><b>Mix</b></button>
+      <button class="btn qrBtn" id="qrBtn" title="Show a QR code friends can scan to join" aria-label="Show QR code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.4"/><path class="f" d="M14 14h2.6v2.6H14zM17.9 17.9h2.6v2.6h-2.6zM14 17.9h2.6v2.6H14zM17.9 14h2.6v2.6h-2.6z"/></svg></button>
       <button class="btn inviteBtn" id="inviteBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l-1.4 1.4-1.6-1.6V15h-2V4.8L9.4 6.4 8 5l4-4 4 4zm4 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h3v2H6v10h12V10h-3V8h3a2 2 0 0 1 2 2z"/></svg>Invite</button>
     </div>
     <div class="teams">
@@ -153,6 +154,18 @@
       <div class="botRow"><span>Team size</span><div class="seg" id="sizeSel"><button data-s="3">3 v 3</button><button data-s="4">4 v 4</button><button data-s="5">5 v 5</button></div></div>
       <div class="botRow"><span>Length</span><div class="seg" id="lenSel"><button data-l="short">Short</button><button data-l="normal">Normal</button><button data-l="long">Long</button></div></div>
       <p class="matchNote" id="matchNote"></p>
+    </div>
+  </div>
+</div>
+<div id="qr" class="screen hidden">
+  <div class="panel qrPanel">
+    <div class="qrImg" id="qrImg"></div>
+    <div class="qrSide">
+      <span class="qrLbl">Room code</span>
+      <b class="qrCode" id="qrCode"></b>
+      <p class="qrTxt">Friends can point their phone camera at this code to open the game and join, or tap Join and type the room code.</p>
+      <p class="qrWho" id="qrWho"></p>
+      <button id="qrDone" class="btn primary">Done</button>
     </div>
   </div>
 </div>

@@ -886,12 +886,13 @@ function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: 
 const ZOWN = [null, 'blue', 'red', 'both'];
 
 // ---------------- screens ----------------
-const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings', 'modes', 'career'];
+const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings', 'modes', 'career', 'qr'];
 let setFrom = ''; // which screen the settings were opened from, while they are open
 let modeFrom = ''; // which screen the mode list was opened from, while it is open
 let carOpen = false; // the Career screen is up (it opens from the main menu)
-function show(id) { if (id !== 'settings') setFrom = ''; if (id !== 'modes') modeFrom = ''; if (id !== 'career') carOpen = false; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
-function hideScreens() { setFrom = ''; modeFrom = ''; carOpen = false; for (const s of SCREENS) $(s).classList.add('hidden'); }
+let qrOpen = false; // the lobby's QR code is up
+function show(id) { if (id !== 'settings') setFrom = ''; if (id !== 'modes') modeFrom = ''; if (id !== 'career') carOpen = false; if (id !== 'qr') qrOpen = false; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
+function hideScreens() { setFrom = ''; modeFrom = ''; carOpen = false; qrOpen = false; for (const s of SCREENS) $(s).classList.add('hidden'); }
 let toastT = 0;
 // challenge messages wait their turn so two finished at once both get read
 const chQ = []; let chBusy = false;
@@ -1022,7 +1023,7 @@ function showLobby() {
   flag.setShown(false); zone.setShown(false); renderLobby(); renderModes();
 }
 function renderLobby() {
-  renderFields();
+  renderFields(); if (qrOpen) renderQrWho();
   $('roomCode').textContent = S.net ? S.net.code : '----';
   for (const [team, el] of [['blue', $('listB')], ['red', $('listR')]]) {
     el.innerHTML = '';
@@ -1252,6 +1253,22 @@ async function copyText(t) {
   const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
   let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* no clipboard */ } ta.remove(); return ok;
 }
+// a QR code of the invite link, for friends in the same room to scan with their phone camera
+async function openQr() {
+  if (S.mode !== 'lobby' || !S.net || !S.net.code) return;
+  const code = S.net.code.toUpperCase(), url = inviteUrl(code);
+  let qrcode; try { qrcode = (await import('./vendor/qrcode.js')).default; } catch (e) { toast('The QR code could not load. Use Invite instead.'); return; }
+  if (S.mode !== 'lobby') return;
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  const n = q.getModuleCount(), m = 4, W = n + m * 2; let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + (c + m) + ' ' + (r + m) + 'h1v1h-1z';
+  $('qrImg').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + W + '" shape-rendering="crispEdges" role="img" aria-label="QR code to join room ' + code + '"><rect width="' + W + '" height="' + W + '" fill="#fff"/><path d="' + d + '" fill="#10131a"/></svg>';
+  $('qrCode').textContent = code; renderQrWho(); show('qr'); qrOpen = true;
+}
+function renderQrWho() { const names = S.players.filter(p => !p.isBot).map(p => p.name); $('qrWho').textContent = names.length > 1 ? 'In the lobby: ' + names.join(', ') : 'Waiting for friends to join.'; }
+function closeQr() { qrOpen = false; if (S.mode === 'lobby') { show('lobby'); renderLobby(); padBackTo('qrBtn'); } }
+$('qrBtn').onclick = () => openQr();
+$('qrDone').onclick = () => closeQr();
 $('inviteBtn').onclick = async () => {
   if (!S.net || !S.net.code) return; const code = S.net.code.toUpperCase(), url = inviteUrl(code);
   const text = 'Play paintball with me in Paintball Park. Room code ' + code + '.';
@@ -1360,7 +1377,7 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => { if (shop.drag && e.pointerId === shop.drag.id) shop.drag = null; });
 addEventListener('pointercancel', () => { shop.drag = null; });
-addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); else if (e.code === 'Escape' && carOpen) closeCareer(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); else if (e.code === 'Escape' && carOpen) closeCareer(); else if (e.code === 'Escape' && qrOpen) closeQr(); });
 function updateShop(dt) {
   if (!shop.open) return;
   const fit = previewFit(), key = encode(fit) + shop.team;
@@ -1423,6 +1440,7 @@ renderAccount(); account.init();
       else if (setFrom) closeSettings();
       else if (modeFrom) closeModes();
       else if (carOpen) closeCareer();
+      else if (qrOpen) closeQr();
       else if (S.mode === 'game') { if (S.ended) leaveToMenu(); else if (S.paused) resume(); else pause(); }
       else if (S.mode === 'lobby') leaveToMenu();
       else if (performance.now() - backAt < 2200) App.exitApp(); // a second press closes the app
@@ -1530,7 +1548,7 @@ addEventListener('touchend', onTouchEnd); addEventListener('touchcancel', onTouc
 // left trigger zooms, A flies, B crouches, X or RB throws the grenade, Y opens callouts, Start pauses.
 // Everywhere else the D-pad or left stick moves a highlight between the buttons, A presses, B goes back
 const pad = new Pad(); let padSel = null, padFire = false, padAim = false, talkSel = 0;
-const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone', modes: 'modesDone', career: 'carDone' };
+const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone', modes: 'modesDone', career: 'carDone', qr: 'qrDone' };
 function padMark(el) {
   if (padSel === el) return; padSel?.classList.remove('padSel'); padSel = el;
   const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae !== el) ae.blur(); // done typing a name or code
@@ -1581,7 +1599,7 @@ function padMenu(screen, dt) {
   }
   if (pad.hit(BTN.A) && padSel) { pad.eat(BTN.A); if (padSel.tagName === 'INPUT' && padSel.type !== 'checkbox') padSel.focus(); else padSel.click(); }
   else if (pad.hit(BTN.B) || (pad.hit(BTN.START) && screen.id === 'pause')) {
-    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings(); else if (screen.id === 'modes') closeModes(); else if (screen.id === 'career') closeCareer();
+    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings(); else if (screen.id === 'modes') closeModes(); else if (screen.id === 'career') closeCareer(); else if (screen.id === 'qr') closeQr();
   }
 }
 

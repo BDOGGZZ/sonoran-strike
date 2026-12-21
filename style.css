@@ -187,8 +187,11 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 /* ---------- lobby ---------- */
 .lobbyHead { display: flex; align-items: center; gap: 20px; }
 #roomCode { font-size: 44px; font-weight: 800; letter-spacing: 8px; line-height: 1.05; }
-.inviteBtn { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; background: #ffd21f; color: #1c1400; }
+.inviteBtn { flex: none; display: flex; align-items: center; gap: 8px; background: #ffd21f; color: #1c1400; }
 .inviteBtn:hover { background: #ffdb4d; }
+.qrBtn { flex: none; margin-left: auto; width: 48px; padding: 0; display: grid; place-items: center; }
+.qrBtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.qrBtn svg .f { fill: currentColor; stroke: none; }
 .inviteBtn svg { width: 18px; height: 18px; fill: currentColor; }
 .btn.pulse { animation: pulse 1.2s ease-in-out 4; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255,210,31,0.45); } }
@@ -420,7 +423,7 @@ body.lefty #stick { left: auto; right: max(36px, env(safe-area-inset-right)); }
   /* phones held upright: room code and Invite on top, then the field chip beside the tip */
   .lobbyHead { flex-wrap: wrap; gap: 12px 14px; }
   #roomCode { font-size: 36px; letter-spacing: 6px; }
-  .lobbyHead > div:first-child { order: 1; } .inviteBtn { order: 2; } .fieldChip { order: 3; }
+  .lobbyHead > div:first-child { order: 1; } .inviteBtn { order: 2; margin-left: auto; } .fieldChip, .qrBtn { order: 3; } .qrBtn { margin-left: 0; height: 46px; }
   .lobbyHead .tag { order: 4; flex: 1 1 150px; margin: 0; font-size: 12.5px; line-height: 1.35; }
 }
 .team li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -547,3 +550,16 @@ body.lefty #stick { left: auto; right: max(36px, env(safe-area-inset-right)); }
 @media (max-height: 460px) { .awGrid { gap: 6px; } .awTile { padding: 6px 10px; grid-template-columns: 34px minmax(0, 1fr); } .awTile svg { width: 34px; height: 34px; } .awTile b { font-size: 13px; } .awTile .awFoot { margin-top: 2px; } }
 @media (max-width: 560px) { .awGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 460px) { .awGrid { grid-template-columns: 1fr; } .carHead { flex-wrap: wrap; } .carTabs { order: 3; flex-basis: 100%; max-width: none; } }
+
+/* the lobby's QR code: friends scan it to open the invite link */
+.qrPanel { width: min(600px, 100%); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }
+.qrImg { width: min(240px, calc(100dvh - 88px)); aspect-ratio: 1; border-radius: 18px; background: #fff; overflow: hidden; }
+.qrImg svg { display: block; width: 100%; height: 100%; }
+.qrSide { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.qrLbl { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+.qrCode { font-size: 44px; font-weight: 900; letter-spacing: 8px; line-height: 1; }
+.qrTxt { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: rgba(255,255,255,0.75); }
+.qrWho { margin: 0; font-size: 12.5px; color: rgba(255,255,255,0.55); }
+.qrSide .btn { margin-top: 6px; }
+@media (max-height: 460px) { .qrPanel { gap: 18px; } .qrCode { font-size: 36px; } .qrTxt { font-size: 12.5px; } }
+@media (max-width: 560px) { .qrPanel { grid-template-columns: 1fr; justify-items: center; text-align: center; } .qrImg { width: min(260px, 70vw); } .qrSide { align-items: center; } .qrSide .btn { align-self: stretch; } }

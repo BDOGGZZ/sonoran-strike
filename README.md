@@ -54,7 +54,7 @@ It changes right away and is remembered next time. It only changes the look, so 
 ## Play with friends online
 
 1. One person taps **Host online game**. A four letter room code shows up.
-2. Tap **Invite** to send friends a link (it opens the game with the code filled in), or they can type the code. Then they tap **Join**.
+2. Tap **Invite** to send friends a link (it opens the game with the code filled in), or they can type the code. Then they tap **Join**. If your friends are with you, tap the QR button next to Invite and they can point their phone camera at your screen to open the game and join.
 3. In the lobby each player picks Blue or Red, and the host picks the mode, team size and match length (everyone sees them on the mode button). Empty spots can be filled with bots.
 4. The host taps **Start match**.
 
@@ -74,7 +74,7 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 
 ## Tech
 
-Plain JavaScript and [three.js](https://threejs.org), no build step and no server to pay for. Online play uses [PeerJS](https://peerjs.com) (WebRTC). The look is a comic book finish on smooth rounded models: ink outlines, printed halftone dots in the shadows, monochrome team colored players and pop up comic words when you tag someone. Real time shadows, a soft sky and synthesized sound. Low, Medium and High graphics settings, plus automatic resolution scaling, keep phones running smoothly.
+Plain JavaScript and [three.js](https://threejs.org), no build step and no server to pay for. Online play uses [PeerJS](https://peerjs.com) (WebRTC), and the lobby's QR code is drawn with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). The look is a comic book finish on smooth rounded models: ink outlines, printed halftone dots in the shadows, monochrome team colored players and pop up comic words when you tag someone. Real time shadows, a soft sky and synthesized sound. Low, Medium and High graphics settings, plus automatic resolution scaling, keep phones running smoothly.
 
 The Android app is built by GitHub Actions with Capacitor (`.github/workflows/android.yml`).
 
