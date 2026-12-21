@@ -14,6 +14,7 @@ import { Account } from './account.js';
 import { Challenges } from './challenges.js';
 import { Flag, ringOf, enemyOf, RING_R } from './flag.js';
 import { Grenades, NADE } from './grenade.js';
+import { Pad, BTN, focusables, step as padStep } from './pad.js';
 
 TEAM.blue.key = 'blue'; TEAM.red.key = 'red';
 const $ = (id) => document.getElementById(id);
@@ -744,6 +745,7 @@ function toggleTalk(on = !talkOpen) {
     talkIdx.forEach((i, n) => { const b = document.createElement('button'); b.className = 'qBtn glass'; b.dataset.i = i; if (!isTouch) { const k = document.createElement('kbd'); k.textContent = String(n + 1); b.appendChild(k); } b.append(QUICK[i]); b.onclick = () => say(i); m.appendChild(b); });
   }
   $('talkMenu').classList.toggle('hidden', !talkOpen); $('talkBtn').classList.toggle('on', talkOpen);
+  if (!talkOpen) for (const b of $('talkMenu').children) b.classList.remove('padSel');
 }
 function say(i) {
   toggleTalk(false); if (!S.me || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
@@ -913,7 +915,10 @@ for (const id of ['modeSel', 'lobbyMode']) for (const b of $(id).querySelectorAl
 renderModes();
 // sound and vibration switches (on the menu and the pause screen); vibration only where the phone supports it
 const canBuzz = isTouch && typeof navigator.vibrate === 'function';
-function buzz(ms) { if (canBuzz && settings.vibe) try { navigator.vibrate(ms); } catch (e) { /* not allowed here */ } }
+function buzz(ms) {
+  if (settings.vibe) pad.rumble(Array.isArray(ms) ? ms.reduce((a, b) => a + b, 0) : ms);
+  if (canBuzz && settings.vibe) try { navigator.vibrate(ms); } catch (e) { /* not allowed here */ }
+}
 function renderToggles() { for (const b of document.querySelectorAll('.tgl')) { b.classList.toggle('on', !!settings[b.dataset.k]); b.classList.toggle('hidden', b.dataset.k === 'vibe' && !canBuzz); } }
 for (const b of document.querySelectorAll('.tgl')) b.onclick = () => {
   const k = b.dataset.k; settings[k] = !settings[k]; localStorage.setItem('pp_' + k, settings[k] ? '1' : '0');
@@ -927,7 +932,7 @@ $('helpBtn').addEventListener('click', () => { // the controls text and the chal
   $('helpBtn').textContent = open ? 'Challenges' : 'Controls'; $('helpBtn').setAttribute('aria-expanded', String(open));
 });
 renderChallenges();
-$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch, and the round button lobs your paint grenade (one each round). The speech button sends quick callouts to your team.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, G to lob your paint grenade (one each round), Esc to pause. T opens quick callouts and a number key sends one.';
+$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch, and the round button lobs your paint grenade (one each round). The speech button sends quick callouts to your team.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, G to lob your paint grenade (one each round), Esc to pause. T opens quick callouts and a number key sends one. A game controller works too: left stick moves, right stick aims, right trigger shoots, left trigger zooms, A flies, B crouches, X throws the grenade, Y opens callouts and Start pauses.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
@@ -1221,14 +1226,72 @@ addEventListener('touchstart', onTouchStart, { passive: false });
 addEventListener('touchmove', onTouchMove, { passive: false });
 addEventListener('touchend', onTouchEnd); addEventListener('touchcancel', onTouchEnd);
 
+// ---------------- game controllers ----------------
+// in a match: left stick moves (all the way to sprint, or click it), right stick aims, right trigger shoots,
+// left trigger zooms, A flies, B crouches, X or RB throws the grenade, Y opens callouts, Start pauses.
+// Everywhere else the D-pad or left stick moves a highlight between the buttons, A presses, B goes back
+const pad = new Pad(); let padSel = null, padFire = false, padAim = false, talkSel = 0;
+const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose' };
+function padMark(el) {
+  if (padSel === el) return; padSel?.classList.remove('padSel'); padSel = el;
+  const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae !== el) ae.blur(); // done typing a name or code
+  if (el) { el.classList.add('padSel'); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }
+}
+function padOff() { if (!pad.active) return; pad.active = false; padMark(null); document.body.classList.remove('padNav'); $('nadeKey').querySelector('kbd').textContent = 'G'; }
+addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) padOff(); });
+addEventListener('touchstart', padOff, { passive: true });
+function padFrame(dt) {
+  if (!pad.poll() || !pad.active) { if (padFire) { S.firing = false; padFire = false; } if (padAim) { S.aiming = false; padAim = false; } return; }
+  if (!document.body.classList.contains('padNav')) { document.body.classList.add('padNav'); $('nadeKey').querySelector('kbd').textContent = 'X'; }
+  const screen = SCREENS.map(id => $(id)).find(e => !e.classList.contains('hidden'));
+  if (screen) { padMenu(screen, dt); return; }
+  padMark(null);
+  if (S.mode !== 'game' || !S.me) return;
+  if (pad.hit(BTN.START) || pad.hit(BTN.BACK)) { pause(); return; }
+  const P = S.me;
+  if (talkOpen) { // pick a callout: up and down, A sends, B or Y closes
+    const d = pad.nav(dt), n = talkIdx.length;
+    if (d === 'up' || d === 'left') talkSel = (talkSel + n - 1) % n; else if (d === 'down' || d === 'right') talkSel = (talkSel + 1) % n;
+    [...$('talkMenu').children].forEach((b, i) => b.classList.toggle('padSel', i === talkSel));
+    if (pad.hit(BTN.A)) { pad.eat(BTN.A); say(talkIdx[talkSel]); } else if (pad.hit(BTN.B) || pad.hit(BTN.Y)) toggleTalk(false);
+    return;
+  }
+  if (pad.hit(BTN.Y)) { toggleTalk(true); talkSel = 0; return; }
+  if (!P.alive) { if (pad.hit(BTN.RT) || pad.hit(BTN.A)) { pad.eat(BTN.A); nextSpec(); } return; }
+  // aim: a curve so small pushes are fine and a full push turns fast
+  const k = settings.sens * (S.assist || 1) / (1 + 0.45 * view.zoom), cx = pad.lx * Math.abs(pad.lx), cy = pad.ly * Math.abs(pad.ly);
+  P.yaw -= cx * 3.4 * k * dt; P.pitch = THREE.MathUtils.clamp(P.pitch - cy * 2.4 * k * dt, -1.35, 1.35);
+  const fire = pad.rt > 0.35 && !S.paused; if (fire) { S.firing = true; padFire = true; } else if (padFire) { S.firing = false; padFire = false; }
+  const aim = pad.lt > 0.35; if (aim !== padAim || aim) { if (aim) { S.aiming = true; padAim = true; } else if (padAim) { S.aiming = false; padAim = false; } $('aimBtn').classList.toggle('on', S.aiming); }
+  if (pad.hit(BTN.B) || pad.hit(BTN.R3)) P.crouch = !P.crouch;
+  if (pad.hit(BTN.X) || pad.hit(BTN.RB)) throwNade();
+}
+function padMenu(screen, dt) {
+  if (padFire) { S.firing = false; padFire = false; } if (padAim) { S.aiming = false; padAim = false; }
+  const list = focusables(screen);
+  if (screen.id === 'shop' && pad.lx) shop.spin += pad.lx * 2.6 * dt; // the right stick turns your player around
+  if (!padSel || !list.includes(padSel)) { padMark(list.find(e => e.id === padFirst[screen.id]) || list[0] || null); pad.nav(dt); return; } // first just show where you are
+  const d = pad.nav(dt);
+  if (d && padSel) {
+    if (padSel.type === 'range' && (d === 'left' || d === 'right')) { // sliders: left and right change them
+      const r = padSel, st = +r.step || 0.05; r.value = Math.min(+r.max, Math.max(+r.min, +r.value + (d === 'right' ? st : -st))); r.dispatchEvent(new Event('input', { bubbles: true }));
+    } else { const n = padStep(list, padSel, d); if (n) padMark(n); }
+  }
+  if (pad.hit(BTN.A) && padSel) { pad.eat(BTN.A); if (padSel.tagName === 'INPUT' && padSel.type !== 'checkbox') padSel.focus(); else padSel.click(); }
+  else if (pad.hit(BTN.B) || (pad.hit(BTN.START) && screen.id === 'pause')) {
+    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume();
+  }
+}
+
 // ---------------- the local player ----------------
 function updateMe(dt) {
   const P = S.me; if (!P) return;
-  let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.mx;
-  let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - touch.my;
+  const pm = !talkOpen; // with the callout list open, the stick picks a line instead
+  let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.mx + (pm ? pad.mx : 0);
+  let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - touch.my - (pm ? pad.my : 0);
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const canMove = P.alive && (S.phase === 'play' || S.phase === 'roundEnd') && !S.paused;
-  const sprint = !P.crouch && !S.aiming && mz > 0.6 && (keys.ShiftLeft || keys.ShiftRight || Math.hypot(touch.mx, touch.my) > 0.95);
+  const sprint = !P.crouch && !S.aiming && mz > 0.6 && (keys.ShiftLeft || keys.ShiftRight || Math.hypot(touch.mx, touch.my) > 0.95 || pad.down[BTN.L3] || Math.hypot(pad.mx, pad.my) > 0.97);
   const air = !P.grounded; // in the air you keep your speed and steer more gently
   const spd = air ? (sprint ? 6.4 : 5.4) : P.crouch ? 2.3 : S.aiming ? 3.2 : sprint ? 6.4 : 4.7, f = fwdOf(P.yaw), rx = -f.z, rz = f.x;
   const tvx = canMove ? (f.x * mz + rx * mx) * spd : 0, tvz = canMove ? (f.z * mz + rz * mx) * spd : 0;
@@ -1236,7 +1299,7 @@ function updateMe(dt) {
   P.x += P.vx * dt; P.z += P.vz * dt;
   for (const o of S.players) { if (o === P || !o.alive || Math.abs(P.y - o.y) > 1.5) continue; const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 1e-4) { P.x = o.x + dx / d * 0.62; P.z = o.z + dz / d * 0.62; } }
   park.collide(P, 0.32);
-  const hit = flyStep(P, dt, canMove && flag.holder !== P && (keys.Space || touch.jet !== null)); // the flag is too heavy to fly with
+  const hit = flyStep(P, dt, canMove && flag.holder !== P && (keys.Space || touch.jet !== null || (pad.held(BTN.A) && !talkOpen))); // the flag is too heavy to fly with
   if (hit > 4.5) { S.land = Math.min(0.15, hit * 0.01); sfx.land(Math.min(1, hit / 15)); }
   P.speed = Math.hypot(P.vx, P.vz);
   P.rx = P.x; P.rz = P.z; P.ry = P.y; // you are always exactly where you are (paint seen on other screens is traced against these)
@@ -1265,7 +1328,7 @@ function flyStep(P, dt, want) {
 }
 // gentle help on touch screens: aiming slows a little when the crosshair is on an enemy
 function aimAssist() {
-  if (!isTouch || !S.me || !S.me.alive) { S.assist = 1; return; }
+  if ((!isTouch && !pad.active) || !S.me || !S.me.alive) { S.assist = 1; return; }
   camera.getWorldDirection(fwdV); let best = 1;
   for (const o of S.players) {
     if (!o.alive || o.team === S.me.team) continue;
@@ -1308,7 +1371,7 @@ function updateCamera(dt) {
       if (hit) { const k = Math.max(0.5, hit.distance - 0.35); tmpV.copy(specA).addScaledVector(specD, k); tmpV.y += 0.75 * (1 - k / len); } // pulled in close: rise to look over their head
       camera.position.lerp(tmpV, Math.min(1, dt * (hit ? 12 : 5)));
       camera.lookAt(T.rx + f.x * 4, T.ry + 1.1, T.rz + f.z * 4);
-      setSpec((S.specNote ? S.specNote + ' ' : '') + 'Watching ' + T.name + (isTouch ? '. Tap to switch.' : '. Click to switch.'));
+      setSpec((S.specNote ? S.specNote + ' ' : '') + 'Watching ' + T.name + (pad.active ? '. Press A to switch.' : isTouch ? '. Tap to switch.' : '. Click to switch.'));
     } else { camera.position.lerp(tmpV.set(0, 26, 34), Math.min(1, dt * 2)); camera.lookAt(0, 0, 0); }
     return;
   }
@@ -1455,6 +1518,7 @@ function frame() {
   requestAnimationFrame(frame);
   const now = performance.now(), raw = (now - lastNow) / 1000, dt = Math.min(DTMAX, raw); lastNow = now; T += dt;
   adaptResolution(raw);
+  padFrame(dt);
   park.update(T); tickFlames(T);
   if (S.mode === 'game') {
     const live = !(S.paused && !S.online);

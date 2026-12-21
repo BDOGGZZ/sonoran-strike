@@ -367,3 +367,7 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
   #shopNote { font-size: 11px; margin: 0; }
   #menu { justify-content: center; background: rgba(8,12,18,0.25); }
 }
+
+/* game controller: a bright ring on whatever the D-pad has picked */
+body.padNav .padSel { outline: 3px solid #ffd21f; outline-offset: 3px; }
+body.padNav .qBtn.padSel { outline-offset: 1px; background: rgba(255,255,255,0.9); color: #0e1218; }
