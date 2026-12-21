@@ -38,6 +38,16 @@ export const LAYOUTS = {
     ['brick', -1.2, 18.8, 0, 'teal'],
     ['can', -4.6, 21.6, 0, 'black'], ['can', 4.6, 21.6, 0, 'black'],
   ], zone: [['can', 2.9, 0.6, 0, 'teal']] },
+  // lanes: two long snakes on each half split the field into three lanes, with a gap to cross in the middle
+  lanes: { name: 'Lanes', half: [
+    ['cake', 0, 0, 0, 'white', true],
+    ['snake', 5.5, 7.0, 0, 'yellow'], ['snake', -5.5, 9.0, 0, 'black'],
+    ['pin', 2.0, 5.5, 0, 'white'], ['can', -2.0, 11.5, 0, 'yellow'], ['brick', -0.5, 15.0, 0, 'black'],
+    ['dorito', 11.0, 4.0, 0.3, 'white'], ['can', 9.0, 10.0, 0, 'black'], ['brick', 12.5, 15.0, 0.3, 'black'], ['tomb', 8.0, 18.5, 0, 'yellow'],
+    ['tomb', -10.5, 3.0, 0.2, 'yellow'], ['can', -9.0, 9.0, 0, 'white'], ['dorito', -12.0, 13.5, -0.3, 'black'], ['can', -8.5, 18.5, 0, 'black'], ['pin', -13.5, 19.5, 0, 'white'],
+    ['can', 12.5, 0.8, 0, 'yellow'],
+    ['brick', -2.8, 20.6, 0, 'yellow'], ['brick', 2.8, 20.6, 0, 'yellow'],
+  ], zone: [['can', 3.0, -0.5, 0, 'teal']] },
 };
 export const FIELD = { hx: 17, hz: 26 }; // half size of the playing field inside the net (meters)
 export const TEAM = {
@@ -131,7 +141,7 @@ export class Park {
     // bunker shape in the same color is drawn as one instanced batch instead of being merged
     const inst = new Map();
     for (const o of this.scene.children) {
-      if (!o.isMesh || o.isInstancedMesh || o.children.length || !o.material.userData || !o.material.userData.objectSpace) continue;
+      if (!o.isMesh || o.isInstancedMesh || o.children.length || !o.material.userData || !o.material.userData.objectSpace || (this.bunkers || []).includes(o)) continue; // the field's own bunkers batch themselves
       const key = o.geometry.uuid + '|' + o.material.uuid + '|' + o.castShadow + '|' + o.receiveShadow;
       if (!inst.has(key)) inst.set(key, []); inst.get(key).push(o);
     }
@@ -393,23 +403,32 @@ export class Park {
   setLayout(name, zone = false) {
     if (!LAYOUTS[name]) name = 'classic';
     const key = name + (zone ? '+zone' : ''); if (this.layout === key) return false;
-    for (const m of this.bunkers) { this.scene.remove(m); if (m.userData.own) m.geometry.dispose(); }
+    for (const m of this.bunkers) { this.scene.remove(m); if (m.userData.own) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); }
     const gone = new Set(this.bunkerHits);
     for (let i = this.hitMeshes.length - 1; i >= 0; i--) if (gone.has(this.hitMeshes[i])) { if (this.hitMeshes[i].userData.own) this.hitMeshes[i].geometry.dispose(); this.hitMeshes.splice(i, 1); }
     for (let i = this.colliders.length - 1; i >= 0; i--) if (this.colliders[i].bunker) this.colliders.splice(i, 1);
     this.coverSpots.length = 0; this.bunkers = []; this.bunkerHits = [];
-    const { G, H, mats, shapeInfo } = this, list = [];
+    const { G, H, mats, shapeInfo } = this, list = [], batch = [];
     for (const [type, x, z, ry, col, single] of [...LAYOUTS[name].half, ...(zone ? LAYOUTS[name].zone || [] : [])]) { list.push([type, x, z, ry, col]); if (!single) list.push([type, -x, -z, ry + Math.PI, col]); }
     for (const [type, x, z, ry, col] of list) {
       if (type === 'snake') { this.addSnake(x, z, ry, mats[col]); continue; }
-      const m = new THREE.Mesh(G[type], mats[col]); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m);
+      const m = new THREE.Mesh(G[type], mats[col]); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; m.updateMatrixWorld(true); batch.push(m);
       const hm = new THREE.Mesh(H[type]); hm.position.copy(m.position); hm.rotation.y = ry; hm.updateMatrixWorld(true); this.hitMeshes.push(hm); this.bunkerHits.push(hm);
       const info = shapeInfo[type];
       const col2 = info[0] === 'c' ? { kind: 'c', x, z, r: info[1], h: info[2], bunker: true } : { kind: 'b', x, z, hx: info[1], hz: info[2], h: info[3], c: Math.cos(ry), s: Math.sin(ry), top: info[4], bunker: true };
       this.colliders.push(col2);
       const rad = info[0] === 'c' ? info[1] : Math.hypot(info[1], info[2]);
       this.coverSpots.push({ x, z, r: rad, h: col2.h, type });
-      this.bunkers.push(m);
+    }
+    // the same shape in the same color is drawn as one instanced batch (fewer draw calls); these belong to this
+    // field and come off with it when the field changes
+    const groups = new Map();
+    for (const m of batch) { const k = m.geometry.uuid + '|' + m.material.uuid; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+    for (const list of groups.values()) {
+      if (list.length === 1) { this.scene.add(list[0]); this.bunkers.push(list[0]); continue; }
+      const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.length);
+      list.forEach((m, i) => im.setMatrixAt(i, m.matrixWorld)); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere();
+      this.scene.add(im); this.bunkers.push(im);
     }
     this.layout = key; return true;
   }

@@ -187,7 +187,7 @@ function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if
 
 // ---------------- rounds (the host runs these; everyone shows them) ----------------
 // matches take turns on the two fields (the host picks, and everyone gets it with each round)
-function nextField() { let last = ''; try { last = localStorage.getItem('pp_field') || ''; } catch (e) { /* private mode */ } return last === 'classic' ? 'arena' : 'classic'; }
+function nextField() { let last = ''; try { last = localStorage.getItem('pp_field') || ''; } catch (e) { /* private mode */ } const all = Object.keys(LAYOUTS); return all[(all.indexOf(last) + 1) % all.length]; } // the fields take turns
 function setField(f) {
   if (!LAYOUTS[f]) return; S.field = f;
   if (park.setLayout(f, S.gm === 'zone')) { paint.clear(); clearNades(); } // hold the zone adds a little cover inside the ring
