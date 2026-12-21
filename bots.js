@@ -21,7 +21,7 @@ export class Bot {
     this.mem = null; this.underFire = 0; this.recoverT = 0; this.boredT = 0;
     this.hopT = 0; this.hopCD = 3 + Math.random() * 5; this.P.jetWant = false;
     this.flagT = 0.3 + Math.random() * 0.4; this.chase = null; this.waitDrop = 3 + Math.random() * 4;
-    this.nadeCD = 6 + Math.random() * 10; this.dodge = null;
+    this.nadeCD = 6 + Math.random() * 10; this.dodge = null; this.calledT = 0;
     this.pickSpot(true);
   }
   // choose a bunker to run to: at breakout one in our lane on our half, later one further forward
@@ -88,9 +88,10 @@ export class Bot {
       // flag is usually in someone's sights, so wait a few seconds before running out for it (unless it is close)
       const near = (o) => Math.hypot(o.x - F.x, o.z - F.z), mine = near(P);
       if (mates.some(o => !o.brain && near(o) < 4)) return;
-      if (!F.home && F.clock - F.dropT < this.waitDrop && mine > 5) return;
-      const runner = mates.filter(o => o.brain).sort((a, b) => near(a) - near(b))[0];
-      if (runner === P && this.state !== 'getflag' && (this.underFire <= 0 || mine < 6)) { this.state = 'getflag'; this.huntT = 0; this.detour = null; this.lastD = 1e9; this.spot = null; }
+      if (!F.home && F.clock - F.dropT < this.waitDrop && mine > 5 && this.calledT <= 0) return;
+      // a teammate called "Go for the flag!": the bot they picked goes, whoever is closer
+      const runner = mates.filter(o => o.brain).sort((a, b) => near(a) - (a.brain.calledT > 0 ? 60 : 0) - near(b) + (b.brain.calledT > 0 ? 60 : 0))[0];
+      if (runner === P && this.state !== 'getflag' && (this.underFire <= 0 || mine < 6 || this.calledT > 0)) { this.state = 'getflag'; this.huntT = 0; this.detour = null; this.lastD = 1e9; this.spot = null; }
       else if (runner !== P && this.state === 'getflag' && mine > near(runner) + 3) { this.state = 'hide'; if (!this.pickNear()) this.startHunt(); }
       return;
     }
@@ -268,7 +269,7 @@ export class Bot {
     // center flag: run for it, run it home, or run down whoever has it
     const F = this.g.flag;
     if (F) {
-      this.flagT -= dt;
+      this.flagT -= dt; if (this.calledT > 0) this.calledT -= dt;
       if (this.flagT <= 0) { this.flagT = 0.45 + Math.random() * 0.2; this.flagThink(F); }
       if (this.state === 'getflag' || this.state === 'carry') {
         P.crouch = false;

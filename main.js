@@ -229,6 +229,7 @@ function showTips() {
 function endRound(w, by) { // by: whoever hung the flag, in center flag
   if (w) S.scores[w]++;
   if (S.online) S.net.broadcast({ t: 'end', w, sc: S.scores, by: by ? by.id : undefined });
+  if (w && S.scores[w] >= WIN_ROUNDS) setTimeout(() => { for (const t of ['blue', 'red']) { const B = S.players.filter(o => o.isBot && o.team === t); botSay(B[Math.random() * B.length | 0], 5, 0.8, true); } }, 1100 + Math.random() * 500);
   roundEndLocal(w, by);
 }
 function roundEndLocal(w, by) {
@@ -281,10 +282,11 @@ function showRecord(best) {
   el.append('Record: ' + rec.w + (rec.w === 1 ? ' win' : ' wins') + ' in ' + rec.m + (rec.m === 1 ? ' match' : ' matches') + ', ' + rec.t + (rec.t === 1 ? ' tag' : ' tags') + ' total.');
 }
 function hostPhases(dt) {
-  if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); if (S.phaseT <= 0) { if (S.online) S.net.broadcast({ t: 'go' }); onGo(); } }
+  if (S.phase === 'countdown') { S.phaseT -= dt; countdownTick(); if (S.phaseT <= 0) { if (S.online) S.net.broadcast({ t: 'go' }); onGo(); if (S.gm === 'flag') { const B = S.players.filter(o => o.isBot); botSay(B[Math.random() * B.length | 0], 2, 0.45); } } }
   else if (S.phase === 'play') {
     S.time -= dt;
     for (const p of S.players) if (p.brain && p.alive) p.brain.update(dt);
+    botWatch(dt);
     if (S.gm === 'flag' && flagTick()) return;
     const b = aliveOn('blue'), r = aliveOn('red');
     if (b === 0 || r === 0 || S.time <= 0) endRound(b > r ? 'blue' : r > b ? 'red' : null);
@@ -297,6 +299,7 @@ function hostPhases(dt) {
 function flagEvent(e, P, x = 0, y = 0, z = 0) {
   if (S.online) S.net.broadcast({ t: 'fl', e, id: P ? P.id : '', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) });
   flagLocal(e, P, x, y, z);
+  if (e === 'take' && P && P.isBot) botSay(P, 1, 0.7); // took the flag: cover me
 }
 function flagLocal(e, P, x, y, z) {
   if (e === 'take' && P) {
@@ -383,6 +386,15 @@ function eliminate(P, killerId, point, how = '') { // how: 'g' when a paint gren
   if (!P.alive || S.phase !== 'play') return;
   if (S.online) S.net.broadcast({ t: 'out', id: P.id, by: killerId, p: [+point.x.toFixed(2), +point.y.toFixed(2), +point.z.toFixed(2)], w: how === 'g' ? 1 : undefined });
   outLocal(P, byId(killerId), point, how);
+  const K = byId(killerId); if (!K || K.team === P.team) return;
+  const now = performance.now(); K.lastTagT = now;
+  const saved = S.players.find(o => o.isBot && o.alive && o !== K && o.team === K.team && o.brain && o.brain.enemy === P);
+  if (saved) saved.savedT = now;
+  setTimeout(() => {
+    if (saved && botSay(saved, 4, 0.4)) return; // it was shooting at me: thanks
+    if (!K.isBot) { const B = S.players.filter(o => o.isBot && o.alive && o.team === K.team && near2(o, K) < 22)[0]; if (botSay(B, 0, 0.3)) return; }
+    if (!K.isBot && P.isBot) botSay(P, 0, 0.12); // a good sport
+  }, 500 + Math.random() * 500);
 }
 function outLocal(P, K, point, how = '') {
   if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false;
@@ -712,7 +724,7 @@ const QUICK = ['Nice shot!', 'Cover me!', 'Go for the flag!', 'Behind you!', 'Th
 const TEAM_ONLY = new Set([1, 2, 3]); // plans stay with your own team; the friendly ones go to everybody
 let talkOpen = false, talkIdx = [], lastSay = 0; const bubbles = [];
 function toggleTalk(on = !talkOpen) {
-  talkOpen = !!on && S.online && S.mode === 'game';
+  talkOpen = !!on && S.mode === 'game';
   if (talkOpen) {
     const m = $('talkMenu'); m.textContent = ''; talkIdx = QUICK.map((q, i) => i).filter(i => i !== 2 || S.gm === 'flag');
     talkIdx.forEach((i, n) => { const b = document.createElement('button'); b.className = 'qBtn glass'; b.dataset.i = i; if (!isTouch) { const k = document.createElement('kbd'); k.textContent = String(n + 1); b.appendChild(k); } b.append(QUICK[i]); b.onclick = () => say(i); m.appendChild(b); });
@@ -720,14 +732,56 @@ function toggleTalk(on = !talkOpen) {
   $('talkMenu').classList.toggle('hidden', !talkOpen); $('talkBtn').classList.toggle('on', talkOpen);
 }
 function say(i) {
-  toggleTalk(false); if (!S.online || !S.me || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
+  toggleTalk(false); if (!S.me || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
   const now = performance.now(); if (now - lastSay < 1500) return; lastSay = now;
-  if (S.host) hostSay(S.me, i); else S.net.toHost({ t: 'q', i });
+  if (!S.online) { showSay(S.me, i); botHeard(S.me, i); } else if (S.host) hostSay(S.me, i); else S.net.toHost({ t: 'q', i });
 }
 function hostSay(P, i) { // the host checks it and passes it on to everyone
   if (!P || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
   const now = performance.now(); if (P.sayT && now - P.sayT < 1200) return; P.sayT = now;
   S.net.broadcast({ t: 'q', id: P.id, i }); showSay(P, i);
+  if (!P.isBot) botHeard(P, i);
+}
+// bots use the same quick chat: the host (or your own game, with bots) says a line for them now and then,
+// never too often, and team plans only when a real player is on that team to hear them
+let botSayT = 0; const botTalk = { t: 0 };
+function botSay(B, i, chance = 1, force = false) {
+  if (!B || !B.isBot || S.mode !== 'game' || (S.online && !S.host) || Math.random() > chance) return false;
+  if (TEAM_ONLY.has(i) && !S.players.some(o => !o.isBot && o.team === B.team)) return false;
+  const now = performance.now();
+  if (!force && (now - botSayT < 2600 || (B.botSayT && now - B.botSayT < 9000))) return false;
+  botSayT = B.botSayT = now;
+  if (S.online) hostSay(B, i); else showSay(B, i);
+  return true;
+}
+const near2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+// a real player said something: the bots answer the friendly lines, and one of them runs for the flag when asked
+function botHeard(P, i) {
+  const mates = S.players.filter(o => o.isBot && o.alive && o.team === P.team && o.brain);
+  setTimeout(() => {
+    if (i === 0) { const B = S.players.filter(o => o.isBot && o.lastTagT && performance.now() - o.lastTagT < 6000).sort((a, b) => b.lastTagT - a.lastTagT)[0]; botSay(B, 4, 0.9, true); }
+    else if (i === 4) { const B = S.players.filter(o => o.isBot && o.team === P.team && o.savedT && performance.now() - o.savedT < 6000)[0]; botSay(B, 0, 0.5); }
+    else if (i === 5) { const B = S.players.filter(o => o.isBot && o !== P); botSay(B[Math.random() * B.length | 0], 5, 0.9, true); }
+  }, 700 + Math.random() * 600);
+  if (i === 2 && S.gm === 'flag' && S.phase === 'play' && flag && !flag.holder && mates.length) {
+    const B = mates.sort((a, b) => near2(a, flag) - near2(b, flag))[0]; B.brain.calledT = 8;
+  }
+}
+// "Behind you!": a bot that can see an enemy creeping up behind a real teammate warns them
+function botWatch(dt) {
+  if ((botTalk.t -= dt) > 0) return; botTalk.t = 0.3;
+  const now = performance.now();
+  for (const H of S.players) {
+    if (H.isBot || !H.alive || (H.warnT && now - H.warnT < 12000)) continue;
+    const fx = -Math.sin(H.yaw), fz = -Math.cos(H.yaw);
+    for (const E of S.players) {
+      if (!E.alive || E.team === H.team) continue;
+      const dx = E.x - H.x, dz = E.z - H.z, d = Math.hypot(dx, dz);
+      if (d > 11 || d < 1.5 || (dx * fx + dz * fz) / d > -0.25) continue; // close, and behind where they are looking
+      const B = S.players.find(o => o.isBot && o.alive && o.team === H.team && o.brain && near2(o, H) < 26 && o.brain.canSee(E));
+      if (B && botSay(B, 3)) { H.warnT = now; break; }
+    }
+  }
 }
 function showSay(P, i) {
   if (!P || !Number.isInteger(i) || i < 0 || i >= QUICK.length) return;
@@ -760,7 +814,7 @@ function goFullscreen() {
 function lockPointer() { if (!isTouch && S.mode === 'game') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } }
 function enterGame() {
   S.mode = 'game'; S.paused = false; S.ended = false; hideScreens(); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
-  $('talkBtn').classList.toggle('hidden', !S.online); toggleTalk(false); $('nadeKey').classList.toggle('hidden', isTouch); updateNadeHud();
+  $('talkBtn').classList.remove('hidden'); toggleTalk(false); $('nadeKey').classList.toggle('hidden', isTouch); updateNadeHud();
   if (S.me) vm.setTeam(TEAM[S.me.team], S.me.outfit.gun);
   for (const p of S.players) ensureAvatar(p);
   S.phase = 'idle'; updateHud(true);
@@ -859,7 +913,7 @@ $('helpBtn').addEventListener('click', () => { // the controls text and the chal
   $('helpBtn').textContent = open ? 'Challenges' : 'Controls'; $('helpBtn').setAttribute('aria-expanded', String(open));
 });
 renderChallenges();
-$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch, and the round button lobs your paint grenade (one each round). Online, the speech button sends quick callouts.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, G to lob your paint grenade (one each round), Esc to pause. Online, T opens quick callouts and a number key sends one.';
+$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch, and the round button lobs your paint grenade (one each round). The speech button sends quick callouts to your team.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, G to lob your paint grenade (one each round), Esc to pause. T opens quick callouts and a number key sends one.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
@@ -1077,7 +1131,7 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Space' && S.mode === 'game') e.preventDefault(); // Space is the jetpack, never a page scroll or a button press
   if (S.mode === 'game' && (e.code === 'KeyC' || e.code === 'ControlLeft') && S.me && S.me.alive) { S.me.crouch = !S.me.crouch; }
-  if (S.mode === 'game' && S.online && e.code === 'KeyT') toggleTalk();
+  if (S.mode === 'game' && e.code === 'KeyT') toggleTalk();
   if (S.mode === 'game' && (e.code === 'KeyG' || e.code === 'KeyQ') && !e.repeat) throwNade();
   if (talkOpen && /^Digit[1-9]$/.test(e.code)) { const n = +e.code.slice(5) - 1; if (n < talkIdx.length) say(talkIdx[n]); }
 });

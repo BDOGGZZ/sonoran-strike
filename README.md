@@ -45,7 +45,7 @@ Flip the **Sunset** switch on the main menu to play the park at golden hour: a l
 3. In the lobby each player picks Blue or Red, and the host picks the mode. Empty spots can be filled with bots.
 4. The host taps **Start match**.
 
-During an online match, the speech button next to pause (or T on a keyboard) opens quick callouts like "Cover me!", "Behind you!" and "Nice shot!". They pop up in the corner and as a speech bubble over your player. Plans only go to your own team; friendly ones like "Good game!" go to everyone. There is no typing, so there is nothing to moderate.
+In any match, the speech button next to pause (or T on a keyboard) opens quick callouts like "Cover me!", "Behind you!" and "Nice shot!". They pop up in the corner and as a speech bubble over your player. Plans only go to your own team; friendly ones like "Good game!" go to everyone. There is no typing, so there is nothing to moderate. Bots use the same callouts: a teammate bot shouts "Behind you!" when it sees someone sneaking up on you, says "Cover me!" when it grabs the flag, thanks you when you tag the player who was shooting at it, and says "Good game!" at the end. They listen too: call "Go for the flag!" and the nearest bot on your team runs for it.
 
 Online play is free. Players connect straight to each other (peer to peer), and the host's device runs the match. Some cell networks block direct connections, so if a friend cannot join, try WiFi.
 
