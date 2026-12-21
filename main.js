@@ -270,7 +270,7 @@ function flagLocal(e, P, x, y, z) {
   if (e === 'take' && P) {
     flag.take(P);
     if (P === S.me) { banner('You have the flag!', 1.6); buzz(40); $('jetBtn').classList.add('off'); }
-    sfx.whistle(); S.flagNote = '';
+    sfx.flag(!S.me || P.team === S.me.team); S.flagNote = '';
   } else if (e === 'drop') { if (flag.holder === S.me) $('jetBtn').classList.remove('off'); flag.drop(x, y, z); }
 }
 // returns true when the round just ended
@@ -1008,6 +1008,7 @@ function updateCamera(dt) {
   }
   if (S.mode === 'game' && P) { // out: follow a teammate (or anyone still in)
     let list = S.players.filter(o => o.alive && o.team === P.team); if (!list.length) list = S.players.filter(o => o.alive);
+    if (S.gm === 'flag' && flag.holder && list.includes(flag.holder)) list = [flag.holder, ...list.filter(o => o !== flag.holder)]; // follow the flag first
     if (list.length) {
       const T = list[((S.spec % list.length) + list.length) % list.length], f = fwdOf(T.ryaw); S.specT = T;
       // sit behind and above them, but slide in closer if a bunker is in the way so it never blocks the view

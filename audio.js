@@ -36,6 +36,14 @@ export class Sfx {
     for (const f of [2750, 2950]) { const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; lg.connect(o.frequency); o.connect(g); o.start(t); o.stop(t + dur); }
     g.connect(this.out); lfo.start(t); lfo.stop(t + dur);
   }
+  // the flag changes hands: a bright rising call when your team gets it, a falling one when they do
+  flag(good) {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    for (const [f, d] of good ? [[659, 0], [880, 0.08], [1175, 0.16]] : [[622, 0], [415, 0.11]]) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'triangle'; o.frequency.value = f;
+      this.env(g, t + d, 0.008, 0.2, 0.24); o.connect(g).connect(this.out); o.start(t + d); o.stop(t + d + 0.35);
+    }
+  }
   beep(high = false) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.value = high ? 1046 : 660; this.env(g, t, 0.01, 0.2, high ? 0.45 : 0.18); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.6); }
   // the jetpack's roar: one soft looping rush, louder while you burn and for jetpacks close by
   jet(level) {
