@@ -39,6 +39,8 @@ const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoi
 const settings = {
   quality: localStorage.getItem('pp_quality') || (isTouch ? 'medium' : 'high'),
   sens: +(localStorage.getItem('pp_sens') || 1),
+  zsens: +(localStorage.getItem('pp_zsens') || 1), fov: +(localStorage.getItem('pp_fov') || 96), // look speed while zoomed in (times normal), and how wide you see (degrees across)
+  invert: localStorage.getItem('pp_invert') === '1', lefty: localStorage.getItem('pp_lefty') === '1', bs: +(localStorage.getItem('pp_bs') || 1), // phone buttons: left handed, and their size
   sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', sunset: localStorage.getItem('pp_sunset') === '1',
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
@@ -77,7 +79,7 @@ function resize() {
   const w = innerWidth, h = innerHeight, a = w / h;
   renderer.setSize(w, h); if (comic) comic.setSize(w, h, renderer.getPixelRatio());
   // keep a steady sideways view on wide phones and on desktop
-  const vfov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(48)) / a) * 180 / Math.PI, 52, 74);
+  const vfov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(settings.fov / 2)) / a) * 180 / Math.PI, 40, 84);
   view.baseFov = vfov; camera.aspect = a; applyFov(); vm.setAspect(a, vfov);
 }
 addEventListener('resize', resize); resize();
@@ -229,11 +231,12 @@ function showTips() {
   if (isTouch) {
     const r = (id) => $(id).getBoundingClientRect();
     const st = r('stick'), fi = r('fireBtn'), je = r('jetBtn'), cr = r('crouchBtn'), ai = r('aimBtn');
-    add('<b>Move</b> with your left thumb', st.left + st.width / 2, st.top - 12, -30, -100);
-    const nb = r('nadeBtn'); add('<b>Drag</b> on this side to aim', nb.left - 26, nb.top + nb.height / 2, -100, -50); // beside the top button, clear of the others
+    const L = isTouch && settings.lefty, beside = (b, gap, html) => add(html, L ? b.right + gap : b.left - gap, b.top + b.height / 2, L ? 0 : -100, -50); // labels go on the open side of each button
+    add('<b>Move</b> with your ' + (L ? 'right' : 'left') + ' thumb', st.left + st.width / 2, st.top - 12, L ? -70 : -30, -100);
+    const nb = r('nadeBtn'); beside(nb, 26, '<b>Drag</b> on this side to aim'); // beside the top button, clear of the others
     add('<b>Hold</b> to shoot', fi.left + fi.width / 2, fi.top + fi.height / 2, -50, -50); // right on the button: the buttons around it leave no room beside it
-    add('<b>Hold</b> to fly', je.left - 10, je.top + je.height / 2, -100, -50);
-    add('Crouch', cr.left - 10, cr.top + cr.height / 2, -100, -50);
+    beside(je, 10, '<b>Hold</b> to fly');
+    beside(cr, 10, 'Crouch');
     add('Zoom', ai.left + ai.width / 2, ai.top - 10, -50, -100);
     add('Grenade', nb.left + nb.width / 2, nb.top - 10, -50, -100);
   } else {
@@ -783,9 +786,10 @@ function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: 
 const ZOWN = [null, 'blue', 'red', 'both'];
 
 // ---------------- screens ----------------
-const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end'];
-function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
-function hideScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); }
+const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings'];
+let setFrom = ''; // which screen the settings were opened from, while they are open
+function show(id) { if (id !== 'settings') setFrom = ''; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
+function hideScreens() { setFrom = ''; for (const s of SCREENS) $(s).classList.add('hidden'); }
 let toastT = 0;
 // challenge messages wait their turn so two finished at once both get read
 const chQ = []; let chBusy = false;
@@ -995,17 +999,38 @@ function buzz(ms) {
 function renderToggles() { for (const b of document.querySelectorAll('.tgl')) { b.classList.toggle('on', !!settings[b.dataset.k]); b.classList.toggle('hidden', b.dataset.k === 'vibe' && !canBuzz); } }
 for (const b of document.querySelectorAll('.tgl')) b.onclick = () => {
   const k = b.dataset.k; settings[k] = !settings[k]; localStorage.setItem('pp_' + k, settings[k] ? '1' : '0');
-  if (k === 'sound') sfx.setMuted(!settings.sound); else if (k === 'sunset') park.setLook(settings.sunset ? 'sunset' : 'day'); else buzz(30);
+  if (k === 'sound') sfx.setMuted(!settings.sound); else if (k === 'sunset') park.setLook(settings.sunset ? 'sunset' : 'day'); else if (k === 'lefty') applyControls(); else if (k === 'vibe') buzz(30);
   renderToggles();
 };
 sfx.setMuted(!settings.sound); renderToggles();
-$('sens').value = settings.sens; $('sens').oninput = (e) => { settings.sens = +e.target.value; localStorage.setItem('pp_sens', settings.sens); };
+// ---------------- settings screen (from the main menu or the pause screen) ----------------
+function openSettings() {
+  setFrom = S.mode === 'game' ? 'pause' : 'menu';
+  for (const b of $('quality').querySelectorAll('button')) b.disabled = S.mode === 'game'; // it reloads the page, so not in the middle of a match
+  $('qNote').textContent = S.mode === 'game' ? 'Graphics can be changed from the main menu.' : 'Low runs best on older phones. Changing it restarts the game.';
+  renderSettings(); show('settings');
+}
+function closeSettings() { if (!setFrom) return; const to = setFrom; setFrom = ''; if (to === 'pause' && S.mode === 'game' && S.paused) show('pause'); else if (to === 'menu' && S.mode === 'menu') show('menu'); else hideScreens(); }
+function renderSettings() {
+  $('sens').value = settings.sens; $('sensV').textContent = settings.sens.toFixed(2) + 'x';
+  $('zsens').value = settings.zsens; $('zsensV').textContent = settings.zsens.toFixed(2) + 'x';
+  $('fov').value = settings.fov; $('fovV').textContent = settings.fov + '\u00b0';
+  for (const b of $('btnSize').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.s === settings.bs);
+  renderToggles();
+}
+function applyControls() { document.body.classList.toggle('lefty', isTouch && settings.lefty); $('touch').style.setProperty('--bs', settings.bs); }
+for (const [id, key, fix] of [['sens', 'sens', 2], ['zsens', 'zsens', 2], ['fov', 'fov', 0]]) $(id).oninput = (e) => {
+  settings[key] = +(+e.target.value).toFixed(fix); localStorage.setItem('pp_' + key, settings[key]); if (key === 'fov') resize(); renderSettings();
+};
+for (const b of $('btnSize').querySelectorAll('button')) b.onclick = () => { settings.bs = +b.dataset.s; localStorage.setItem('pp_bs', settings.bs); applyControls(); renderSettings(); };
+$('setBtn').onclick = openSettings; $('pSetBtn').onclick = openSettings; $('setDone').onclick = closeSettings;
+document.body.classList.toggle('touchUI', isTouch); applyControls();
 $('helpBtn').addEventListener('click', () => { // the controls text and the challenges share one spot so the menu stays short
   const open = $('help').classList.toggle('hidden') === false; $('chal').classList.toggle('hidden', open);
   $('helpBtn').textContent = open ? 'Challenges' : 'Controls'; $('helpBtn').setAttribute('aria-expanded', String(open));
 });
 renderChallenges();
-$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch, and the round button lobs your paint grenade (one each round). The speech button sends quick callouts to your team.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, G to lob your paint grenade (one each round), Esc to pause. T opens quick callouts and a number key sends one. A game controller works too: left stick moves, right stick aims, right trigger shoots, left trigger zooms, A flies, B crouches, X throws the grenade, Y opens callouts and Start pauses.';
+$('help').textContent = isTouch ? 'Left thumb moves (push all the way to sprint). Right thumb aims. Hold the paint button to shoot and slide it to aim while you fire. Hold the flame button to fly with your jetpack. The scope button zooms, the arrows crouch, and the round button lobs your paint grenade (one each round). The speech button sends quick callouts to your team. Settings has look speed, button size and a left handed layout.' : 'WASD to move, Shift to sprint, Space to fly with your jetpack, mouse to aim, left click to shoot, right click to zoom, C to crouch, G to lob your paint grenade (one each round), Esc to pause. T opens quick callouts and a number key sends one. A game controller works too: left stick moves, right stick aims, right trigger shoots, left trigger zooms, A flies, B crouches, X throws the grenade, Y opens callouts and Start pauses.';
 $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
@@ -1141,7 +1166,7 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => { if (shop.drag && e.pointerId === shop.drag.id) shop.drag = null; });
 addEventListener('pointercancel', () => { shop.drag = null; });
-addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); });
 function updateShop(dt) {
   if (!shop.open) return;
   const fit = previewFit(), key = encode(fit) + shop.team;
@@ -1201,6 +1226,7 @@ renderAccount(); account.init();
   if (App) {
     App.addListener('backButton', () => {
       if (shop.open) closeShop();
+      else if (setFrom) closeSettings();
       else if (S.mode === 'game') { if (S.ended) leaveToMenu(); else if (S.paused) resume(); else pause(); }
       else if (S.mode === 'lobby') leaveToMenu();
       else if (performance.now() - backAt < 2200) App.exitApp(); // a second press closes the app
@@ -1239,16 +1265,18 @@ addEventListener('mouseup', (e) => { if (e.button === 0) S.firing = false; if (e
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas || !S.me || S.paused) return;
-  const k = 0.0022 * settings.sens / (1 + 0.45 * view.zoom); S.me.yaw -= e.movementX * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - e.movementY * k, -1.4, 1.4); S.lookDX = e.movementX; S.lookDY = e.movementY;
+  const k = 0.0022 * settings.sens * zoomK(); S.me.yaw -= e.movementX * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - e.movementY * k * invK(), -1.4, 1.4); S.lookDX = e.movementX; S.lookDY = e.movementY;
 });
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && S.mode === 'game' && !isTouch && !S.ended && !S.paused) pause(); });
 // touch: left side moves (a stick appears where you put your thumb), right side aims, buttons shoot and crouch
 const touch = { stick: null, sx: 0, sy: 0, mx: 0, my: 0, look: null, lx: 0, ly: 0, fire: null, jet: null };
 const stickEl = $('stick'), knob = $('knob');
+// zoomed in, the view narrows, so turning slows to match; the Zoomed look setting scales that up or down
+const zoomK = () => (1 + (settings.zsens - 1) * view.zoom) / (1 + 0.45 * view.zoom), invK = () => (settings.invert ? -1 : 1);
 function touchLook(dx, dy) { // small moves stay precise, quick swipes turn further
   const sp = Math.hypot(dx, dy), accel = 1 + Math.min(sp, 40) / 40 * 0.7;
-  const k = 0.0042 * settings.sens * (S.assist || 1) * accel / (1 + 0.45 * view.zoom);
-  S.me.yaw -= dx * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - dy * k, -1.4, 1.4); S.lookDX = dx * 2; S.lookDY = dy * 2;
+  const k = 0.0042 * settings.sens * (S.assist || 1) * accel * zoomK();
+  S.me.yaw -= dx * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch - dy * k * invK(), -1.4, 1.4); S.lookDX = dx * 2; S.lookDY = dy * 2;
 }
 function onTouchStart(e) {
   if (celeSkip()) { e.preventDefault(); return; }
@@ -1264,7 +1292,7 @@ function onTouchStart(e) {
     if (el && el.closest('#talkBtn')) { toggleTalk(); continue; }
     if (el && el.closest('.qBtn')) { say(+el.closest('.qBtn').dataset.i); continue; }
     if (talkOpen) toggleTalk(false); // a tap anywhere else closes the list
-    if (t.clientX < innerWidth * 0.42 && touch.stick === null) { touch.stick = t.identifier; touch.sx = t.clientX; touch.sy = t.clientY; touch.mx = touch.my = 0; stickEl.style.left = (t.clientX - 64) + 'px'; stickEl.style.top = (t.clientY - 64) + 'px'; stickEl.style.bottom = 'auto'; stickEl.classList.add('on'); knob.style.transform = ''; }
+    if ((settings.lefty ? t.clientX > innerWidth * 0.58 : t.clientX < innerWidth * 0.42) && touch.stick === null) { touch.stick = t.identifier; touch.sx = t.clientX; touch.sy = t.clientY; touch.mx = touch.my = 0; stickEl.style.left = (t.clientX - 64) + 'px'; stickEl.style.top = (t.clientY - 64) + 'px'; stickEl.style.bottom = 'auto'; stickEl.classList.add('on'); knob.style.transform = ''; }
     else if (touch.look === null) { touch.look = t.identifier; touch.lx = t.clientX; touch.ly = t.clientY; touch.tapT = performance.now(); touch.moved = 0; }
   }
   e.preventDefault();
@@ -1273,9 +1301,9 @@ function onTouchMove(e) {
   if (S.mode !== 'game') return;
   for (const t of e.changedTouches) {
     if (t.identifier === touch.stick) {
-      let dx = t.clientX - touch.sx, dy = t.clientY - touch.sy; const d = Math.hypot(dx, dy), m = 52;
+      let dx = t.clientX - touch.sx, dy = t.clientY - touch.sy; const d = Math.hypot(dx, dy), m = 52 * settings.bs;
       if (d > m) { dx = dx / d * m; dy = dy / d * m; }
-      touch.mx = dx / m; touch.my = dy / m; knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      touch.mx = dx / m; touch.my = dy / m; knob.style.transform = `translate(${dx / settings.bs}px, ${dy / settings.bs}px)`; // the stick is drawn scaled
     } else if (t.identifier === touch.look && S.me) {
       const dx = t.clientX - touch.lx, dy = t.clientY - touch.ly; touch.lx = t.clientX; touch.ly = t.clientY; touch.moved += Math.abs(dx) + Math.abs(dy);
       touchLook(dx, dy);
@@ -1306,7 +1334,7 @@ addEventListener('touchend', onTouchEnd); addEventListener('touchcancel', onTouc
 // left trigger zooms, A flies, B crouches, X or RB throws the grenade, Y opens callouts, Start pauses.
 // Everywhere else the D-pad or left stick moves a highlight between the buttons, A presses, B goes back
 const pad = new Pad(); let padSel = null, padFire = false, padAim = false, talkSel = 0;
-const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose' };
+const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone' };
 function padMark(el) {
   if (padSel === el) return; padSel?.classList.remove('padSel'); padSel = el;
   const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae !== el) ae.blur(); // done typing a name or code
@@ -1335,8 +1363,8 @@ function padFrame(dt) {
   if (pad.hit(BTN.Y)) { toggleTalk(true); talkSel = 0; return; }
   if (!P.alive) { if (pad.hit(BTN.RT) || pad.hit(BTN.A)) { pad.eat(BTN.A); nextSpec(); } return; }
   // aim: a curve so small pushes are fine and a full push turns fast
-  const k = settings.sens * (S.assist || 1) / (1 + 0.45 * view.zoom), cx = pad.lx * Math.abs(pad.lx), cy = pad.ly * Math.abs(pad.ly);
-  P.yaw -= cx * 3.4 * k * dt; P.pitch = THREE.MathUtils.clamp(P.pitch - cy * 2.4 * k * dt, -1.35, 1.35);
+  const k = settings.sens * (S.assist || 1) * zoomK(), cx = pad.lx * Math.abs(pad.lx), cy = pad.ly * Math.abs(pad.ly);
+  P.yaw -= cx * 3.4 * k * dt; P.pitch = THREE.MathUtils.clamp(P.pitch - cy * 2.4 * k * dt * invK(), -1.35, 1.35);
   const fire = pad.rt > 0.35 && !S.paused; if (fire) { S.firing = true; padFire = true; } else if (padFire) { S.firing = false; padFire = false; }
   const aim = pad.lt > 0.35; if (aim !== padAim || aim) { if (aim) { S.aiming = true; padAim = true; } else if (padAim) { S.aiming = false; padAim = false; } $('aimBtn').classList.toggle('on', S.aiming); }
   if (pad.hit(BTN.B) || pad.hit(BTN.R3)) P.crouch = !P.crouch;
@@ -1355,7 +1383,7 @@ function padMenu(screen, dt) {
   }
   if (pad.hit(BTN.A) && padSel) { pad.eat(BTN.A); if (padSel.tagName === 'INPUT' && padSel.type !== 'checkbox') padSel.focus(); else padSel.click(); }
   else if (pad.hit(BTN.B) || (pad.hit(BTN.START) && screen.id === 'pause')) {
-    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume();
+    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings();
   }
 }
 

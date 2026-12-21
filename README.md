@@ -60,6 +60,8 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 
 **Game controller** (Xbox, PlayStation and most Bluetooth pads, on a computer or an Android phone): left stick moves (push it all the way, or click it, to sprint), right stick aims, right trigger shoots, left trigger zooms, A flies, B crouches, X or RB throws the paint grenade, Y opens callouts and Start pauses. In the menus the D-pad or left stick moves a highlight between the buttons, A presses and B goes back. The controller rumbles when you get tagged.
 
+**Settings** (on the main menu and the pause screen): look speed, look speed while zoomed in, field of view, invert up and down, graphics quality, sunset, sound and vibration. On phones you can also pick small, normal or large buttons and switch to a left handed layout, with the fire button on the left and the move stick on the right.
+
 ## Tech
 
 Plain JavaScript and [three.js](https://threejs.org), no build step and no server to pay for. Online play uses [PeerJS](https://peerjs.com) (WebRTC). The look is a comic book finish on smooth rounded models: ink outlines, printed halftone dots in the shadows, monochrome team colored players and pop up comic words when you tag someone. Real time shadows, a soft sky and synthesized sound. Low, Medium and High graphics settings, plus automatic resolution scaling, keep phones running smoothly.

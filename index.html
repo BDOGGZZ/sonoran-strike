@@ -46,11 +46,13 @@
   <button id="pauseBtn" class="glass round" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="7" y="6" width="3.2" height="12" rx="1.6"/><rect x="13.8" y="6" width="3.2" height="12" rx="1.6"/></svg></button>
   <div id="touch" class="hidden">
     <div id="stick"><div id="knob"></div></div>
+    <div id="tPad">
     <button id="fireBtn" class="glass round" aria-label="Fire"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="10"/><circle cx="20.5" cy="20.5" r="3" class="hl"/></svg></button>
     <button id="aimBtn" class="glass round" aria-label="Zoom"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" /></svg></button>
     <button id="jetBtn" class="glass round" aria-label="Jetpack"><svg viewBox="0 0 24 24"><path d="M12 3.2c2.9 3.4 5 6.2 5 9.6a5 5 0 0 1-10 0c0-3.4 2.1-6.2 5-9.6z" /><path d="M12 11.6c1.2 1.4 2 2.5 2 3.6a2 2 0 0 1-4 0c0-1.1.8-2.2 2-3.6z" /></svg></button>
     <button id="crouchBtn" class="glass round" aria-label="Crouch"><svg viewBox="0 0 24 24"><path d="M6 8.5l6 5 6-5" /><path d="M6 13l6 5 6-5" /></svg></button>
     <button id="nadeBtn" class="glass round" aria-label="Paint grenade"><svg viewBox="0 0 24 24"><circle cx="11" cy="14.5" r="6.5" /><path d="M9 8.3V6h4v2.3" /><circle cx="16.6" cy="5.2" r="2.1" /><path d="M13 6.2l1.6-.4" /></svg><b id="nadeN">1</b></button>
+    </div>
   </div>
 </div>
 
@@ -75,11 +77,7 @@
         <button id="installBtn" class="btn hidden">Install app</button>
       </div>
       <div id="acctIn" class="acctIn hidden"><span id="acctName"></span><button id="outBtn">Sign out</button><button id="delBtn">Delete my data</button></div>
-      <div class="settings">
-        <div class="seg" id="quality"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
-        <label class="slider"><span>Look speed</span><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
-        <div class="toggles"><button class="tgl" data-k="sound"><span>Sound</span><i></i></button><button class="tgl vibeT" data-k="vibe"><span>Vibrate</span><i></i></button><button class="tgl" data-k="sunset"><span>Sunset</span><i></i></button></div>
-      </div>
+      <button id="setBtn" class="btn setBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><span>Settings</span></button>
       <div id="chal" class="chal"><div class="chHead"><span>Daily challenges</span><em>New ones at midnight</em></div><div id="chalList"></div></div>
       <p class="help hidden" id="help"></p>
       <p class="help links"><button id="helpBtn" aria-expanded="false">Controls</button><a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
@@ -128,7 +126,32 @@
     <div class="boardBtns">
       <button id="resumeBtn" class="btn primary">Resume</button>
       <button id="quitBtn" class="btn">Leave match</button>
-      <div class="toggles"><button class="tgl" data-k="sound"><span>Sound</span><i></i></button><button class="tgl vibeT" data-k="vibe"><span>Vibration</span><i></i></button></div>
+      <button id="pSetBtn" class="btn setBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><span>Settings</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="panel setPanel">
+    <div class="setHead"><h2>Settings</h2><button id="setDone" class="btn primary">Done</button></div>
+    <div class="setGrid">
+      <div class="setCol">
+        <h3>Look and aim</h3>
+        <label class="slider"><span>Look speed</span><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"><em id="sensV"></em></label>
+        <label class="slider"><span>Zoomed look</span><input id="zsens" type="range" min="0.4" max="1.6" step="0.05" value="1"><em id="zsensV"></em></label>
+        <label class="slider"><span>Field of view</span><input id="fov" type="range" min="80" max="110" step="1" value="96"><em id="fovV"></em></label>
+        <div class="toggles"><button class="tgl" data-k="invert"><span>Invert up and down</span><i></i></button></div>
+        <div class="touchOnly botRow"><span>Buttons</span><div class="seg" id="btnSize"><button data-s="0.86">Small</button><button data-s="1">Normal</button><button data-s="1.14">Large</button></div></div>
+        <div class="touchOnly toggles"><button class="tgl" data-k="lefty"><span>Left handed (fire on the left)</span><i></i></button></div>
+      </div>
+      <div class="setCol">
+        <h3>Graphics</h3>
+        <div class="seg" id="quality"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+        <p class="help" id="qNote">Low runs best on older phones. Changing it restarts the game.</p>
+        <div class="toggles"><button class="tgl" data-k="sunset"><span>Sunset</span><i></i></button></div>
+        <h3>Sound</h3>
+        <div class="toggles"><button class="tgl" data-k="sound"><span>Sound</span><i></i></button><button class="tgl vibeT" data-k="vibe"><span>Vibration</span><i></i></button></div>
+      </div>
     </div>
   </div>
 </div>
