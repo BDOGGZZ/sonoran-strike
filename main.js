@@ -106,7 +106,7 @@ function showCoins() {
 wallet.onChange = () => { showCoins(); account.save(); };
 // daily challenges: three small goals a day that pay extra coins
 const ch = new Challenges();
-ch.onDone = (c) => { earn(c.pay); chToast('Challenge done: ' + c.text + ', +' + c.pay + ' coins'); gainXp(XP.chal); renderChallenges(); };
+ch.onDone = (c) => { earn(c.pay); chToast('Challenge done: ' + c.text + ', +' + c.pay + ' coins'); gainXp(XP.chal); wallet.addStat('d'); renderChallenges(); };
 // experience: every tag, round and win counts toward your level, and each new level pays some coins
 const myLevel = () => levelOf(wallet.record.xp).lv;
 function gainXp(n) {
@@ -214,7 +214,7 @@ function roundStartLocal() {
   paint.clear(); puffs.clear(); S.spec = 0; S.firing = false; S.chain = 0; endKillCam();
   if (S.round <= 1) S.matchCoins = S.matchXp = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
-  if (S.round <= 1) { S.statsDone = false; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
+  if (S.round <= 1) { S.statsDone = false; S.playT = 0; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
   for (const p of S.players) { p.alive = true; p.backT = null; p.shieldT = 0; p.nades = NADE.perRound; ensureAvatar(p); if (p.avatar) { p.avatar.setOut(false); p.avatar.clearSplats(); } }
   clearNades(); updateNadeHud();
   if (S.me) { S.me.crouch = false; $('crouchBtn').classList.remove('on'); }
@@ -264,8 +264,9 @@ function roundEndLocal(w, by, how = '') {
   S.phase = 'roundEnd'; S.phaseT = 4.5; S.firing = false; sfx.whistle(true);
   if (by || T - (S.lastTagT ?? -9) < 0.6) slowMo(); // the tag (or the flag hang) that decided it plays out in slow motion
   const mine = S.me && w === S.me.team;
-  if (by && by === S.me) { earn(PAY.flag); gainXp(XP.flag); ch.event('capture'); }
-  if (how === 'zone') { zone.p[w] = 1; if (mine && inZone(S.me)) { earn(PAY.flag); gainXp(XP.flag); ch.event('zoneWin'); } } // standing in it when it filled
+  if (by && by === S.me) { earn(PAY.flag); gainXp(XP.flag); ch.event('capture'); wallet.addStat('f'); }
+  if (how === 'zone') { zone.p[w] = 1; if (mine && inZone(S.me)) { earn(PAY.flag); gainXp(XP.flag); ch.event('zoneWin'); wallet.addStat('z'); } } // standing in it when it filled
+  if (S.inRound && mine && S.me) wallet.addStat('r');
   if (S.inRound) { S.inRound = false; earn(PAY.played + (mine ? PAY.round : 0)); gainXp(XP.played + (mine ? XP.round : 0)); if (mine && (S.gm === 'rush' ? !S.me.outs : S.me.alive)) ch.event('cleanRound'); }
   if (by) flag.drop(ringOf(enemyOf(by.team)).x, 0, ringOf(enemyOf(by.team)).z); // planted in the ring
   banner(!w ? 'Draw' : how === 'rush' ? (mine ? 'Your team got there first!' : TEAM[w].name + ' team got there first') : how === 'zone' ? (mine ? 'Zone held! Round won' : TEAM[w].name + ' held the zone') : by ? (by === S.me ? 'You hung the flag!' : mine ? 'Flag hung! Round won' : TEAM[w].name + ' hung the flag') : mine ? 'Round won' : TEAM[w].name + ' team wins the round', 3.5);
@@ -365,7 +366,7 @@ function celeCamera(dt) {
 // counts the match once: your record, then the daily challenges it moved along
 function recordMatch(won) {
   if (!S.me || S.statsDone) return false;
-  S.statsDone = true; const me = S.me, best = wallet.addMatch(won, me.tags || 0);
+  S.statsDone = true; const me = S.me, best = wallet.addMatch(won, me.tags || 0, S.gm, S.playT || 0);
   ch.event('match');
   if (won) ch.event('win');
   if (won && !S.online && settings.bots === 'hard') ch.event('hardWin');
@@ -550,7 +551,7 @@ function eliminate(P, killerId, point, how = '') { // how: 'g' when a paint gren
 function outLocal(P, K, point, how = '') {
   if (!P) return; P.alive = false; P.crouch = false; P.speed = 0; P.jet = P.jetWant = false; P.shieldT = 0; S.lastTagT = T;
   const life = S.round * 1000 + (P.life || 0); if (S.gm === 'rush' && P.backT == null) P.backT = RUSH.back;
-  if (P.outR !== life) { P.outR = life; P.outs++; P.credited = false; } // a late snapshot and the tag itself both land here; count it once
+  if (P.outR !== life) { P.outR = life; P.outs++; P.credited = false; if (P === S.me) wallet.addStat('o'); } // a late snapshot and the tag itself both land here; count it once
   if (K && K !== P && !P.credited) { P.credited = true; K.tags++; }
   if (S.paused) renderBoard($('pauseBoard'));
   const col = K ? TEAM[K.team].paint : 0xffffff;
@@ -558,7 +559,7 @@ function outLocal(P, K, point, how = '') {
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
   if (P === S.me) { S.chain = 0; startKillCam(K, how); updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner(S.gm === 'rush' ? 'Tagged!' : "You're out", S.gm === 'rush' ? 1.3 : 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (S.gm === 'rush') ch.event('rushTag'); if (how === 'g') ch.event('nadeTag'); if (!K.grounded && K.y > 0.5) ch.event('airTag'); if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); chainTag(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
+  else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (S.gm === 'rush') ch.event('rushTag'); if (how === 'g') { ch.event('nadeTag'); wallet.addStat('g'); } if (!K.grounded && K.y > 0.5) { ch.event('airTag'); wallet.addStat('a'); } if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); chainTag(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
 }
@@ -567,6 +568,7 @@ const CHAIN = ['', '', 'Double tag!', 'Triple tag!', 'Quad tag!', 'Unstoppable!'
 function chainTag() {
   const now = performance.now(); S.chain = now - (S.chainT || 0) < 4000 ? (S.chain || 0) + 1 : 1; S.chainT = now;
   if (S.chain < 2) return;
+  wallet.maxStat('c', Math.min(S.chain, CHAIN.length - 1));
   const el = $('streak'), w = document.createElement('b'); w.textContent = CHAIN[Math.min(S.chain, CHAIN.length - 1)]; if (S.chain >= 4) w.className = 'big';
   el.textContent = ''; el.appendChild(w); setTimeout(() => { if (w.parentNode === el) w.remove(); }, 1400);
   setTimeout(() => sfx.streak(S.chain), 60); buzz([20, 40, 30]);
@@ -869,11 +871,12 @@ function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: 
 const ZOWN = [null, 'blue', 'red', 'both'];
 
 // ---------------- screens ----------------
-const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings', 'modes'];
+const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings', 'modes', 'career'];
 let setFrom = ''; // which screen the settings were opened from, while they are open
 let modeFrom = ''; // which screen the mode list was opened from, while it is open
-function show(id) { if (id !== 'settings') setFrom = ''; if (id !== 'modes') modeFrom = ''; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
-function hideScreens() { setFrom = ''; modeFrom = ''; for (const s of SCREENS) $(s).classList.add('hidden'); }
+let carOpen = false; // the Career screen is up (it opens from the main menu)
+function show(id) { if (id !== 'settings') setFrom = ''; if (id !== 'modes') modeFrom = ''; if (id !== 'career') carOpen = false; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
+function hideScreens() { setFrom = ''; modeFrom = ''; carOpen = false; for (const s of SCREENS) $(s).classList.add('hidden'); }
 let toastT = 0;
 // challenge messages wait their turn so two finished at once both get read
 const chQ = []; let chBusy = false;
@@ -1075,6 +1078,35 @@ function renderModes() {
 function openModes(from) { if (from === 'lobby' && !S.host) return; renderModes(); show('modes'); modeFrom = from; padFirst.modes = (document.querySelector('.modeCard.on') || $('modesDone')).id; }
 function closeModes() { const to = modeFrom; modeFrom = ''; if (to === 'lobby' && S.mode === 'lobby') { show('lobby'); renderLobby(); } else if (to === 'menu' && S.mode === 'menu') show('menu'); else if (S.mode !== 'game') show(S.mode === 'lobby' ? 'lobby' : 'menu'); else hideScreens(); }
 $('modeBtn').onclick = () => openModes('menu');
+// ---------- career: your level and lifetime stats ----------
+const MODE_NAME = { me: 'Elimination', mf: 'Center flag', mz: 'Hold the zone', mr: 'Tag rush' };
+function playTime(sec) { const m = Math.floor(sec / 60), h = Math.floor(m / 60); return h ? h + ' h ' + (m % 60) + ' min' : m ? m + ' min' : sec > 0 ? 'Under a minute' : '0 min'; }
+function renderCareer() {
+  const st = wallet.record, L = levelOf(st.xp), n = (v) => (v || 0).toLocaleString('en-US');
+  $('carLv').textContent = L.lv; $('carBar').querySelector('i').style.width = Math.round(L.into / L.need * 100) + '%';
+  $('carXpTxt').textContent = L.lv >= 99 ? 'Top level reached' : (L.need - L.into).toLocaleString('en-US') + ' XP to level ' + (L.lv + 1);
+  $('carXpAll').textContent = n(st.xp) + ' XP in all';
+  const pct = st.m ? Math.round(st.w / st.m * 100) + '% won' : 'Play a match', per = st.m ? (st.t / st.m).toFixed(1) + ' a match' : '';
+  const kd = st.o ? (st.t / st.o).toFixed(2) + ' tags per out' : st.t ? 'Never tagged' : '';
+  const tiles = [
+    ['Matches', n(st.m), playTime(st.tp) + ' played'], ['Wins', n(st.w), pct, 'gold'], ['Tags', n(st.t), per], ['Times tagged', n(st.o), kd],
+    ['Best match', n(st.best), st.best === 1 ? 'tag in one match' : 'tags in one match', 'gold'], ['Best chain', st.c >= 2 ? CHAIN[st.c].replace('!', '') : 'None yet', 'quick tags in a row'], ['Rounds won', n(st.r), ''], ['Grenade tags', n(st.g), ''],
+    ['Tags while flying', n(st.a), ''], ['Flags hung', n(st.f), 'Center flag'], ['Zones held', n(st.z), 'Hold the zone'], ['Challenges done', n(st.d), 'daily challenges'],
+  ];
+  const g = $('carGrid'); g.textContent = '';
+  for (const [label, val, sub, cls] of tiles) {
+    const t = document.createElement('div'); t.className = 'carTile' + (cls ? ' ' + cls : '');
+    const b = document.createElement('b'), sp = document.createElement('span'), em = document.createElement('em');
+    b.textContent = val; sp.textContent = label; em.textContent = sub || '\u00a0'; t.append(b, sp, em); g.appendChild(t);
+  }
+  const fav = Object.keys(MODE_NAME).sort((a, b) => (st[b] || 0) - (st[a] || 0))[0], f = $('carFav'); f.textContent = '';
+  if (st[fav] > 0) { const b = document.createElement('b'); b.textContent = MODE_NAME[fav]; f.append('Favorite mode: ', b, ' (' + st[fav] + (st[fav] === 1 ? ' match)' : ' matches)')); }
+  else f.textContent = st.m ? 'Your favorite mode shows here after your next match.' : 'Play a match to start your career.';
+}
+function openCareer() { renderCareer(); show('career'); carOpen = true; }
+function closeCareer() { carOpen = false; if (S.mode === 'menu') show('menu'); else hideScreens(); }
+$('carBtn').onclick = () => openCareer();
+$('carDone').onclick = () => closeCareer();
 $('lobbyModeBtn').onclick = () => openModes('lobby');
 $('modesDone').onclick = () => closeModes();
 for (const c of document.querySelectorAll('.modeCard')) c.onclick = () => {
@@ -1275,7 +1307,7 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => { if (shop.drag && e.pointerId === shop.drag.id) shop.drag = null; });
 addEventListener('pointercancel', () => { shop.drag = null; });
-addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); else if (e.code === 'Escape' && carOpen) closeCareer(); });
 function updateShop(dt) {
   if (!shop.open) return;
   const fit = previewFit(), key = encode(fit) + shop.team;
@@ -1337,6 +1369,7 @@ renderAccount(); account.init();
       if (shop.open) closeShop();
       else if (setFrom) closeSettings();
       else if (modeFrom) closeModes();
+      else if (carOpen) closeCareer();
       else if (S.mode === 'game') { if (S.ended) leaveToMenu(); else if (S.paused) resume(); else pause(); }
       else if (S.mode === 'lobby') leaveToMenu();
       else if (performance.now() - backAt < 2200) App.exitApp(); // a second press closes the app
@@ -1444,7 +1477,7 @@ addEventListener('touchend', onTouchEnd); addEventListener('touchcancel', onTouc
 // left trigger zooms, A flies, B crouches, X or RB throws the grenade, Y opens callouts, Start pauses.
 // Everywhere else the D-pad or left stick moves a highlight between the buttons, A presses, B goes back
 const pad = new Pad(); let padSel = null, padFire = false, padAim = false, talkSel = 0;
-const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone', modes: 'modesDone' };
+const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone', modes: 'modesDone', career: 'carDone' };
 function padMark(el) {
   if (padSel === el) return; padSel?.classList.remove('padSel'); padSel = el;
   const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae !== el) ae.blur(); // done typing a name or code
@@ -1493,7 +1526,7 @@ function padMenu(screen, dt) {
   }
   if (pad.hit(BTN.A) && padSel) { pad.eat(BTN.A); if (padSel.tagName === 'INPUT' && padSel.type !== 'checkbox') padSel.focus(); else padSel.click(); }
   else if (pad.hit(BTN.B) || (pad.hit(BTN.START) && screen.id === 'pause')) {
-    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings(); else if (screen.id === 'modes') closeModes();
+    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings(); else if (screen.id === 'modes') closeModes(); else if (screen.id === 'career') closeCareer();
   }
 }
 
@@ -1775,6 +1808,7 @@ function frame() {
       if (!S.host && S.me && S.sendT <= 0) { S.sendT = 1 / 20; S.net.toHost({ t: 'st', x: +S.me.x.toFixed(2), z: +S.me.z.toFixed(2), y: +S.me.y.toFixed(2), yaw: +S.me.yaw.toFixed(3), pitch: +S.me.pitch.toFixed(3), c: S.me.crouch ? 1 : 0, j: S.me.jet ? 1 : 0, l: S.me.life || 0 }); }
     }
     updateHud(false);
+    if (S.me && (S.phase === 'play' || S.phase === 'roundEnd' || S.phase === 'countdown') && !S.paused) S.playT = (S.playT || 0) + dt;
   } else if (S.mode === 'lobby' && S.online && S.host) { S.snapT -= dt; }
   if (S.online && S.net && S.mode !== 'menu') heartbeat();
   updateAvatars(gdt); updateShop(dt); updateJetFx(gdt); updateCele(dt);

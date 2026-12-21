@@ -97,7 +97,10 @@ export function markSeen(w) { try { localStorage.setItem(SEEN_KEY, JSON.stringif
 
 // ---------- the wallet ----------
 const KEY = 'pp_wallet';
-const ZERO_ST = { m: 0, w: 0, t: 0, best: 0, xp: 0 }; // your record: matches, wins, total tags, most tags in one match, and experience
+// your record: matches, wins, total tags, most tags in one match and experience; then for the Career screen: times tagged,
+// grenade tags, tags while flying, flags hung, zones held, best chain of quick tags, rounds won, seconds played, matches in each mode and daily challenges done
+const ZERO_ST = { m: 0, w: 0, t: 0, best: 0, xp: 0, o: 0, g: 0, a: 0, f: 0, z: 0, c: 0, r: 0, tp: 0, me: 0, mf: 0, mz: 0, mr: 0, d: 0 };
+export const ST_KEYS = Object.keys(ZERO_ST);
 // levels: each one takes a little more experience than the last (300, 400, 500 ...), up to level 99
 export const XP = { tag: 100, nade: 50, played: 20, round: 60, match: 50, win: 200, flag: 150, chal: 100 };
 export function levelOf(xp) {
@@ -146,9 +149,13 @@ export class Wallet {
   data() { return { coins: this.w.coins, owned: [...this.w.owned], eq: { ...this.w.eq }, st: { ...this.w.st } }; }
   get record() { return this.w.st; }
   addXp(n) { if (n > 0) { this.w.st.xp = Math.min(1e7, this.w.st.xp + Math.floor(n)); this.save(); } }
+  addStat(k, n = 1) { if (k in ZERO_ST && n > 0) { this.w.st[k] = Math.min(1e7, (this.w.st[k] || 0) + Math.floor(n)); this.save(); } }
+  maxStat(k, v) { if (k in ZERO_ST && v > (this.w.st[k] || 0)) { this.w.st[k] = Math.min(1e7, Math.floor(v)); this.save(); } }
   // a match finished: count it, and say whether it set a new best for tags
-  addMatch(won, tags) {
+  addMatch(won, tags, gm = '', secs = 0) {
     const st = this.w.st; st.m++; if (won) st.w++; st.t += tags;
+    const mk = { elim: 'me', flag: 'mf', zone: 'mz', rush: 'mr' }[gm]; if (mk) st[mk]++;
+    st.tp = Math.min(1e7, st.tp + Math.max(0, Math.round(secs)));
     const best = tags > st.best && (st.m > 1 || tags >= 2); if (tags > st.best) st.best = tags;
     this.save(); return best;
   }
