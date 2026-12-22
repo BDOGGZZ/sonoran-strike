@@ -5,6 +5,14 @@ import { FIELD } from './park.js';
 import { MARKER_LOOKS } from './outfits.js';
 
 export const BALL = { speed: 70, gravity: 5.5, drag: 0.12, radius: 0.022 };
+// the three marker types (a free pick, not bought): how fast it fires (seconds between balls), how wide the
+// balls spray (times the standard spread), how fast they leave the barrel, and how far the view zooms in
+export const GUNS = {
+  std: { name: 'Standard', rate: 0.12, spread: 1, speed: 70, zoom: 0.45, barrel: 0.25, hopper: 1, text: 'All round: steady fire and good aim at any range.' },
+  rapid: { name: 'Rapid', rate: 0.075, spread: 1.9, speed: 62, zoom: 0.35, barrel: 0.15, hopper: 1.14, text: 'Sprays paint fast up close, with a wider spread.' },
+  long: { name: 'Long barrel', rate: 0.34, spread: 0.28, speed: 88, zoom: 0.95, barrel: 0.42, hopper: 0.88, text: 'Slow, precise long range shots and a deeper zoom.' },
+};
+export const gunKind = (k) => (GUNS[k] ? k : 'std');
 
 // ---------- helpers ----------
 function roundedPoly(pts, r) { // closed outline with every corner rounded
@@ -47,9 +55,10 @@ export class Viewmodel {
     this.kickZ = 0; this.kickR = 0; this.bobT = 0; this.swayX = 0; this.swayY = 0;
     this.setTeam(team);
   }
-  setTeam(team, gun = 'team') {
-    if (this.team === team && this.skin === gun) return;
-    this.team = team; this.skin = gun;
+  setKind(kind) { this.setTeam(this.team, this.skin, gunKind(kind)); }
+  setTeam(team, gun = 'team', kind = this.kind || 'std') {
+    if (this.team === team && this.skin === gun && this.kind === kind) return;
+    this.team = team; this.skin = gun; this.kind = kind; const K = GUNS[kind];
     while (this.gun.children.length) { const c = this.gun.children.pop(); c.geometry?.dispose(); c.material?.dispose(); }
     // monochrome: everything you hold is a shade of your team's color (paint stays paint colored);
     // the marker's own parts follow its skin (stealth, pearl, chrome, gold)
@@ -81,17 +90,28 @@ export class Viewmodel {
     for (const f of [0.0, 0.1]) { const sc = alongZ(new THREE.CylinderGeometry(0.004, 0.004, 0.034, 16)).rotateY(Math.PI / 2).translate(0, 0.026, -f); add(sc, silver); } // pins
     // feed neck and hopper with paint inside
     add(new THREE.CylinderGeometry(0.016, 0.016, 0.04, 48).translate(0, 0.07, -0.02), black);
-    const hop = new THREE.SphereGeometry(1, 64, 40); hop.scale(0.058, 0.062, 0.105); hop.translate(0, 0.148, -0.005);
+    const hs = K.hopper; // a bigger hopper on the rapid one, a smaller one on the long barrel
+    const hop = new THREE.SphereGeometry(1, 64, 40); hop.scale(0.058 * hs, 0.062 * hs, 0.105 * hs); hop.translate(0, 0.148, -0.005);
     const shell = add(hop, smoke); shell.renderOrder = 3;
-    const lidG = new THREE.SphereGeometry(1, 64, 20, 0, Math.PI * 2, 0, Math.PI * 0.36); lidG.scale(0.0595, 0.0635, 0.1065); lidG.translate(0, 0.148, -0.005); add(lidG, lid);
+    const lidG = new THREE.SphereGeometry(1, 64, 20, 0, Math.PI * 2, 0, Math.PI * 0.36); lidG.scale(0.0595 * hs, 0.0635 * hs, 0.1065 * hs); lidG.translate(0, 0.148, -0.005); add(lidG, lid);
     const balls = []; let seed = 3; const rr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 16; i++) { const a = rr() * 6.28, d = Math.sqrt(rr()) * 0.035, y = 0.105 + (i % 4) * 0.012; balls.push(new THREE.SphereGeometry(0.0115, 16, 10).translate(Math.cos(a) * d * 0.9, y, -0.005 + Math.sin(a) * d * 1.6)); }
     add(merge(balls), paint);
-    // barrel: wider back, long front with porting and a crowned tip
+    // barrel: wider back, then a front (short and stout, standard, or long and slim) with porting and a crowned tip
+    const L = K.barrel, tip = 0.245 + L, rf = kind === 'rapid' ? 1.12 : kind === 'long' ? 0.92 : 1;
     add(alongZ(new THREE.CylinderGeometry(0.0148, 0.0148, 0.085, 48)).translate(0, 0.024, -0.205), black);
-    add(alongZ(new THREE.CylinderGeometry(0.0118, 0.0124, 0.25, 48)).translate(0, 0.024, -0.37), black);
-    for (let i = 0; i < 6; i++) add(new THREE.TorusGeometry(0.0121, 0.0012, 8, 40).translate(0, 0.024, -(0.41 + i * 0.011)), accent);
-    add(new THREE.TorusGeometry(0.0108, 0.0022, 10, 40).translate(0, 0.024, -0.495), black);
+    add(alongZ(new THREE.CylinderGeometry(0.0118 * rf, 0.0124 * rf, L, 48)).translate(0, 0.024, -(0.245 + L / 2)), black);
+    const [rings, from, span] = kind === 'long' ? [10, 0.16, 0.12] : kind === 'rapid' ? [4, 0.07, 0.04] : [6, 0.085, 0.055]; // porting rings near the tip
+    for (let i = 0; i < rings; i++) add(new THREE.TorusGeometry(0.0121 * rf, 0.0012, 8, 40).translate(0, 0.024, -(tip - from + i * span / (rings - 1))), accent);
+    add(new THREE.TorusGeometry(0.0108 * rf, 0.0022, 10, 40).translate(0, 0.024, -tip), black);
+    if (kind === 'rapid') { // a chunky vented shroud in the body's color over the short barrel
+      add(alongZ(new THREE.CylinderGeometry(0.0195, 0.0195, L * 0.72, 48)).translate(0, 0.024, -(0.245 + L * 0.36)), body);
+      for (let i = 0; i < 3; i++) add(new THREE.TorusGeometry(0.0197, 0.0018, 10, 48).translate(0, 0.024, -(0.27 + i * L * 0.2)), black);
+    }
+    if (kind === 'long') { // a slim sight rail and a post on top of the long barrel
+      add(alongZ(new THREE.CapsuleGeometry(0.0035, 0.2, 4, 16)).translate(0, 0.0395, -(tip - 0.14)), black);
+      add(new THREE.CapsuleGeometry(0.0028, 0.012, 4, 12).translate(0, 0.047, -(tip - 0.025)), accent);
+    }
     add(new THREE.TorusGeometry(0.0152, 0.0016, 8, 40).translate(0, 0.024, -0.163), silver);
     // air: regulator and a carbon tank running back under your arm
     add(alongZ(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 40)).translate(0, -0.1, 0.06), silver);
@@ -130,7 +150,7 @@ export class Viewmodel {
     // the hands and sleeves (and their outlines), hidden when the marker is shown on its own in the shop
     this.hands = this.gun.children.filter(m => m.material === glove || m.material === sleeve || m.material === cuff || (m.material === ink && [glove, sleeve, cuff].some(h => this.gun.children.some(o => o.material === h && o.geometry === m.geometry))));
     this.gun.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
-    this.muzzleLocal = new THREE.Vector3(0, 0.024, -0.5);
+    this.muzzleLocal = new THREE.Vector3(0, 0.024, -(tip + 0.005));
   }
   setAspect(a, fov) { this.camera.aspect = a; this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   kick() { this.kickZ = Math.min(0.03, this.kickZ + 0.012); this.kickR = Math.min(0.06, this.kickR + 0.025); }
@@ -212,8 +232,8 @@ export class Paint {
     this.nextId = 1;
   }
   // a ball leaves a barrel. auth: this copy decides hits (the host's copy)
-  fire(origin, dir, team, owner, auth) {
-    const b = { p: origin.clone(), v: dir.clone().normalize().multiplyScalar(BALL.speed), color: new THREE.Color(team.paint), team: team.key, owner, auth, life: 0, id: this.nextId++ };
+  fire(origin, dir, team, owner, auth, speed = BALL.speed) {
+    const b = { p: origin.clone(), v: dir.clone().normalize().multiplyScalar(speed), color: new THREE.Color(team.paint), team: team.key, owner, auth, life: 0, id: this.nextId++ };
     this.balls.push(b); if (this.balls.length > 380) this.balls.shift(); return b;
   }
   // move every ball; hitPlayer(ball, p0, p1) returns a hit {point, normal, player} or null

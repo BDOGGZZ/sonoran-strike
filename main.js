@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Park, FIELD, TEAM, LAYOUTS } from './park.js';
 import { Avatar, tickFlames, puffColor } from './people.js';
 import { Bot, eyeY, chestY } from './bots.js';
-import { Viewmodel, Paint, BALL } from './marker.js';
+import { Viewmodel, Paint, BALL, GUNS, gunKind } from './marker.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
 import { Comic } from './comic.js';
@@ -46,6 +46,7 @@ const settings = {
   sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', look: ['day', 'sunset', 'night'].includes(localStorage.getItem('pp_look')) ? localStorage.getItem('pp_look') : localStorage.getItem('pp_sunset') === '1' ? 'sunset' : 'day', // time of day (the old sunset switch carries over)
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
+  gk: gunKind(localStorage.getItem('pp_gun')), // the marker type you carry: standard, rapid or long barrel
   field: ['classic', 'arena', 'lanes', 'sky'].includes(localStorage.getItem('pp_fieldpick')) ? localStorage.getItem('pp_fieldpick') : 'mix', // a field you picked, or mix: they take turns
   size: [3, 4].includes(+localStorage.getItem('pp_size')) ? +localStorage.getItem('pp_size') : 5, // players per team (bots fill the gaps)
   len: ['short', 'long'].includes(localStorage.getItem('pp_len')) ? localStorage.getItem('pp_len') : 'normal', // match length
@@ -69,7 +70,7 @@ const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 2500); camera.rotation.o
 const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer); if (settings.look !== 'day') park.setLook(settings.look);
 const paint = new Paint(scene, park);
 const sfx = new Sfx(); sfx.night = settings.look === 'night';
-const vm = new Viewmodel(TEAM.blue);
+const vm = new Viewmodel(TEAM.blue); vm.setKind(settings.gk);
 const puffs = new Puffs(scene, settings.quality);
 const flag = new Flag(scene, park, settings.quality);
 const zone = new Zone(scene);
@@ -84,7 +85,8 @@ const ray = new THREE.Raycaster();
 const comic = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Comic(renderer, settings.quality) : null;
 
 const view = { baseFov: 60, zoom: 0, jet: 0, kill: 0 };
-const applyFov = () => { camera.fov = view.baseFov * (1 + 0.05 * view.jet) / (1 + 0.45 * view.zoom + view.kill); camera.updateProjectionMatrix(); }; // a touch wider while the jetpack burns
+const zoomDepth = () => (GUNS[settings.gk] || GUNS.std).zoom; // how far right click (or the zoom button) zooms in: your marker type
+const applyFov = () => { camera.fov = view.baseFov * (1 + 0.05 * view.jet) / (1 + zoomDepth() * view.zoom + view.kill); camera.updateProjectionMatrix(); }; // a touch wider while the jetpack burns
 function resize() {
   const w = innerWidth, h = innerHeight, a = w / h;
   renderer.setSize(w, h); if (comic) comic.setSize(w, h, renderer.getPixelRatio());
@@ -157,13 +159,14 @@ function makePlayer(id, name, team, isBot) {
   return { id, name, team, isBot, x: 0, z: 0, rx: 0, rz: 0, yaw: 0, ryaw: 0, pitch: 0, crouch: false, alive: true, speed: 0, vx: 0, vz: 0, avatar: null, brain: null, seed: hashSeed(name + id), lastSt: 0,
     y: 0, ry: 0, vy: 0, fuel: 1, fuelT: 0, grounded: true, jet: false, jetWant: false, // y: feet above the grass (jetpack)
     tags: 0, outs: 0, outR: 0, credited: false, // this match's scoreboard
-    outfit: { ...DEFAULT } };
+    outfit: { ...DEFAULT }, gk: 'std' };
 }
+const fitOf = (P) => ({ ...P.outfit, gk: P.gk }); // what an avatar wears, and the marker type it carries
 function ensureAvatar(P) {
   if (P === S.me) { if (P.avatar) { P.avatar.dispose(); P.avatar = null; } return; }
-  if (P.avatar && P.avatar.team === TEAM[P.team] && P.avatar.name === P.name && P.avatar.outfitKey === encode(P.outfit)) return;
+  if (P.avatar && P.avatar.team === TEAM[P.team] && P.avatar.name === P.name && P.avatar.outfitKey === encode(P.outfit) + '/' + P.gk) return;
   P.avatar?.dispose();
-  P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed, outfit: P.outfit }, settings.quality);
+  P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed, outfit: fitOf(P) }, settings.quality);
   P.avatar.setOut(!P.alive); if (!P.alive) P.avatar.group.visible = false;
   P.rx = P.x; P.rz = P.z; P.ryaw = P.yaw; scene.add(P.avatar.group); tagScene.add(P.avatar.label);
 }
@@ -181,7 +184,7 @@ function hostRoster() {
     const used = new Set(S.players.map(p => p.name));
     while (mine.length < want) {
       const nm = BOTNAMES[team].find(n => !used.has(n)) || 'Bot ' + S.botN; used.add(nm);
-      const b = makePlayer('b' + S.botN++, nm, team, true); b.outfit = botOutfit(b.seed); b.brain = new Bot(b, game, botSkill(b)); S.players.push(b); mine.push(b);
+      const b = makePlayer('b' + S.botN++, nm, team, true); b.outfit = botOutfit(b.seed); b.gk = ['std', 'std', 'rapid', 'std', 'long', 'std', 'rapid', 'long'][(b.seed * 5) % 8]; b.brain = new Bot(b, game, botSkill(b)); S.players.push(b); mine.push(b);
     }
   }
 }
@@ -201,7 +204,7 @@ function placeTeams() {
   }
 }
 const lvOf = (p) => p === S.me ? myLevel() : p.isBot ? 1 + (p.seed % 17) : Math.max(1, Math.min(99, p.lv | 0)); // bots get a made up level
-const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit), lv: lvOf(p) })), fill: S.fill, sc: S.scores, gm: S.gm, fp: settings.field, ts: S.size, ln: S.len });
+const rosterMsg = () => ({ t: 'roster', list: S.players.map(p => ({ id: p.id, name: p.name, team: p.team, bot: p.isBot ? 1 : 0, seed: p.seed, alive: p.alive ? 1 : 0, o: encode(p.outfit), lv: lvOf(p), gk: p.gk })), fill: S.fill, sc: S.scores, gm: S.gm, fp: settings.field, ts: S.size, ln: S.len });
 function sendRoster() { if (S.online && S.host) S.net.broadcast(rosterMsg()); if (S.mode === 'lobby') { renderLobby(); for (const p of S.players) ensureAvatar(p); } }
 
 // ---------------- rounds (the host runs these; everyone shows them) ----------------
@@ -342,7 +345,7 @@ function endCele() { S.cele = null; $('hud').classList.remove('cine'); celeAvata
 function celeAvatar(on) {
   const P = S.me; if (!P) return;
   if (on && !P.avatar) {
-    P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed, outfit: P.outfit }, settings.quality);
+    P.avatar = new Avatar({ name: P.name, team: TEAM[P.team], seed: P.seed, outfit: fitOf(P) }, settings.quality);
     P.avatar.setOut(!P.alive); P.avatar.group.visible = P.alive;
     P.rx = P.x; P.rz = P.z; P.ry = P.y; P.ryaw = P.yaw; scene.add(P.avatar.group); tagScene.add(P.avatar.label);
   } else if (!on && P.avatar) { P.avatar.dispose(); P.avatar = null; }
@@ -623,13 +626,14 @@ function flashTag(col) {
   setTimeout(() => { el.style.transition = 'background 1.2s'; el.style.background = ''; }, 80);
 }
 const fwdOf = (yaw) => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-function muzzleOf(P) { const f = fwdOf(P.yaw); return new THREE.Vector3(P.x + f.x * 0.62 - f.z * 0.05, eyeY(P) - 0.22, P.z + f.z * 0.62 + f.x * 0.05); }
+const MUZ = { std: 0.62, rapid: 0.52, long: 0.8 };
+function muzzleOf(P) { const f = fwdOf(P.yaw), r = MUZ[P.gk] || 0.62; return new THREE.Vector3(P.x + f.x * r - f.z * 0.05, eyeY(P) - 0.22, P.z + f.z * r + f.x * 0.05); }
 // a bot (on the host) or the host's own marker fires a real ball and tells everyone
 function shoot(P, dir, origin, exceptPeer) {
   if (S.phase !== 'play' || !P.alive) return;
   P.shieldT = 0; // shooting pops your bubble
   const o = origin || muzzleOf(P);
-  paint.fire(o, dir, TEAM[P.team], P.id, S.host);
+  paint.fire(o, dir, TEAM[P.team], P.id, S.host, (GUNS[P.gk] || GUNS.std).speed);
   for (const b of S.players) if (b.brain && b.alive && b.team !== P.team) b.brain.onShot(P, o, dir); // bots notice shots flying past
   if (S.online && S.host) S.net.broadcast({ t: 'f', id: P.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] }, exceptPeer);
   if (P !== S.me) sfx.shot(camera.position.distanceTo(o));
@@ -637,15 +641,16 @@ function shoot(P, dir, origin, exceptPeer) {
 const fwdV = new THREE.Vector3(), tmpV = new THREE.Vector3(), specA = new THREE.Vector3(), specD = new THREE.Vector3();
 function localFire() {
   const P = S.me; if (!P || !P.alive || S.phase !== 'play') return;
-  const now = performance.now(); if (now - S.lastFire < 120) return; S.lastFire = now; P.shieldT = 0;
+  const G = GUNS[P.gk] || GUNS.std, now = performance.now(), gap = G.rate * 1000; if (now - S.lastFire < gap) return;
+  S.lastFire = now - S.lastFire < gap * 2 ? S.lastFire + gap : now; P.shieldT = 0; // keep the marker's rhythm on slow frames: the next ball is due a gap after this one was due
   camera.getWorldDirection(fwdV);
   ray.set(camera.position, fwdV); ray.far = 90;
   const h = ray.intersectObjects(park.hitMeshes, false);
   let d = h.length ? Math.max(2.5, h[0].distance) : 70; if (fwdV.y < -0.01) d = Math.min(d, Math.max(2.5, camera.position.y / -fwdV.y));
   const aim = camera.position.clone().addScaledVector(fwdV, d), o = vm.muzzleWorld(camera, new THREE.Vector3());
-  const dir = aim.sub(o).normalize(), sp = (P.speed > 1 ? 0.016 : 0.006) * (P.crouch ? 0.8 : 1);
+  const dir = aim.sub(o).normalize(), sp = (P.speed > 1 ? 0.016 : 0.006) * (P.crouch ? 0.8 : 1) * G.spread * (G.spread < 1 && P.speed > 1 ? 2.5 : 1); // the long barrel is only precise when you hold still
   dir.x += (Math.random() - 0.5) * 2 * sp; dir.y += (Math.random() - 0.5) * 2 * sp * 0.6; dir.z += (Math.random() - 0.5) * 2 * sp; dir.normalize();
-  paint.fire(o, dir, TEAM[P.team], P.id, S.host);
+  paint.fire(o, dir, TEAM[P.team], P.id, S.host, G.speed);
   vm.kick(); sfx.shot(0);
   if (S.online) { const m = { t: 'f', id: P.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] }; if (S.host) S.net.broadcast(m); else S.net.toHost(m); }
 }
@@ -776,7 +781,7 @@ function hostMsg(from, m) {
       const name = cleanName(m.name);
       // join the team with fewer people (friends usually end up against the host)
       const N = makePlayer(from, name, nr <= nb ? (nr < MAX_HUMANS ? 'red' : 'blue') : (nb < MAX_HUMANS ? 'blue' : 'red'), false);
-      N.outfit = decode(m.o); N.lv = Math.max(1, Math.min(99, m.lv | 0)); S.players.push(N);
+      N.outfit = decode(m.o); N.gk = gunKind(m.gk); N.lv = Math.max(1, Math.min(99, m.lv | 0)); S.players.push(N);
       if (S.mode === 'game') { N.alive = false; ensureAvatar(N); } else { hostRoster(); placeTeams(); }
       S.net.send(from, { t: 'welcome', id: from, mode: S.mode, ph: S.phase, r: S.round, sc: S.scores, tm: S.time, f: S.field, gm: S.gm });
       sendRoster(); toast(name + ' joined');
@@ -807,6 +812,7 @@ function hostMsg(from, m) {
       if (!P || !P.alive || S.phase !== 'play' || !Array.isArray(m.o) || !Array.isArray(m.d)) return;
       let o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]); const dir = new THREE.Vector3(+m.d[0], +m.d[1], +m.d[2]);
       if (!isFinite(o.x + o.y + o.z + dir.x + dir.y + dir.z) || dir.lengthSq() < 0.5) return;
+      { const now = performance.now() / 1000, rate = (GUNS[P.gk] || GUNS.std).rate * 0.85; P.fTok = Math.min(4, (P.fTok ?? 4) + (now - (P.fT ?? now)) / rate); P.fT = now; if (P.fTok < 1) return; P.fTok -= 1; }
       if (Math.hypot(o.x - P.x, o.z - P.z) > 1.6 || o.y - P.y < 0.3 || o.y - P.y > 2.2) o = muzzleOf(P);
       shoot(P, dir.normalize(), o, from); break;
     }
@@ -843,7 +849,7 @@ function clientMsg(from, m) {
     case 'f': {
       if (m.id === S.myId) return; const P = byId(m.id);
       const o = new THREE.Vector3(m.o[0], m.o[1], m.o[2]), d = new THREE.Vector3(m.d[0], m.d[1], m.d[2]);
-      paint.fire(o, d, TEAM[P ? P.team : 'red'], m.id, false); sfx.shot(camera.position.distanceTo(o)); break;
+      paint.fire(o, d, TEAM[P ? P.team : 'red'], m.id, false, (GUNS[P?.gk] || GUNS.std).speed); sfx.shot(camera.position.distanceTo(o)); break;
     }
     case 'rs': if (typeof m.id === 'string') respawnLocal(byId(m.id), +m.x || 0, +m.z || 0, +m.yaw || 0, m.l | 0); break;
     case 'out': if (m.sc && S.gm === 'rush') S.scores = m.sc; outLocal(byId(m.id), byId(m.by), m.p ? new THREE.Vector3(m.p[0], m.p[1], m.p[2]) : null, m.w ? 'g' : ''); break;
@@ -874,7 +880,7 @@ function applyRoster(m) {
     if (!P) { P = makePlayer(e.id, e.name, e.team, !!e.bot); P.seed = e.seed; S.players.push(P); fresh = true; }
     P.lv = Math.max(1, Math.min(99, e.lv | 0));
     if (e.id === S.myId) S.me = P;
-    P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
+    P.name = e.name; P.outfit = P === S.me ? { ...wallet.eq } : decode(e.o); P.gk = P === S.me ? settings.gk : gunKind(e.gk); if (P.team !== e.team) { P.team = e.team; if (P === S.me) vm.setTeam(TEAM[P.team], P.outfit.gun); }
     if (S.mode !== 'game' || fresh) P.alive = !!e.alive; // someone who joins halfway starts out waiting, not tagged
   }
   S.fill = !!m.fill; if (m.sc) S.scores = m.sc; S.gm = GMS.includes(m.gm) ? m.gm : 'elim'; S.hostField = LAYOUTS[m.fp] ? m.fp : 'mix'; S.size = [3, 4, 5].includes(m.ts) ? m.ts : 5; S.len = LENS[m.ln] ? m.ln : 'normal'; renderModes();
@@ -1230,7 +1236,7 @@ $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toU
 $('soloBtn').onclick = () => {
   sfx.unlock(); goFullscreen();
   S.online = false; S.host = true; S.myId = 'h'; S.players = []; S.fill = true; S.gm = settings.gm; S.size = settings.size; S.len = settings.len;
-  S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.players.push(S.me);
+  S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.me.gk = settings.gk; S.players.push(S.me);
   hostRoster(); enterGame(); lockPointer(); startMatch();
 };
 $('hostBtn').onclick = async () => {
@@ -1240,7 +1246,7 @@ $('hostBtn').onclick = async () => {
   try {
     await net.host();
     S.online = true; S.host = true; S.myId = 'h'; S.players = []; S.fill = true; S.gm = settings.gm; S.size = settings.size; S.len = settings.len;
-    S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.players.push(S.me);
+    S.me = makePlayer('h', myName(), 'blue', false); S.me.outfit = { ...wallet.eq }; S.me.gk = settings.gk; S.players.push(S.me);
     showLobby(); $('toast').classList.remove('show');
   } catch (e) { toast(e.message); net.close(); S.net = null; }
   $('hostBtn').disabled = false;
@@ -1291,7 +1297,7 @@ $('joinBtn').onclick = async () => {
   sfx.unlock(); goFullscreen();
   const net = setupNet(); if (!net.available()) { toast('Online play could not load. Check your connection.'); S.net = null; return; }
   $('joinBtn').disabled = true; toast('Joining ' + code.toUpperCase() + '...');
-  try { S.online = true; S.host = false; S.players = []; await net.join(code); net.toHost({ t: 'hello', name: myName(), o: encode(wallet.eq), lv: myLevel() }); }
+  try { S.online = true; S.host = false; S.players = []; await net.join(code); net.toHost({ t: 'hello', name: myName(), o: encode(wallet.eq), lv: myLevel(), gk: settings.gk }); }
   catch (e) { toast(e.message); net.close(); S.net = null; S.online = false; S.host = true; }
   $('joinBtn').disabled = false;
 };
@@ -1328,6 +1334,10 @@ function closeShop() {
 }
 function renderShop() {
   for (const b of $('shopTabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.s === shop.slot);
+  // the Marker tab also picks the marker type (free, any time): how it fires, not just how it looks
+  $('kindRow').classList.toggle('hidden', shop.slot !== 'gun');
+  for (const b of $('gunKind').querySelectorAll('button')) b.classList.toggle('on', b.dataset.k === settings.gk);
+  $('kindNote').innerHTML = '<b>' + GUNS[settings.gk].name + ':</b> ' + GUNS[settings.gk].text;
   for (const b of $('shopTeam').querySelectorAll('button')) b.classList.toggle('on', b.dataset.t === shop.team);
   const grid = $('shopGrid'); grid.innerHTML = '';
   for (const it of ITEMS[shop.slot]) {
@@ -1362,6 +1372,11 @@ for (const b of $('shopTabs').querySelectorAll('button')) b.onclick = () => {
   renderShop();
 };
 for (const b of $('shopTeam').querySelectorAll('button')) b.onclick = () => { shop.team = b.dataset.t; renderShop(); };
+for (const b of $('gunKind').querySelectorAll('button')) b.onclick = () => {
+  if (b.dataset.k === settings.gk) return;
+  settings.gk = gunKind(b.dataset.k); try { localStorage.setItem('pp_gun', settings.gk); } catch (e) { /* private mode */ }
+  vm.setKind(settings.gk); if (S.me) S.me.gk = settings.gk; sfx.beep(false); renderShop();
+};
 $('shopAct').onclick = () => {
   const it = itemOf(shop.slot, shop.sel);
   if (wallet.owns(shop.slot, it.id)) { wallet.equip(shop.slot, it.id); sfx.beep(false); }
@@ -1380,10 +1395,10 @@ addEventListener('pointercancel', () => { shop.drag = null; });
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); else if (e.code === 'Escape' && carOpen) closeCareer(); else if (e.code === 'Escape' && qrOpen) closeQr(); });
 function updateShop(dt) {
   if (!shop.open) return;
-  const fit = previewFit(), key = encode(fit) + shop.team;
+  const fit = previewFit(), key = encode(fit) + shop.team + settings.gk;
   if (key !== shop.key) { // dress the preview in what is picked
     shop.avatar?.dispose(); shop.key = key;
-    shop.avatar = new Avatar({ name: '', team: TEAM[shop.team], seed: 7, outfit: fit }, settings.quality);
+    shop.avatar = new Avatar({ name: '', team: TEAM[shop.team], seed: 7, outfit: { ...fit, gk: settings.gk } }, settings.quality);
     scene.add(shop.avatar.group);
   }
   shop.t += dt;
@@ -1486,7 +1501,7 @@ document.addEventListener('pointerlockchange', () => { if (document.pointerLockE
 const touch = { stick: null, sx: 0, sy: 0, mx: 0, my: 0, look: null, lx: 0, ly: 0, fire: null, jet: null };
 const stickEl = $('stick'), knob = $('knob');
 // zoomed in, the view narrows, so turning slows to match; the Zoomed look setting scales that up or down
-const zoomK = () => (1 + (settings.zsens - 1) * view.zoom) / (1 + 0.45 * view.zoom), invK = () => (settings.invert ? -1 : 1);
+const zoomK = () => (1 + (settings.zsens - 1) * view.zoom) / (1 + zoomDepth() * view.zoom), invK = () => (settings.invert ? -1 : 1);
 function touchLook(dx, dy) { // small moves stay precise, quick swipes turn further
   const sp = Math.hypot(dx, dy), accel = 1 + Math.min(sp, 40) / 40 * 0.7;
   const k = 0.0042 * settings.sens * (S.assist || 1) * accel * zoomK();

@@ -87,7 +87,9 @@ function capsule(a, b, r, seg) {
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // marker parts in their own space: barrel along +z, origin at the top of the grip
-function markerParts(B, M, team, seg, gun = 'team') {
+const BARREL = { std: [0.32, 1, 1], rapid: [0.22, 1.12, 1.15], long: [0.5, 0.9, 0.88] }; // barrel length, its thickness, hopper size
+function markerParts(B, M, team, seg, gun = 'team', kind = 'std') {
+  const [bl, bt, hs] = BARREL[kind] || BARREL.std;
   const S = (n) => Math.max(12, Math.round(n * seg)), look = MARKER_LOOKS[gun] || MARKER_LOOKS.team;
   const th = (() => { const h = {}; new THREE.Color(team.color).getHSL(h); return h.h; })();
   // each part's color from the marker's look; a fixed hue (gold) keeps its real color instead of the team shade
@@ -96,9 +98,10 @@ function markerParts(B, M, team, seg, gun = 'team') {
   const [bc, braw] = gun === 'team' ? [team.color, false] : col(look.body), [rc, rraw] = col(look.barrel), [tc, traw] = col(look.tank);
   B.add(body, bc, new THREE.Matrix4().multiplyMatrices(M, T(0, 0.02, 0.06)), braw);
   B.add(new THREE.CapsuleGeometry(0.016, 0.07, 4, S(16)), 0x1b1c1e, new THREE.Matrix4().multiplyMatrices(M, T(0, -0.045, -0.01, -0.3)));
-  B.add(new THREE.CylinderGeometry(0.0125, 0.0125, 0.32, S(24)).rotateX(Math.PI / 2), gun === 'team' ? 0x16181b : rc, new THREE.Matrix4().multiplyMatrices(M, T(0, 0.025, 0.33)), rraw);
+  B.add(new THREE.CylinderGeometry(0.0125 * bt, 0.0125 * bt, bl, S(24)).rotateX(Math.PI / 2), gun === 'team' ? 0x16181b : rc, new THREE.Matrix4().multiplyMatrices(M, T(0, 0.025, 0.17 + bl / 2)), rraw);
   B.add(new THREE.CylinderGeometry(0.014, 0.014, 0.04, S(20)), 0x16181b, new THREE.Matrix4().multiplyMatrices(M, T(0, 0.06, 0.04)));
-  B.add(new THREE.SphereGeometry(1, S(32), S(20)), 0x3a4148, new THREE.Matrix4().multiplyMatrices(M, T(0, 0.13, 0.035, 0, 0, 0, 0.058, 0.062, 0.1)));
+  if (kind === 'rapid') B.add(new THREE.CylinderGeometry(0.019, 0.019, 0.15, S(24)).rotateX(Math.PI / 2), bc, new THREE.Matrix4().multiplyMatrices(M, T(0, 0.025, 0.25)), braw); // the vented shroud
+  B.add(new THREE.SphereGeometry(1, S(32), S(20)), 0x3a4148, new THREE.Matrix4().multiplyMatrices(M, T(0, 0.13 + (hs - 1) * 0.05, 0.035, 0, 0, 0, 0.058 * hs, 0.062 * hs, 0.1 * hs)));
   B.add(new THREE.CapsuleGeometry(0.032, 0.15, 6, S(24)).rotateX(Math.PI / 2), gun === 'team' ? 0x2b2e33 : tc, new THREE.Matrix4().multiplyMatrices(M, T(0, -0.085, -0.15)), traw);
 }
 
@@ -221,7 +224,7 @@ const PANTS = [0x1f2226, 0x2a2e34, 0x34383d, 0x26303a, 0x33352f];
 export class Avatar {
   constructor(opts, quality = 'high') {
     const { name, team, seed = 1 } = opts, fit = { ...DEFAULT, ...(opts.outfit || {}) };
-    this.team = team; this.name = name; this.fit = fit; this.outfitKey = encode(fit); this.jetStyle = fit.jet;
+    this.team = team; this.name = name; this.fit = fit; this.outfitKey = encode(fit) + '/' + (fit.gk || 'std'); this.jetStyle = fit.jet;
     const seg = quality === 'high' ? 1 : quality === 'medium' ? 0.62 : 0.45, S = (n) => Math.max(10, Math.round(n * seg));
     const pick = (arr, k) => arr[(seed * 7 + k * 13) % arr.length];
     const skin = pick(SKINS, 1), wrap = pick(WRAPS, 2), pants = pick(PANTS, 3), maskC = seed % 2 ? 0x1a1c1f : 0xf1f2f4;
@@ -275,11 +278,11 @@ export class Avatar {
       if (!handsUp) {
         arm(v3(0.19, 0.45, 0), v3(0.21, 0.27, 0.05), v3(0.06, 0.29, 0.25));
         arm(v3(-0.19, 0.45, 0), v3(-0.17, 0.29, 0.19), v3(-0.0, 0.34, 0.42));
-        markerParts(SH, T(0.045, 0.31, 0.27), team, seg, fit.gun);
+        markerParts(SH, T(0.045, 0.31, 0.27), team, seg, fit.gun, fit.gk);
       } else {
         arm(v3(0.19, 0.45, 0), v3(0.25, 0.72, 0.03), v3(0.23, 0.98, 0.05));
         arm(v3(-0.19, 0.45, 0), v3(-0.23, 0.21, 0.03), v3(-0.21, -0.01, 0.06));
-        markerParts(SH, T(0.23, 1.02, 0.05, -Math.PI / 2), team, seg, fit.gun);
+        markerParts(SH, T(0.23, 1.02, 0.05, -Math.PI / 2), team, seg, fit.gun, fit.gk);
       }
       return { main: B.build(), shiny: SH.build(), lens: L.build(), plastic: PL.build() };
     };

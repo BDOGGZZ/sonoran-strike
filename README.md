@@ -34,6 +34,16 @@ There are four bunker layouts. Pick one with **Field** on the menu, or leave it 
 
 The field's name shows at the start of each match. Online, the host's field is the one everybody plays, including anyone who joins halfway through. The host can change it from the lobby by tapping the Field button next to Invite, and friends see the choice there before the match starts.
 
+## Markers
+
+Pick your marker type on the **Marker** tab of **Outfits**. It's free and you can switch any time between matches:
+
+* **Standard:** steady fire and good aim at any range.
+* **Rapid:** sprays paint about 60 percent faster, with a wider spread and a slower ball. Best up close. It has a short barrel with a chunky vented shroud and a bigger hopper.
+* **Long barrel:** about three shots a second, but very precise when you hold still, with faster, flatter balls and a deeper zoom. It has a long slim barrel with a sight rail.
+
+Everyone sees the marker you carry, online too, and bots carry a mix. The host checks that nobody fires faster than their marker allows.
+
 ## Outfits and coins
 
 You earn coins by playing: 10 for every tag, 15 for each round your team wins, 5 for every round you play and 50 for winning the match (25 against Easy bots, 80 against Hard bots), plus 25 for hanging the flag in Center flag (or for being in the zone when your team fills it in Hold the zone) and a 100 coin bonus for your first match win each day. The main menu also shows three **daily challenges** (things like "Tag 2 players while flying", "Tag someone with a paint grenade" or "Win a round untouched") that pay 40 to 100 extra coins each; everyone gets the same three, and a new set starts at midnight. Playing also earns **experience**: 100 XP a tag (150 with a grenade), 60 for a round win, 200 for a match win, 150 for hanging the flag or filling the zone and 100 for each daily challenge. Your level shows next to your name on the main menu, on the end screen and in online lobbies, and every new level pays a few coins (more the higher you go). A red dot on the Outfits button means something new is in your price range. Tag players within four seconds of each other and you get a callout with a rising chime: Double tag, Triple tag, Quad tag and Unstoppable. The end of every match (and the pause menu) shows a scoreboard with everyone's tags and outs, and the player with the most tags is the MVP. Spend them in **Outfits** on the main menu: hats and helmets (a backwards cap, a party hat, a pom beanie, headphones, a spiky mohawk, a cowboy hat, a viking helmet, a top hat, an astro helmet, a halo and a crown), body styles (racing stripes, a scarf, a hoodie, a champion sash, a tactical vest, a tuxedo and robot armor), jetpack flames (blue, toxic green, purple, bubblegum pink, golden and a color cycling rainbow) and marker finishes (stealth, pearl, neon, chrome, copper and gold) that you see in your own hands every match. Your player stands on the lawn next to the menu so you can try things on and spin them around before you buy. Friends see your outfit in online games, and bots dress up too. Outfits are just for looks; they never change how you play. There are no real money purchases.

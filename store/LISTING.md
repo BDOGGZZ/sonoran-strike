@@ -41,6 +41,7 @@ PLAY YOUR WAY
 • Blue team against Red team, 3 v 3, 4 v 4 or 5 v 5, in short, normal or long matches
 • Four modes: Elimination; Center flag, where you run the flag from the middle bunker into the other team's ring; Hold the zone; and Tag rush, where you are back in seconds and the first team to the tag goal wins
 • Four fields to play on, including Sky, a skyway of floating decks you hop between with your jetpack
+• Pick your marker: Standard, Rapid or Long barrel, each with its own feel
 • Play by day, at sunset, or at night under the floodlights
 
 LOOK GOOD DOING IT

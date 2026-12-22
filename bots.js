@@ -1,6 +1,6 @@
 // Bot players: break out to a bunker, hide, peek, shoot in short bursts, and push up when it looks safe.
 import * as THREE from 'three';
-import { BALL } from './marker.js';
+import { BALL, GUNS } from './marker.js';
 import { ringOf, enemyOf } from './flag.js';
 import { NADE } from './grenade.js';
 import { inZone, ZONE } from './zone.js';
@@ -163,15 +163,17 @@ export class Bot {
   shootAt(dt, o, moving) {
     const P = this.P;
     this.fireT -= dt; if (this.fireT > 0) return;
-    if (this.burst <= 0) { this.burst = 3 + Math.floor(Math.random() * 3); this.fireT = 0.55 + Math.random() * 0.5; return; }
-    this.burst--; this.fireT = 0.15 + Math.random() * 0.09;
+    // the marker type sets the rhythm: rapid ones spray longer bursts, long barrels take a shot or two
+    const G = GUNS[P.gk] || GUNS.std, [b0, bn] = P.gk === 'rapid' ? [4, 3] : P.gk === 'long' ? [1, 2] : [3, 3];
+    if (this.burst <= 0) { this.burst = b0 + Math.floor(Math.random() * bn); this.fireT = 0.55 + Math.random() * 0.5; return; }
+    this.burst--; this.fireT = G.rate * (1.25 + Math.random() * 0.75);
     // aim with some lead and arc, plus a human-sized wobble
-    const from = tmpA.set(P.x, eyeY(P) - 0.12, P.z), d = Math.hypot(o.x - P.x, o.z - P.z), t = d / BALL.speed;
+    const from = tmpA.set(P.x, eyeY(P) - 0.12, P.z), d = Math.hypot(o.x - P.x, o.z - P.z), t = d / G.speed;
     const lead = 0.3 + 0.4 * Math.random();
     const aim = tmpB.set(o.x + (o.vx || 0) * t * lead, chestY(o) + (o.vy || 0) * t * lead * 0.6 + 0.5 * BALL.gravity * t * t, o.z + (o.vz || 0) * t * lead);
     const dir = aim.sub(from).normalize();
     // fair, beatable aim: wide wobble, worse on the move, while you are moving, and in the first seconds after spotting you
-    const spread = (0.025 + 0.0011 * d) * (moving ? 1.7 : 1) * (this.seeT < 1.0 ? 1.35 : 1) * ((o.speed || 0) > 1 ? 1.25 : 1) * (o.jet ? 1.25 : 1) * (P.jet ? 1.3 : 1) * (o.isBot ? 1 : 1.1) / this.skill;
+    const spread = (0.025 + 0.0011 * d) * (moving ? 1.7 : 1) * (this.seeT < 1.0 ? 1.35 : 1) * ((o.speed || 0) > 1 ? 1.25 : 1) * (o.jet ? 1.25 : 1) * (P.jet ? 1.3 : 1) * (o.isBot ? 1 : 1.1) * (P.gk === 'rapid' ? 1.75 : P.gk === 'long' ? (moving ? 1.35 : 0.8) : 1) / this.skill;
     dir.x += (Math.random() - 0.5) * 2 * spread; dir.y += (Math.random() - 0.5) * 2 * spread * 0.7; dir.z += (Math.random() - 0.5) * 2 * spread; dir.normalize();
     P.pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
     this.g.shoot(P, dir);
