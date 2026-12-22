@@ -46,7 +46,7 @@ const settings = {
   sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', look: ['day', 'sunset', 'night'].includes(localStorage.getItem('pp_look')) ? localStorage.getItem('pp_look') : localStorage.getItem('pp_sunset') === '1' ? 'sunset' : 'day', // time of day (the old sunset switch carries over)
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
-  field: ['classic', 'arena', 'lanes'].includes(localStorage.getItem('pp_fieldpick')) ? localStorage.getItem('pp_fieldpick') : 'mix', // a field you picked, or mix: they take turns
+  field: ['classic', 'arena', 'lanes', 'sky'].includes(localStorage.getItem('pp_fieldpick')) ? localStorage.getItem('pp_fieldpick') : 'mix', // a field you picked, or mix: they take turns
   size: [3, 4].includes(+localStorage.getItem('pp_size')) ? +localStorage.getItem('pp_size') : 5, // players per team (bots fill the gaps)
   len: ['short', 'long'].includes(localStorage.getItem('pp_len')) ? localStorage.getItem('pp_len') : 'normal', // match length
   gm: ['flag', 'zone', 'rush'].includes(localStorage.getItem('pp_mode')) ? localStorage.getItem('pp_mode') : 'elim', // game mode: elimination, center flag, hold the zone or tag rush
@@ -1171,7 +1171,7 @@ for (const c of document.querySelectorAll('.modeCard')) c.onclick = () => {
 };
 renderModes();
 // which field: Mix takes turns between them all; the host's pick is the one everybody plays
-const FIELDS = ['mix', 'classic', 'arena', 'lanes'], fieldName = (f) => (LAYOUTS[f] ? LAYOUTS[f].name : 'Mix');
+const FIELDS = ['mix', 'classic', 'arena', 'lanes', 'sky'], fieldName = (f) => (LAYOUTS[f] ? LAYOUTS[f].name : 'Mix');
 function renderFields() {
   for (const b of $('fieldSel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.f === settings.field);
   const f = S.online && !S.host ? S.hostField || 'mix' : settings.field, c = $('lobbyField');

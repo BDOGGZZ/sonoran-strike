@@ -414,6 +414,7 @@ body.lefty #stick { left: auto; right: max(36px, env(safe-area-inset-right)); }
 @media (max-height: 460px) { .setPanel { gap: 10px; } .setCol { gap: 7px; } .setGrid { gap: 18px; } .setHead .btn { height: 38px; } .setCol .tgl { height: 32px; } }
 /* which field: on the menu (Mix takes turns), and a chip the host taps through in the lobby */
 .seg.seg4 { grid-template-columns: repeat(4, 1fr); }
+.seg.seg5 { grid-template-columns: repeat(5, 1fr); } .seg.seg5 button { padding-left: 4px; padding-right: 4px; }
 .fieldChip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; width: 96px; height: 46px; padding: 0 10px; line-height: 1.1; }
 .fieldChip span { font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(255,255,255,0.55); }
 .fieldChip b { font-size: 15px; font-weight: 800; }

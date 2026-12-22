@@ -37,16 +37,16 @@ Paintball Park is a fast, clean team shooter where one hit and you're out. Duck 
 
 PLAY YOUR WAY
 • Play against bots any time, even offline, on Easy, Normal or Hard
-• Host an online game and send friends an invite link, or share the four letter room code
+• Host an online game and send friends an invite link, show them a QR code, or share the four letter room code
 • Blue team against Red team, 3 v 3, 4 v 4 or 5 v 5, in short, normal or long matches
 • Four modes: Elimination; Center flag, where you run the flag from the middle bunker into the other team's ring; Hold the zone; and Tag rush, where you are back in seconds and the first team to the tag goal wins
-• Three fields to play on, each with its own layout of bunkers
+• Four fields to play on, including Sky, a skyway of floating decks you hop between with your jetpack
 • Play by day, at sunset, or at night under the floodlights
 
 LOOK GOOD DOING IT
 • Earn coins for every tag, round and match you win, plus a daily first win bonus
 • Three new daily challenges every day pay extra coins
-• Level up as you play, and track your wins, tags and best matches on your Career screen
+• Level up as you play, track your wins, tags and best matches on your Career screen, and earn 21 awards that pay coins
 • Spend them on hats and helmets, body styles, jetpack flames and marker finishes
 • Your friends see your outfit in online games
 • Outfits are only for looks. They never change how you play.

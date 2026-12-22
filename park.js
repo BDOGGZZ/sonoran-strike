@@ -52,7 +52,36 @@ export const LAYOUTS = {
     ['can', 12.5, 0.8, 0, 'yellow'],
     ['brick', -2.8, 20.6, 0, 'yellow'], ['brick', 2.8, 20.6, 0, 'yellow'],
   ], zone: [['can', 3.0, -0.5, 0, 'teal']] },
+  // sky: light cover on the grass and a skyway of floating decks from each base to a big deck over the middle,
+  // so the fight goes up: hop deck to deck (standing on one fills the jetpack) or stay low and pick fliers off
+  sky: { name: 'Sky', half: [
+    ['cake', 0, 0, 0, 'teal', true],
+    ['brick', -2.8, 21.0, 0, 'yellow'], ['brick', 2.8, 21.0, 0, 'yellow'],
+    ['can', -11.8, 20.6, 0, 'black'], ['can', 10.8, 17.2, 0, 'white'],
+    ['pin', -4.0, 13.4, 0, 'white'], ['pin', 3.6, 16.0, 0, 'black'],
+    ['dorito', 5.6, 9.6, 0.2, 'yellow'], ['brick', -5.6, 3.2, 0.4, 'white'],
+    ['tomb', -12.8, 5.2, 0.2, 'black'], ['can', 13.2, 1.8, 0, 'yellow'],
+  ], zone: [['brick', 3.3, 0, 0, 'white']], sky: [
+    // [type, x, z, bottom, radius, color, single]
+    ['deck', 0, 0, 5.0, 3.0, 'teal', true],
+    ['mini', 0, 1.55, 5.9, 0.45, 'yellow'],
+    ['deck', -8.6, 17.6, 2.3, 1.8, 'white'],
+    ['deck', 9.4, 12.4, 3.0, 2.0, 'yellow'],
+    ['deck', -12.2, 9.8, 3.7, 2.1, 'teal'], ['mini', -11.6, 8.5, 4.6, 0.45, 'white'],
+    ['deck', 7.0, 5.2, 4.3, 1.8, 'white'],
+    ['can', -4.6, 8.8, 3.1, 0.55, 'black'], ['can', 1.6, 12.6, 2.5, 0.55, 'black'], ['can', 13.6, 5.6, 4.5, 0.55, 'white'],
+  ] },
 };
+// the floating bunkers over every other field: [type, x, z, bottom, radius, color, single], one half, mirrored
+const SKY_BASE = [
+  ['deck', 0, 0, 4.6, 2.6, 'teal', true],
+  ['mini', 0, 1.35, 5.5, 0.45, 'yellow'], // cover on top of the center deck, one for each side
+  ['deck', -10, 9, 3.8, 2.0, 'white'],
+  ['deck', 11.5, 14.5, 3.2, 1.7, 'yellow'],
+  ['can', -5.5, 4.5, 2.9, 0.55, 'black'],
+  ['can', 6.5, 10, 3.4, 0.55, 'white'],
+  ['can', 1.5, 17, 2.7, 0.55, 'black'],
+];
 export const FIELD = { hx: 17, hz: 26 }; // half size of the playing field inside the net (meters)
 export const TEAM = {
   blue: { name: 'Blue', color: 0x2f7cf6, css: '#2f7cf6', paint: 0xffd21f, paintCss: '#ffd21f' },
@@ -127,7 +156,7 @@ export class Park {
     const groups = new Map();
     this.scene.updateMatrixWorld(true);
     for (const o of this.scene.children) {
-      if (!o.isMesh || o.isInstancedMesh || o.children.length || o === this.ground || o === this.sky) continue;
+      if (!o.isMesh || o.isInstancedMesh || o.children.length || o === this.ground || o === this.sky || (this.skyObjs || []).includes(o)) continue;
       const m = o.material; if (Array.isArray(m) || !m.isMeshStandardMaterial || !m.depthWrite || m.userData.objectSpace) continue;
       const g = o.geometry, tris = (g.index ? g.index.count : g.attributes.position.count) / 3; if (tris > 4000) continue; // (face groups don't matter: one material draws the whole thing)
       const key = [m.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!g.index, Object.keys(g.attributes).sort().join()].join('|');
@@ -416,6 +445,7 @@ export class Park {
   setLayout(name, zone = false) {
     if (!LAYOUTS[name]) name = 'classic';
     const key = name + (zone ? '+zone' : ''); if (this.layout === key) return false;
+    this.layoutName = name; if (this.sk) this.setSky(LAYOUTS[name].sky || SKY_BASE);
     for (const m of this.bunkers) { this.scene.remove(m); if (m.userData.own) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); }
     const gone = new Set(this.bunkerHits);
     for (let i = this.hitMeshes.length - 1; i >= 0; i--) if (gone.has(this.hitMeshes[i])) { if (this.hitMeshes[i].userData.own) this.hitMeshes[i].geometry.dispose(); this.hitMeshes.splice(i, 1); }
@@ -452,22 +482,26 @@ export class Park {
     // undersides you look up at read as their own color in the shade rather than the green bounced off the lawn
     for (const k of ['teal', 'white', 'yellow', 'black']) mats[k] = this.seams(new THREE.MeshStandardMaterial({ color: cols[k], roughness: k === 'black' ? 0.45 : 0.52, metalness: 0, envMapIntensity: 0.9, emissive: cols[k], emissiveIntensity: k === 'black' ? 0.05 : 0.13 }), stripeOf[k], 0);
     const deck = {}, deckH = {}; // puffy floating decks (a few sizes), thick enough that the printed stripes sit on the rim
-    const deckGeo = (r) => deck[r] || (deck[r] = roundedLathe(r, 0.9, 0.34, S(80)));
-    const deckHit = (r) => deckH[r] || (deckH[r] = roundedLathe(r, 0.9, 0.34, 24));
-    const mini = roundedLathe(0.45, 1.0, 0.14, S(56)), miniH = roundedLathe(0.45, 1.0, 0.14, 18);
-    // [type, x, z, bottom, radius, color, single]; one half of the field, mirrored through the middle like the ground bunkers
-    const half = [
-      ['deck', 0, 0, 4.6, 2.6, 'teal', true],
-      ['mini', 0, 1.35, 5.5, 0.45, 'yellow'], // cover on top of the center deck, one for each side
-      ['deck', -10, 9, 3.8, 2.0, 'white'],
-      ['deck', 11.5, 14.5, 3.2, 1.7, 'yellow'],
-      ['can', -5.5, 4.5, 2.9, 0.55, 'black'],
-      ['can', 6.5, 10, 3.4, 0.55, 'white'],
-      ['can', 1.5, 17, 2.7, 0.55, 'black'],
-    ];
-    const list = [];
+    this.sk = {
+      mats, deck: (r) => deck[r] || (deck[r] = roundedLathe(r, 0.9, 0.34, S(80))), deckHit: (r) => deckH[r] || (deckH[r] = roundedLathe(r, 0.9, 0.34, 24)),
+      mini: roundedLathe(0.45, 1.0, 0.14, S(56)), miniH: roundedLathe(0.45, 1.0, 0.14, 18),
+      ropeMat: new THREE.MeshStandardMaterial({ color: 0x24282c, roughness: 0.8 }),
+      lineMat: new THREE.LineBasicMaterial({ color: 0x1c2024, transparent: true, depthWrite: false }),
+    };
+    this.skyObjs = []; this.skyHits = new Set(); this.skyList = null;
+    this.setSky(LAYOUTS[this.layoutName] && LAYOUTS[this.layoutName].sky || SKY_BASE);
+  }
+  // put up a field's floating bunkers (the old set comes down first, with its colliders and paint targets)
+  setSky(half) {
+    if (this.skyList === half) return; this.skyList = half;
+    for (const o of this.skyObjs) { this.scene.remove(o); if (o.userData.own) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }
+    this.skyObjs = [];
+    for (let i = this.hitMeshes.length - 1; i >= 0; i--) if (this.skyHits.has(this.hitMeshes[i])) this.hitMeshes.splice(i, 1);
+    this.skyHits.clear();
+    for (let i = this.colliders.length - 1; i >= 0; i--) if (this.colliders[i].sky) this.colliders.splice(i, 1);
+    const { mats, ropeMat, lineMat } = this.sk, list = [];
     for (const [type, x, z, y0, r, col, single] of half) { list.push([type, x, z, y0, r, col]); if (!single) list.push([type, -x, -z, y0, r, col]); }
-    const ropes = [], pegs = [], line = [], ropeMat = new THREE.MeshStandardMaterial({ color: 0x24282c, roughness: 0.8 });
+    const ropes = [], pegs = [], line = [], groups = new Map();
     const tether = (ax, ay, az, bx, bz) => { // a thin rope from under the inflatable down to a stake in the grass
       const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, 0.04, bz), d = new THREE.Vector3().subVectors(a, b), len = d.length();
       const g = new THREE.CylinderGeometry(0.011, 0.011, len, 8, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
@@ -475,19 +509,24 @@ export class Park {
       pegs.push(new THREE.CylinderGeometry(0.035, 0.05, 0.08, 12).translate(bx, 0.04, bz)); line.push(a, b); // the stake is tiny: a few faces is plenty
     };
     for (const [type, x, z, y0, r, col] of list) {
-      const geo = type === 'deck' ? deckGeo(r) : type === 'mini' ? mini : this.G.can, hit = type === 'deck' ? deckHit(r) : type === 'mini' ? miniH : this.H.can;
+      const geo = type === 'deck' ? this.sk.deck(r) : type === 'mini' ? this.sk.mini : this.G.can, hit = type === 'deck' ? this.sk.deckHit(r) : type === 'mini' ? this.sk.miniH : this.H.can;
       const h = type === 'deck' ? 0.9 : type === 'mini' ? 1.0 : 1.5;
-      const m = new THREE.Mesh(geo, mats[col]); m.position.set(x, y0, z); m.castShadow = m.receiveShadow = true; this.scene.add(m);
-      const hm = new THREE.Mesh(hit); hm.position.copy(m.position); hm.updateMatrixWorld(true); this.hitMeshes.push(hm);
+      const k = geo.uuid + '|' + col; if (!groups.has(k)) groups.set(k, { geo, mat: mats[col], at: [] }); groups.get(k).at.push([x, y0, z]);
+      const hm = new THREE.Mesh(hit); hm.position.set(x, y0, z); hm.updateMatrixWorld(true); this.hitMeshes.push(hm); this.skyHits.add(hm);
       this.colliders.push({ kind: 'c', x, z, r, y0, h: y0 + h, sky: true });
       if (type === 'deck') { for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.5 + x * 0.1; tether(x + Math.cos(a) * r * 0.62, y0 + 0.05, z + Math.sin(a) * r * 0.62, x + Math.cos(a) * (r + 1.1), z + Math.sin(a) * (r + 1.1)); } }
       else if (type === 'can') tether(x, y0 + 0.03, z, x + 0.35, z + 0.25);
     }
-    const rm = new THREE.Mesh(mergeGeometries(ropes), ropeMat); this.scene.add(rm);
-    const pm = new THREE.Mesh(mergeGeometries(pegs), ropeMat); this.scene.add(pm);
+    // the same shape in the same color is one instanced batch (fewer draw calls)
+    const m4 = new THREE.Matrix4();
+    for (const { geo, mat, at } of groups.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, at.length); at.forEach(([x, y, z], i) => im.setMatrixAt(i, m4.makeTranslation(x, y, z)));
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); this.skyObjs.push(im);
+    }
+    const rope = new THREE.Mesh(mergeGeometries([...ropes, ...pegs].map(g => g.index ? g.toNonIndexed() : g)), ropeMat); rope.userData.own = true; this.scene.add(rope); this.skyObjs.push(rope);
     // the same thin-line trick as the net rope: one unbroken line when the rope is thinner than a pixel
-    const ls = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(line), new THREE.LineBasicMaterial({ color: 0x1c2024, transparent: true, depthWrite: false }));
-    ls.renderOrder = 3; this.scene.add(ls);
+    const ls = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(line), lineMat); ls.userData.own = true;
+    ls.renderOrder = 3; this.scene.add(ls); this.skyObjs.push(ls);
   }
   // the snake: a long segmented air tube lying along the side line, with round ends
   addSnake(x, z, ry, mat) {
