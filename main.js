@@ -11,6 +11,7 @@ import { Puffs } from './fx.js';
 import { XP, levelOf, levelPay } from './outfits.js';
 import { AWARDS, awardValue, awardProgress, newAwards } from './awards.js';
 import { Wallet, ITEMS, PAY, DEFAULT, encode, decode, botOutfit, itemOf, dailyReady, claimDaily, hasNew, markSeen } from './outfits.js';
+import { Bursts } from './bursts.js';
 import { Account } from './account.js';
 import { Challenges } from './challenges.js';
 import { Flag, ringOf, enemyOf, RING_R } from './flag.js';
@@ -68,6 +69,7 @@ renderer.shadowMap.enabled = settings.quality !== 'low'; renderer.shadowMap.type
 renderer.autoClear = false;
 const scene = new THREE.Scene();
 const tagScene = new THREE.Scene(); // player name tags, drawn on top of the finished image but still hidden behind walls
+const bursts = new Bursts(tagScene); // tag bursts from the shop: comic words where someone gets tagged
 const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 2500); camera.rotation.order = 'YXZ';
 const park = new Park(scene, settings.quality); park.build(); park.makeEnvironment(renderer); if (settings.look !== 'day') park.setLook(settings.look);
 const paint = new Paint(scene, park);
@@ -233,7 +235,7 @@ function startRound() {
 function roundStartLocal() {
   slowStop();
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = roundTime(); S.lastCount = 4; S.otShown = false; shields.clear();
-  paint.clear(); puffs.clear(); S.spec = 0; S.firing = false; S.chain = 0; endKillCam();
+  paint.clear(); puffs.clear(); bursts.clear(); S.spec = 0; S.firing = false; S.chain = 0; endKillCam();
   if (S.round <= 1) S.matchCoins = S.matchXp = 0; S.inRound = !!S.me; // coins only for rounds you were in from the start
   if (S.round <= 1) { requestAnimationFrame(showTips); if (!S.online && tipsWanted()) S.phaseT = 5; } else hideTips(); // first matches: a longer countdown to read the controls
   if (S.round <= 1) { S.statsDone = false; S.playT = 0; for (const p of S.players) { p.tags = p.outs = 0; p.outR = 0; } }
@@ -440,7 +442,7 @@ function startPractice() {
   S.scores = { blue: 0, red: 0 }; S.round = 1; S.ended = false;
   setField(LAYOUTS[settings.field] ? settings.field : 'classic'); placeTeams();
   S.phase = 'countdown'; S.phaseT = 3.2; S.time = PRAC.time; S.lastCount = 4; shields.clear();
-  paint.clear(); puffs.clear(); clearNades(); S.spec = 0; S.firing = false; S.chain = 0; endKillCam(); hideTips();
+  paint.clear(); puffs.clear(); bursts.clear(); clearNades(); S.spec = 0; S.firing = false; S.chain = 0; endKillCam(); hideTips();
   S.matchCoins = S.matchXp = 0; S.inRound = false; S.statsDone = true; S.playT = 0;
   const P = S.me; P.alive = true; P.backT = null; P.shieldT = 0; P.nades = NADE.perRound; P.tags = P.outs = 0; P.crouch = false; ensureAvatar(P);
   updateNadeHud(); $('crouchBtn').classList.remove('on'); S.aiming = false; $('aimBtn').classList.remove('on');
@@ -642,10 +644,11 @@ function outLocal(P, K, point, how = '') {
   if (S.paused) renderBoard($('pauseBoard'));
   const col = K ? TEAM[K.team].paint : 0xffffff;
   if (point) paint.burst(point, new THREE.Vector3(0, 1, 0), new THREE.Color(col), 10);
+  const popped = K && K !== P && K.team !== P.team && point && K.outfit ? bursts.pop(K.outfit.pop, point, TEAM[K.team].paintCss, camera) : null; // the tagger's burst, for everyone to see
   if (P.avatar) { P.avatar.setOut(true); if (point) P.avatar.addSplat(point, col, paint.splatMat); }
   addFeed(K, P);
   if (P === S.me) { S.chain = 0; startKillCam(K, how); updateNadeHud(); sfx.tagged(); buzz([70, 50, 110]); banner(S.gm === 'rush' ? 'Tagged!' : "You're out", S.gm === 'rush' ? 1.3 : 2.2); gogglesSplat(K ? TEAM[K.team].paintCss : '#ffffff'); S.aiming = false; $('aimBtn').classList.remove('on'); S.firing = false; $('fireBtn').classList.remove('down'); flashTag(col); }
-  else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (S.gm === 'rush') ch.event('rushTag'); if (how === 'g') { ch.event('nadeTag'); wallet.addStat('g'); } if (!K.grounded && K.y > 0.5) { ch.event('airTag'); wallet.addStat('a'); } if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); chainTag(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point) comicPop(point, K.team); }
+  else if (K && K === S.me) { earn(PAY.tag); gainXp(XP.tag + (how === 'g' ? XP.nade : 0)); ch.event('tag'); if (S.gm === 'rush') ch.event('rushTag'); if (how === 'g') { ch.event('nadeTag'); wallet.addStat('g'); } if (!K.grounded && K.y > 0.5) { ch.event('airTag'); wallet.addStat('a'); } if (K.crouch) ch.event('crouchTag'); sfx.hitConfirm(); buzz(28); chainTag(); $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 300); if (point && !popped) comicPop(point, K.team); }
   else if (point) sfx.splat(camera.position.distanceTo(point));
   updateHud(true);
 }
@@ -1115,7 +1118,7 @@ function leaveToMenu() {
   if (S.net) { const n = S.net; S.net = null; n.onClosed = n.onLeave = n.onMessage = n.onJoin = null; n.close(); } // quiet close: we chose to leave
   for (const p of S.players) p.avatar?.dispose();
   S.players = []; S.me = null; S.online = false; S.host = true; S.mode = 'menu'; S.phase = 'idle'; S.paused = false; S.pending = null; S.firing = false; targets.stop(); S.prac = null;
-  paint.clear(); puffs.clear(); clearNades(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges(); flag.setShown(false); zone.setShown(false); renderModes();
+  paint.clear(); puffs.clear(); bursts.clear(); clearNades(); document.exitPointerLock?.(); $('hud').classList.add('hidden'); $('sub').textContent = ''; setSpec(''); show('menu'); renderChallenges(); flag.setShown(false); zone.setShown(false); renderModes();
 }
 function pause() { if (S.mode !== 'game' || S.ended) return; S.paused = true; S.firing = false; toggleTalk(false);
   $('pauseTitle').textContent = S.online ? 'Scores' : 'Paused'; $('resumeBtn').textContent = S.online ? 'Back to the game' : 'Resume'; // online the match keeps going
@@ -1465,7 +1468,7 @@ function openShop() {
   markSeen(wallet.w); show('shop'); renderShop();
 }
 function closeShop() {
-  shop.open = false; shop.avatar?.dispose(); shop.avatar = null; shop.key = ''; puffs.clear();
+  shop.open = false; shop.avatar?.dispose(); shop.avatar = null; shop.key = ''; puffs.clear(); bursts.clear();
   camera.clearViewOffset(); applyFov(); show('menu');
 }
 function renderShop() {
@@ -1531,7 +1534,8 @@ addEventListener('pointercancel', () => { shop.drag = null; });
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && layOpen) closeLayout(); else if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); else if (e.code === 'Escape' && carOpen) closeCareer(); else if (e.code === 'Escape' && qrOpen) closeQr(); });
 function updateShop(dt) {
   if (!shop.open) return;
-  const fit = previewFit(), key = encode(fit) + shop.team + settings.gk;
+  const fit = previewFit(), key = encode({ ...fit, pop: 'none' }) + shop.team + settings.gk; // a burst does not change the player
+  if (shop.slot === 'pop' && shop.popSel !== shop.sel) { shop.popSel = shop.sel; shop.popT = 0.12; bursts.clear(); } // a new pick shows right away
   if (key !== shop.key) { // dress the preview in what is picked
     shop.avatar?.dispose(); shop.key = key;
     shop.avatar = new Avatar({ name: '', team: TEAM[shop.team], seed: 7, outfit: { ...fit, gk: settings.gk } }, settings.quality);
@@ -1549,11 +1553,16 @@ function updateShop(dt) {
   }
   shop.hover = (shop.hover || 0) + ((fly ? 0.55 + Math.sin(shop.t * 2.2) * 0.06 : 0) - (shop.hover || 0)) * Math.min(1, dt * 4);
   A.update(dt, { x: shop.at.x, y: shop.hover, z: shop.at.z, yaw: shop.at.yaw + shop.spin, pitch: 0, crouch: false, speed: 0, air: shop.hover > 0.08, jet: fly });
+  if (shop.slot === 'pop' && (shop.popT -= dt) <= 0) { // the burst pops beside the player's head, again and again
+    shop.popT = 1.5; burstAt.set(shop.at.x, 1.02, shop.at.z).addScaledVector(burstSide.setFromMatrixColumn(camera.matrixWorld, 0), 0.82);
+    bursts.pop(shop.sel, burstAt, TEAM[shop.team].paintCss, camera, 0.9);
+  } else if (shop.slot !== 'pop' && shop.popSel) { shop.popSel = null; bursts.clear(); }
   if (fly && A.group.visible) {
     shop.puffT = (shop.puffT || 0) - dt;
     if (shop.puffT <= 0) { shop.puffT = 1 / 14; const n = A.nozzles(nozA)[(shop.puffN = (shop.puffN || 0) + 1) & 1], r = () => (Math.random() - 0.5) * 0.6; puffs.emit(n, r(), -2.6, r(), 0.1, 0.45, puffColor(fit.jet, puffC, T)); }
   }
 }
+const burstAt = new THREE.Vector3(), burstSide = new THREE.Vector3();
 // the camera looks at the player from the front, shifted so they stand in the open space right of the panel
 function shopCamera() {
   const W = innerWidth, H = innerHeight, panel = $('shop').querySelector('.shopPanel').getBoundingClientRect();
@@ -1963,7 +1972,7 @@ let fuelShown = -1, fuelOn = false, jetLevel = -1;
 function updateJetFx(dt) {
   const P = S.me, live = S.mode === 'game' && P && P.alive;
   if (live && P.jet) { const f = fwdOf(P.yaw); puffP.set(P.x - f.x * 0.3, P.y + 0.75, P.z - f.z * 0.3); exhaust(P, dt, puffP, P.y - park.floorAt(P.x, P.z, P.y + 0.05, 0.32)); }
-  puffs.update(dt);
+  puffs.update(dt); bursts.update(dt);
   let lv = live && P.jet ? 1 : 0;
   for (const o of S.players) if (o !== P && o.jet && o.alive) lv = Math.max(lv, 0.55 * (1 - camera.position.distanceTo(tagA.set(o.rx, o.ry + 1, o.rz)) / 26));
   if (Math.abs(lv - jetLevel) > 0.02) { jetLevel = lv; sfx.jet(lv); }
@@ -2110,4 +2119,4 @@ shields.warm(true); renderer.compile(scene, camera); shields.warm(false); // the
 frame();
 requestAnimationFrame(() => $('loading').classList.add('done'));
 if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-window.__pp = { dyn, S, sfx, targets, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, ch, nades, eliminate, endRound, start: () => $('soloBtn').click() };
+window.__pp = { dyn, S, sfx, targets, bursts, tagScene, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, ch, nades, eliminate, endRound, start: () => $('soloBtn').click() };

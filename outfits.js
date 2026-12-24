@@ -6,6 +6,7 @@ export const SLOTS = [
   { key: 'body', name: 'Body' },
   { key: 'jet', name: 'Jetpack' },
   { key: 'gun', name: 'Marker' },
+  { key: 'pop', name: 'Tag burst' }, // the comic word that pops where you tag someone (bursts.js)
 ];
 export const ITEMS = {
   head: [
@@ -50,6 +51,16 @@ export const ITEMS = {
     { id: 'copper', name: 'Copper', price: 650 },
     { id: 'gold', name: 'Gold', price: 900 },
   ],
+  pop: [
+    { id: 'none', name: 'Classic', price: 0 },
+    { id: 'splat', name: 'Splat!', price: 200 },
+    { id: 'pow', name: 'Pow!', price: 250 },
+    { id: 'bam', name: 'Bam!', price: 300 },
+    { id: 'boom', name: 'Boom!', price: 400 },
+    { id: 'zap', name: 'Zap!', price: 500 },
+    { id: 'wham', name: 'Wham!', price: 650 },
+    { id: 'kapow', name: 'Gold Kapow!', price: 900 },
+  ],
 };
 // how each marker looks: for the body, barrel, air tank and the accent rings, a lightness and saturation of the
 // team's color (or of a fixed hue, for gold), and how metal and how rough the finish is: [l, s, metal, rough, hue]
@@ -62,7 +73,7 @@ export const MARKER_LOOKS = {
   copper: { body: [0.48, 0.62, 1, 0.24, 0.055], barrel: [0.08, 0.1, 0.5, 0.3], tank: [0.42, 0.58, 1, 0.26, 0.05], accent: [0.62, 0.7, 1, 0.18, 0.065] },
   gold: { body: [0.62, 0.9, 1, 0.2, 0.118], barrel: [0.08, 0.1, 0.5, 0.3], tank: [0.5, 0.85, 1, 0.24, 0.11], accent: [0.74, 0.95, 1, 0.16, 0.13] },
 };
-export const DEFAULT = { head: 'wrap', body: 'jersey', jet: 'classic', gun: 'team' };
+export const DEFAULT = { head: 'wrap', body: 'jersey', jet: 'classic', gun: 'team', pop: 'none' };
 export const START_COINS = 150;
 // coins for playing: a tag, a round your team wins, the match, and a little just for playing a round
 export const PAY = { tag: 10, round: 15, played: 5, match: 50, daily: 100, flag: 25 }; // flag: for hanging the flag in center flag; // daily: extra for your first match win each day
@@ -80,7 +91,8 @@ export function decode(s) {
 export function botOutfit(seed) {
   const mix = (k) => { let h = Math.imul(seed ^ Math.imul(k, 0x9e3779b9), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
   const pick = (slot, k) => { const list = ITEMS[slot], h = mix(k); return h % 3 === 0 ? list[0].id : list[(h >>> 4) % list.length].id; }; // about a third keep the default
-  return { head: pick('head', 1), body: pick('body', 2), jet: pick('jet', 3), gun: pick('gun', 4) };
+  const pop = mix(5) % 5 < 3 ? 'none' : ITEMS.pop[1 + (mix(6) >>> 4) % (ITEMS.pop.length - 1)].id; // most bots keep it plain, so the field is not all words
+  return { head: pick('head', 1), body: pick('body', 2), jet: pick('jet', 3), gun: pick('gun', 4), pop };
 }
 
 // first match win of the day pays a bonus; the day is kept on this device (it is only for cosmetics)
