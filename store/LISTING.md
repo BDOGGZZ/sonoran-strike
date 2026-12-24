@@ -39,7 +39,7 @@ PLAY YOUR WAY
 • Play against bots any time, even offline, on Easy, Normal or Hard
 • Host an online game and send friends an invite link, show them a QR code, or share the four letter room code
 • Blue team against Red team, 3 v 3, 4 v 4 or 5 v 5, in short, normal or long matches
-• Four modes: Elimination; Center flag, where you run the flag from the middle bunker into the other team's ring; Hold the zone; and Tag rush, where you are back in seconds and the first team to the tag goal wins
+• Five modes: Elimination; Center flag, where you run the flag from the middle bunker into the other team's ring; Hold the zone; Tag rush, where you are back in seconds and the first team to the tag goal wins; and Takeover, where everyone you tag joins your team
 • Four fields to play on, including Sky, a skyway of floating decks you hop between with your jetpack
 • Pick your marker: Standard, Rapid or Long barrel, each with its own feel
 • Warm up in Target practice: a minute against pop up targets, chasing your best score

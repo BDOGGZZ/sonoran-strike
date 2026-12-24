@@ -187,7 +187,7 @@ export class Bot {
     // keep an eye out (a few times a second, not every frame)
     this.scanT = (this.scanT || 0) - dt;
     this.underFire = Math.max(0, this.underFire - dt);
-    if (this.enemy && (!this.enemy.alive || this.enemy.shieldT > 0)) { this.enemy = null; this.scanT = 0; }
+    if (this.enemy && (!this.enemy.alive || this.enemy.shieldT > 0 || this.enemy.team === this.P.team)) { this.enemy = null; this.scanT = 0; } // takeover: a foe can switch sides
     if (this.scanT <= 0) {
       this.scanT = 0.18 + Math.random() * 0.1; const e = this.findEnemy();
       if (e !== this.enemy) {
