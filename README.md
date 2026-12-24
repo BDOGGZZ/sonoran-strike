@@ -23,6 +23,10 @@ When you get tagged, your view turns to whoever got you (zooming in a little if 
 
 Tap **Mode** on the main menu (or in the lobby when you host an online game) to see all four with a line on how each one plays, and pick one. The same screen sets the **team size** (3 v 3, 4 v 4 or 5 v 5, with bots filling any empty spots; smaller teams also run smoother on older phones) and the **match length**: Short (first to 2 rounds, or 10 tags in a two minute Tag rush), Normal (first to 3 rounds, or 15 tags in three minutes) or Long (first to 5 rounds, or 25 tags in four and a half minutes). Longer matches pay more coins for the win. The mode button shows what is picked, like "5v5, Normal". The tag (or the flag hang) that decides a round plays out in slow motion for a second, with muffled sound and the screen edges dimmed, then eases back to full speed. When the match is over, the camera swings out to the winning team's best player while the winners hop on their jetpacks and paint fireworks burst overhead in their color; then the results come up (tap, click or press a button to skip ahead).
 
+## Target practice
+
+Tap **Practice** on the main menu for a minute on your own against round paddle targets that flip up around the field. Hit as many as you can: 10 points a target, 5 more for one that slides from side to side, 5 more for one hovering up high (your jetpack helps), and 10 more for the yellow middle. The targets start close and spread further out as the minute goes on, and more of them pop up at once. You get your points, targets hit, bullseyes and accuracy at the end, your best score is kept, and a run pays a few coins (up to 20).
+
 ## Fields
 
 There are four bunker layouts. Pick one with **Field** on the menu, or leave it on **Mix** and matches take turns between them so the field stays fresh:

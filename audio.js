@@ -90,6 +90,15 @@ export class Sfx {
     this.lp.frequency.cancelScheduledValues(t); this.lp.frequency.setTargetAtTime(on ? 650 : 20000, t, on ? 0.06 : 0.18);
     if (on) { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.7); this.env(g, t, 0.04, 0.22, 0.8); o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + 0.9); }
   }
+  // target practice: a wooden knock as a target flips up, and a bell when you hit one (two notes for the middle)
+  knock(dist = 0) { if (!this.ctx) return; const t = this.ctx.currentTime, v = this.vol(dist * 0.5); this.noiseHit(t, 'bandpass', 900, 3, 0.35 * v, 0.05); this.noiseHit(t + 0.012, 'lowpass', 320, 0.8, 0.25 * v, 0.07); }
+  ding(bull) {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    for (const [f, d] of bull ? [[1319, 0], [1976, 0.08]] : [[1568, 0]]) for (const [m, pk] of [[1, 0.16], [2.76, 0.035]]) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.value = f * m;
+      this.env(g, t + d, 0.003, pk, 0.45); o.connect(g).connect(this.out); o.start(t + d); o.stop(t + d + 0.5);
+    }
+  }
   click() { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'highpass', 3000, 0.7, 0.12, 0.02); }
   startAmbience() {
     const t = this.ctx.currentTime;

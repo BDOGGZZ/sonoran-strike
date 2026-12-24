@@ -42,6 +42,7 @@ PLAY YOUR WAY
 • Four modes: Elimination; Center flag, where you run the flag from the middle bunker into the other team's ring; Hold the zone; and Tag rush, where you are back in seconds and the first team to the tag goal wins
 • Four fields to play on, including Sky, a skyway of floating decks you hop between with your jetpack
 • Pick your marker: Standard, Rapid or Long barrel, each with its own feel
+• Warm up in Target practice: a minute against pop up targets, chasing your best score
 • Play by day, at sunset, or at night under the floodlights
 
 LOOK GOOD DOING IT

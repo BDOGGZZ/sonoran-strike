@@ -252,12 +252,12 @@ export class Paint {
       const hits = this.ray.intersectObjects(this.park.hitMeshes, false);
       if (hits.length && (!best || hits[0].distance < best.dist)) {
         const h = hits[0], n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
-        best = { point: h.point, normal: n, dist: h.distance, bunker: true };
+        best = { point: h.point, normal: n, dist: h.distance, bunker: true, obj: h.object };
       }
       if (!best && b.p.y <= 0) { const t = p0.y / (p0.y - b.p.y); best = { point: p0.clone().lerp(b.p, t), normal: new THREE.Vector3(0, 1, 0), dist: len * t, ground: true }; best.point.y = 0; }
       if (best) {
         if (best.player) onEvent && onEvent('hitPlayer', b, best);
-        else { this.splat(best.point, best.normal, b.color, best.ground ? 0.34 : 0.26); this.burst(best.point, best.normal, b.color); onEvent && onEvent('splat', b, best); }
+        else { if (!(best.obj && best.obj.userData.noSplat)) this.splat(best.point, best.normal, b.color, best.ground ? 0.34 : 0.26); this.burst(best.point, best.normal, b.color); onEvent && onEvent('splat', b, best); } // a moving target paints itself
         done = true;
       }
       if (!done && (Math.abs(b.p.x) > F.hx + 1 || Math.abs(b.p.z) > F.hz + 1 || b.life > 3)) { if (b.life < 3) this.burst(b.p, seg.clone().negate().normalize(), b.color, 4); done = true; }
