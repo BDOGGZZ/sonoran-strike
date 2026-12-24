@@ -1716,7 +1716,7 @@ function padMenu(screen, dt) {
   }
   if (pad.hit(BTN.A) && padSel) { pad.eat(BTN.A); if (padSel.tagName === 'INPUT' && padSel.type !== 'checkbox') padSel.focus(); else padSel.click(); }
   else if (pad.hit(BTN.B) || (pad.hit(BTN.START) && screen.id === 'pause')) {
-    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings(); else if (screen.id === 'modes') closeModes(); else if (screen.id === 'career') closeCareer(); else if (screen.id === 'qr') closeQr();
+    if (screen.id === 'shop') closeShop(); else if (screen.id === 'pause') resume(); else if (screen.id === 'settings') closeSettings(); else if (screen.id === 'modes') closeModes(); else if (screen.id === 'career') closeCareer(); else if (screen.id === 'qr') closeQr(); else if (screen.id === 'layout') closeLayout();
   }
 }
 
