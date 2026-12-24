@@ -190,9 +190,11 @@
         <label class="slider"><span>Look speed</span><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"><em id="sensV"></em></label>
         <label class="slider"><span>Zoomed look</span><input id="zsens" type="range" min="0.4" max="1.6" step="0.05" value="1"><em id="zsensV"></em></label>
         <label class="slider"><span>Field of view</span><input id="fov" type="range" min="80" max="110" step="1" value="96"><em id="fovV"></em></label>
-        <div class="toggles"><button class="tgl" data-k="invert"><span>Invert up and down</span><i></i></button></div>
+        <div class="toggles"><button class="tgl" data-k="invert"><span class="tLong">Invert up and down</span><span class="tShort">Invert look</span><i></i></button><button class="tgl touchOnly" data-k="lefty" title="Fire on the left"><span>Left handed</span><i></i></button></div>
         <div class="touchOnly botRow"><span>Buttons</span><div class="seg" id="btnSize"><button data-s="0.86">Small</button><button data-s="1">Normal</button><button data-s="1.14">Large</button></div></div>
-        <div class="touchOnly toggles"><button class="tgl" data-k="lefty"><span>Left handed (fire on the left)</span><i></i></button></div>
+        <div class="botRow hidden" id="gyroRow"><span>Gyro aim</span><div class="seg" id="gyroSel"><button data-g="off">Off</button><button data-g="zoom">Zoomed</button><button data-g="on">Always</button></div></div>
+        <label class="slider hidden" id="gyroSpeed"><span>Gyro speed</span><input id="gsens" type="range" min="0.4" max="3" step="0.05" value="1.25"><em id="gsensV"></em></label>
+        <p class="help hidden" id="gyroNote"></p>
       </div>
       <div class="setCol">
         <h3>Graphics</h3>

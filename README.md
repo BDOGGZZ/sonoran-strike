@@ -79,13 +79,13 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 
 ## Controls
 
-**Phone:** left thumb moves (push all the way to sprint), right thumb looks. Hold the paint button to fire and slide it to aim while you shoot. Hold the flame button to fly (you can slide it to aim too). The scope button zooms, the arrows button crouches and the round button above the flame lobs your paint grenade. Turn the phone sideways.
+**Phone:** left thumb moves (push all the way to sprint), right thumb looks. Hold the paint button to fire and slide it to aim while you shoot. Hold the flame button to fly (you can slide it to aim too). The scope button zooms, the arrows button crouches and the round button above the flame lobs your paint grenade. Turn the phone sideways. You can also aim by turning the phone itself: set **Gyro aim** in **Settings** to **Always**, or to **Zoomed** so it only works while you are zoomed in. Turning left and right follows the way you turn your body, even with the phone tilted back.
 
 **Computer:** WASD to move, Shift to sprint, hold Space to fly, mouse to aim, left click to shoot, right click to zoom, C to crouch, G (or Q) for your paint grenade, Esc to pause.
 
 **Game controller** (Xbox, PlayStation and most Bluetooth pads, on a computer or an Android phone): left stick moves (push it all the way, or click it, to sprint), right stick aims, right trigger shoots, left trigger zooms, A flies, B crouches, X or RB throws the paint grenade, Y opens callouts and Start pauses. In the menus the D-pad or left stick moves a highlight between the buttons, A presses and B goes back. The controller rumbles when you get tagged.
 
-**Settings** (on the main menu and the pause screen): look speed, look speed while zoomed in, field of view, invert up and down, graphics quality, time of day (day, sunset or night), sound and vibration. On phones you can also pick small, normal or large buttons and switch to a left handed layout, with the fire button on the left and the move stick on the right.
+**Settings** (on the main menu and the pause screen): look speed, look speed while zoomed in, field of view, invert up and down, graphics quality, time of day (day, sunset or night), sound, music and vibration. On phones you can also pick small, normal or large buttons, switch to a left handed layout (with the fire button on the left and the move stick on the right) and turn on gyro aim with its own speed.
 
 ## Tech
 

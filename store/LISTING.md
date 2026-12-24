@@ -54,8 +54,10 @@ LOOK GOOD DOING IT
 
 MADE FOR PHONES
 • Simple touch controls: move with your left thumb, aim with your right
+• Optional gyro aim: turn the phone to aim, all the time or only while zoomed in
+• Game controllers work too
 • Clean comic book style graphics with smooth frame rates
-• Sound and vibration switches, three graphics levels and adjustable look speed
+• Relaxed menu music, sound and vibration switches, three graphics levels and adjustable look speed
 
 No ads. No real money purchases.
 

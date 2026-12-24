@@ -408,9 +408,10 @@ body.padNav .qBtn.padSel { outline-offset: 1px; background: rgba(255,255,255,0.9
 .setCol .slider span { width: 92px; flex: none; }
 .setCol .slider em { width: 42px; flex: none; text-align: right; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
 .setCol .toggles { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; } .setCol .toggles .tgl { padding: 0 8px 0 10px; gap: 6px; min-width: 0; } .setCol .toggles .tgl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 460px) { .setCol .toggles { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr; } .setCol .toggles .tgl { padding: 0 10px 0 12px; } }
+@media (max-width: 460px) { .setCol .toggles { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr 1fr; } .setCol .toggles .tgl { padding: 0 10px 0 12px; } }
 .setCol .help { margin: -2px 0 0; }
 body:not(.touchUI) .touchOnly { display: none !important; }
+body.touchUI .tLong, body:not(.touchUI) .tShort { display: none; }
 /* phone buttons: one group that grows or shrinks from its corner, and can move to the left side */
 #tPad { position: absolute; inset: 0; pointer-events: none; transform-origin: right bottom; transform: scale(var(--bs, 1)); }
 #tPad > * { pointer-events: auto; }

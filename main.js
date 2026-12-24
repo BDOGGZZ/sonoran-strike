@@ -41,6 +41,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoi
 const settings = {
   quality: localStorage.getItem('pp_quality') || (isTouch ? 'medium' : 'high'),
   sens: +(localStorage.getItem('pp_sens') || 1),
+  gyro: ['off', 'zoom', 'on'].includes(localStorage.getItem('pp_gyro')) ? localStorage.getItem('pp_gyro') : 'off', gsens: +(localStorage.getItem('pp_gsens') || 1.25), // aiming by turning the phone
   zsens: +(localStorage.getItem('pp_zsens') || 1), fov: +(localStorage.getItem('pp_fov') || 96), // look speed while zoomed in (times normal), and how wide you see (degrees across)
   invert: localStorage.getItem('pp_invert') === '1', lefty: localStorage.getItem('pp_lefty') === '1', bs: +(localStorage.getItem('pp_bs') || 1), // phone buttons: left handed, and their size
   sound: localStorage.getItem('pp_sound') !== '0', music: localStorage.getItem('pp_music') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', look: ['day', 'sunset', 'night'].includes(localStorage.getItem('pp_look')) ? localStorage.getItem('pp_look') : localStorage.getItem('pp_sunset') === '1' ? 'sunset' : 'day', // time of day (the old sunset switch carries over)
@@ -1217,10 +1218,14 @@ function renderSettings() {
   $('fov').value = settings.fov; $('fovV').textContent = settings.fov + '\u00b0';
   for (const b of $('btnSize').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.s === settings.bs);
   for (const b of $('lookSel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.l === settings.look);
+  for (const b of $('gyroSel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.g === settings.gyro);
+  $('gsens').value = settings.gsens; $('gsensV').textContent = settings.gsens.toFixed(2) + 'x';
+  $('gyroRow').classList.toggle('hidden', !gyro.can); $('gyroSpeed').classList.toggle('hidden', !gyro.can || settings.gyro === 'off');
+  $('gyroNote').classList.toggle('hidden', !gyro.note); $('gyroNote').textContent = gyro.note;
   renderToggles();
 }
 function applyControls() { document.body.classList.toggle('lefty', isTouch && settings.lefty); $('touch').style.setProperty('--bs', settings.bs); }
-for (const [id, key, fix] of [['sens', 'sens', 2], ['zsens', 'zsens', 2], ['fov', 'fov', 0]]) $(id).oninput = (e) => {
+for (const [id, key, fix] of [['sens', 'sens', 2], ['zsens', 'zsens', 2], ['fov', 'fov', 0], ['gsens', 'gsens', 2]]) $(id).oninput = (e) => {
   settings[key] = +(+e.target.value).toFixed(fix); localStorage.setItem('pp_' + key, settings[key]); if (key === 'fov') resize(); renderSettings();
 };
 for (const b of $('btnSize').querySelectorAll('button')) b.onclick = () => { settings.bs = +b.dataset.s; localStorage.setItem('pp_bs', settings.bs); applyControls(); renderSettings(); };
@@ -1502,6 +1507,57 @@ const touch = { stick: null, sx: 0, sy: 0, mx: 0, my: 0, look: null, lx: 0, ly: 
 const stickEl = $('stick'), knob = $('knob');
 // zoomed in, the view narrows, so turning slows to match; the Zoomed look setting scales that up or down
 const zoomK = () => (1 + (settings.zsens - 1) * view.zoom) / (1 + zoomDepth() * view.zoom), invK = () => (settings.invert ? -1 : 1);
+// ---------------- gyro aiming: turn the phone to aim, on its own or only while zoomed in ----------------
+// Turning left and right follows the real world's up (from the phone's gravity reading), so turning your body turns you
+// in the game however far back you tilt the phone; tilting up and down follows the screen. Tiny shakes are filtered out.
+const gyro = { can: isTouch && typeof DeviceMotionEvent !== 'undefined', on: false, last: 0, up: null, sign: 0, seen: false, note: '' };
+function gyroAxes() { // the screen's right and up directions in the phone's own axes, for how it is held right now
+  let a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0);
+  a = ((Math.round(a / 90) * 90) % 360 + 360) % 360;
+  return a === 90 ? [[0, -1], [1, 0]] : a === 180 ? [[-1, 0], [0, -1]] : a === 270 ? [[0, 1], [-1, 0]] : [[1, 0], [0, 1]];
+}
+function onMotion(e) {
+  const rr = e.rotationRate, now = performance.now(), dt = (now - gyro.last) / 1000; gyro.last = now;
+  if (!rr || rr.beta == null) return; gyro.seen = true;
+  const [r, u] = gyroAxes(), D = Math.PI / 180, bx = rr.beta || 0, gy = rr.gamma || 0, gz = rr.alpha || 0;
+  const wr = (bx * r[0] + gy * r[1]) * D, wu = (bx * u[0] + gy * u[1]) * D, wn = gz * D; // turning speed about the screen's right, up and facing directions
+  // which way is up, smoothed: from gravity when the phone reports it, flipped if needed so up points out of the top or the face of the screen
+  const g = e.accelerationIncludingGravity;
+  if (g && g.x != null) {
+    const gr = g.x * r[0] + g.y * r[1], gu = g.x * u[0] + g.y * u[1], gn = g.z || 0, m = Math.hypot(gr, gu, gn);
+    if (m > 4 && m < 16) {
+      gyro.sign = THREE.MathUtils.clamp(gyro.sign + (gu + gn) * 0.02, -3, 3); const sg = gyro.sign >= 0 ? 1 : -1;
+      const v = [sg * gr / m, sg * gu / m, sg * gn / m];
+      if (!gyro.up) gyro.up = v; else for (let i = 0; i < 3; i++) gyro.up[i] += (v[i] - gyro.up[i]) * 0.12;
+    }
+  }
+  if (!(dt > 0 && dt < 0.1) || !S.me || !S.me.alive || S.mode !== 'game' || S.paused || S.ended || S.cele) return;
+  if (settings.gyro === 'zoom' && !(S.aiming || view.zoom > 0.3)) return;
+  const up = gyro.up, um = up ? Math.hypot(up[1], up[2]) : 0;
+  let yaw = wu; // player space: turning about the world's up, a little relaxed so a tilted phone still turns fully
+  if (up && um > 0.2) { const w = (wu * up[1] + wn * up[2]) / um, cap = Math.hypot(wu, wn); yaw = Math.sign(w) * Math.min(Math.abs(w) * 1.41, cap); }
+  let pitch = wr;
+  const sp = Math.hypot(yaw, pitch), soft = 0.02; if (sp < soft) { yaw *= sp / soft; pitch *= sp / soft; } // about one degree a second: hand shake, not aim
+  const k = settings.gsens * zoomK();
+  S.me.yaw += yaw * dt * k; S.me.pitch = THREE.MathUtils.clamp(S.me.pitch + pitch * dt * k * invK(), -1.4, 1.4);
+}
+function setGyro() {
+  const want = gyro.can && settings.gyro !== 'off';
+  if (want && !gyro.on) { addEventListener('devicemotion', onMotion); gyro.on = true; gyro.last = performance.now(); }
+  if (!want && gyro.on) { removeEventListener('devicemotion', onMotion); gyro.on = false; gyro.up = null; }
+}
+// iPhones ask before a page can read motion; the question has to come from a tap, so it is asked when you pick gyro aim
+async function pickGyro(m) {
+  gyro.note = '';
+  if (m !== 'off' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    let res = 'granted'; try { res = await DeviceMotionEvent.requestPermission(); } catch (e) { res = 'unknown'; } // if the question fails, the check below tells whether motion comes through anyway
+    if (res === 'denied') { m = 'off'; gyro.note = 'Motion access was turned down. You can allow it in your browser settings.'; }
+  }
+  settings.gyro = m; localStorage.setItem('pp_gyro', m); setGyro(); renderSettings();
+  if (m !== 'off') setTimeout(() => { if (gyro.on && !gyro.seen) { gyro.note = 'No motion has come through yet, so gyro aim may not work here. Your browser may need motion access allowed in its settings.'; renderSettings(); } }, 1500);
+}
+for (const b of $('gyroSel').querySelectorAll('button')) b.onclick = () => pickGyro(b.dataset.g);
+setGyro();
 function touchLook(dx, dy) { // small moves stay precise, quick swipes turn further
   const sp = Math.hypot(dx, dy), accel = 1 + Math.min(sp, 40) / 40 * 0.7;
   const k = 0.0042 * settings.sens * (S.assist || 1) * accel * zoomK();
