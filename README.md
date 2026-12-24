@@ -25,7 +25,9 @@ Tap **Mode** on the main menu (or in the lobby when you host an online game) to 
 
 ## Target practice
 
-Tap **Practice** on the main menu for a minute on your own against round paddle targets that flip up around the field. Hit as many as you can: 10 points a target, 5 more for one that slides from side to side, 5 more for one hovering up high (your jetpack helps), and 10 more for the yellow middle. The targets start close and spread further out as the minute goes on, and more of them pop up at once. You get your points, targets hit, bullseyes and accuracy at the end, your best score is kept, and a run pays a few coins (up to 20).
+Tap **Practice** on the main menu for a minute on your own against round paddle targets that flip up around the field. Hit as many as you can: 10 points a target, 5 more for one that slides from side to side, 5 more for one hovering up high (your jetpack helps), and 10 more for the yellow middle. The targets start close and spread further out as the minute goes on, and more of them pop up at once. You get your points, targets hit, bullseyes and accuracy at the end, your best score is kept, and a run pays a few coins (up to 20). Practice counts toward your Career, the Sharp eye and Bullseye master awards, and two of the daily challenges.
+
+The **share** button by the title on any results screen (practice or a match) sends your score and a link to the game to friends with the phone's share sheet, or copies it where there is none.
 
 ## Fields
 
