@@ -545,6 +545,7 @@ body.lefty #stick { left: auto; right: max(36px, env(safe-area-inset-right)); }
 .carTile.gold b { color: #ffd21f; }
 .carFav { margin: 0; font-size: 13px; color: rgba(255,255,255,0.68); }
 .carFav b { color: #fff; }
+.carLines { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 @media (max-height: 460px) {
   .carPanel { gap: 7px; } .carTop { padding: 5px 14px 5px 5px; gap: 11px; border-radius: 14px; } .carLv { width: 38px; height: 38px; } .carLv b { font-size: 17px; } .carLv span { display: none; }
   .carXp { gap: 5px; } .carXpTxt { font-size: 12px; } .carXp .xpBar { height: 6px; }

@@ -429,7 +429,7 @@ function rushHost(dt) {
   if (sb >= rushGoal() || sr >= rushGoal() || (S.time <= 0 && sb !== sr)) endRound(sb > sr ? 'blue' : 'red', null, 'rush');
 }
 // ---------------- target practice: a minute against pop up targets, on your own ----------------
-const pracBest = () => +(localStorage.getItem('pp_pbest') || 0) || 0;
+const pracBest = () => Math.max(wallet.record.pb || 0, +(localStorage.getItem('pp_pbest') || 0) || 0); // kept with your career, and so in your cloud save
 function startPractice() {
   sfx.unlock(); goFullscreen(); endCele(); slowStop();
   for (const p of S.players) p.avatar?.dispose();
@@ -463,7 +463,9 @@ function pracHit(r, point) {
 function pracEnd() {
   const R = S.prac; S.phase = 'matchEnd'; S.ended = true; S.firing = false; S.time = 0; document.exitPointerLock?.(); targets.stop(); sfx.whistle(true);
   const best = R.score > R.best; if (best) localStorage.setItem('pp_pbest', String(R.score));
+  wallet.addStat('pr'); wallet.addStat('ph', R.hits); wallet.addStat('pu', R.bulls); wallet.maxStat('pb', R.score);
   earn(Math.min(20, Math.floor(R.score / 20))); if (R.hits) gainXp(Math.min(40, R.hits * 2)); // a little for practicing, well under what a match pays
+  checkAwards(); // before the coin line, so award coins are counted in it
   banner('Time!', 1.2); updateHud(true);
   setTimeout(() => { if (S.mode === 'game' && S.gm === 'practice' && S.ended && S.prac === R) pracResults(R, best); }, 1300);
 }
@@ -1202,6 +1204,9 @@ function renderCareer() {
   const fav = Object.keys(MODE_NAME).sort((a, b) => (st[b] || 0) - (st[a] || 0))[0], f = $('carFav'); f.textContent = '';
   if (st[fav] > 0) { const b = document.createElement('b'); b.textContent = MODE_NAME[fav]; f.append('Favorite mode: ', b, ' (' + st[fav] + (st[fav] === 1 ? ' match)' : ' matches)')); }
   else f.textContent = st.m ? 'Your favorite mode shows here after your next match.' : 'Play a match to start your career.';
+  const pr = $('carPrac'); pr.textContent = '';
+  if (st.pr > 0) { const b = document.createElement('b'); b.textContent = n(st.pb) + ' points'; pr.append('Practice best: ', b, ' (' + n(st.pr) + (st.pr === 1 ? ' run, ' : ' runs, ') + n(st.pu) + (st.pu === 1 ? ' bullseye)' : ' bullseyes)')); pr.title = n(st.ph) + ' targets hit in all'; }
+  else pr.textContent = 'Try Target practice from the main menu.';
   renderAwards();
 }
 const MEDAL = '<svg viewBox="0 0 40 40" aria-hidden="true"><path class="rib" d="M12.5 2h6.5l4 11h-6.5zM27.5 2H21l-4 11h6.5z"/><circle class="disc" cx="20" cy="24.5" r="11.5"/><path class="star" d="M20 17.6l2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z"/></svg>';

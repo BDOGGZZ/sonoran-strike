@@ -98,8 +98,9 @@ export function markSeen(w) { try { localStorage.setItem(SEEN_KEY, JSON.stringif
 // ---------- the wallet ----------
 const KEY = 'pp_wallet';
 // your record: matches, wins, total tags, most tags in one match and experience; then for the Career screen: times tagged,
-// grenade tags, tags while flying, flags hung, zones held, best chain of quick tags, rounds won, seconds played, matches in each mode and daily challenges done
-const ZERO_ST = { m: 0, w: 0, t: 0, best: 0, xp: 0, o: 0, g: 0, a: 0, f: 0, z: 0, c: 0, r: 0, tp: 0, me: 0, mf: 0, mz: 0, mr: 0, d: 0 };
+// grenade tags, tags while flying, flags hung, zones held, best chain of quick tags, rounds won, seconds played, matches in each mode and daily challenges done;
+// and from target practice: best score, runs, targets hit and bullseyes
+const ZERO_ST = { m: 0, w: 0, t: 0, best: 0, xp: 0, o: 0, g: 0, a: 0, f: 0, z: 0, c: 0, r: 0, tp: 0, me: 0, mf: 0, mz: 0, mr: 0, d: 0, pb: 0, pr: 0, ph: 0, pu: 0 };
 export const ST_KEYS = Object.keys(ZERO_ST);
 // levels: each one takes a little more experience than the last (300, 400, 500 ...), up to level 99
 export const XP = { tag: 100, nade: 50, played: 20, round: 60, match: 50, win: 200, flag: 150, chal: 100 };

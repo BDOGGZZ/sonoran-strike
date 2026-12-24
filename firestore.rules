@@ -12,13 +12,15 @@ service cloud.firestore {
         && request.resource.data.owned is list && request.resource.data.owned.size() <= 100
         && request.resource.data.eq is map && request.resource.data.eq.size() <= 8
         && (!('stats' in request.resource.data) || (
-          request.resource.data.stats is map && request.resource.data.stats.keys().hasOnly(['m', 'w', 't', 'best', 'xp', 'o', 'g', 'a', 'f', 'z', 'c', 'r', 'tp', 'me', 'mf', 'mz', 'mr', 'd'])
+          request.resource.data.stats is map && request.resource.data.stats.keys().hasOnly(['m', 'w', 't', 'best', 'xp', 'o', 'g', 'a', 'f', 'z', 'c', 'r', 'tp', 'me', 'mf', 'mz', 'mr', 'd', 'pb', 'pr', 'ph', 'pu'])
           && request.resource.data.stats.get('m', 0) is int && request.resource.data.stats.get('w', 0) is int && request.resource.data.stats.get('t', 0) is int
           && request.resource.data.stats.get('best', 0) is int && request.resource.data.stats.get('xp', 0) is int && request.resource.data.stats.get('o', 0) is int
           && request.resource.data.stats.get('g', 0) is int && request.resource.data.stats.get('a', 0) is int && request.resource.data.stats.get('f', 0) is int
           && request.resource.data.stats.get('z', 0) is int && request.resource.data.stats.get('c', 0) is int && request.resource.data.stats.get('r', 0) is int
           && request.resource.data.stats.get('tp', 0) is int && request.resource.data.stats.get('me', 0) is int && request.resource.data.stats.get('mf', 0) is int
-          && request.resource.data.stats.get('mz', 0) is int && request.resource.data.stats.get('mr', 0) is int && request.resource.data.stats.get('d', 0) is int))
+          && request.resource.data.stats.get('mz', 0) is int && request.resource.data.stats.get('mr', 0) is int && request.resource.data.stats.get('d', 0) is int
+          && request.resource.data.stats.get('pb', 0) is int && request.resource.data.stats.get('pr', 0) is int && request.resource.data.stats.get('ph', 0) is int
+          && request.resource.data.stats.get('pu', 0) is int))
         && (!('aw' in request.resource.data) || (request.resource.data.aw is list && request.resource.data.aw.size() <= 64))
         && request.resource.data.updated is int;
     }

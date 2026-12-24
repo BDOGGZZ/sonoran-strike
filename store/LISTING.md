@@ -48,7 +48,7 @@ PLAY YOUR WAY
 LOOK GOOD DOING IT
 • Earn coins for every tag, round and match you win, plus a daily first win bonus
 • Three new daily challenges every day pay extra coins
-• Level up as you play, track your wins, tags and best matches on your Career screen, and earn 21 awards that pay coins
+• Level up as you play, track your wins, tags and best matches on your Career screen, and earn 23 awards that pay coins
 • Spend them on hats and helmets, body styles, jetpack flames and marker finishes
 • Your friends see your outfit in online games
 • Outfits are only for looks. They never change how you play.
