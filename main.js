@@ -465,7 +465,8 @@ function pracEnd() {
   const best = R.score > R.best; if (best) localStorage.setItem('pp_pbest', String(R.score));
   wallet.addStat('pr'); wallet.addStat('ph', R.hits); wallet.addStat('pu', R.bulls); wallet.maxStat('pb', R.score);
   earn(Math.min(20, Math.floor(R.score / 20))); if (R.hits) gainXp(Math.min(40, R.hits * 2)); // a little for practicing, well under what a match pays
-  checkAwards(); // before the coin line, so award coins are counted in it
+  if (R.bulls) ch.event('pracBull', R.bulls); if (R.score >= 200) ch.event('prac200');
+  checkAwards(); // before the coin line, so challenge and award coins are counted in it
   banner('Time!', 1.2); updateHud(true);
   setTimeout(() => { if (S.mode === 'game' && S.gm === 'practice' && S.ended && S.prac === R) pracResults(R, best); }, 1300);
 }
