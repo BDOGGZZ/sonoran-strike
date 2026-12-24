@@ -1944,7 +1944,8 @@ function placeTag(P) {
   const L = P.avatar.label; L.position.copy(P.avatar.group.position);
   const hero = S.cele && S.phase === 'matchEnd' && P === S.cele.hero; // the winner's name stays big in the celebration shot
   const d = L.position.distanceTo(camera.position), k = THREE.MathUtils.clamp(d / 7, hero ? 1 : 0.3, 2.4); // the same size on screen up close, still readable out to mid range
-  L.scale.set(0.95 * k, 0.24 * k, 1); L.position.y += 1.94 + 0.12 * k; P.tagD = d;
+  const f = THREE.MathUtils.clamp(600 / innerHeight, 1, 1.6); // a short phone screen draws the world smaller, so names get a little bigger there
+  L.scale.set(0.95 * k * f, 0.24 * k * f, 1); L.position.y += 1.94 + 0.12 * k * f; P.tagD = d;
   // teammates always show their name; an enemy's name only shows while you can actually see them,
   // so a tag floating over a bunker never gives away someone hiding behind it
   let want = P.alive && P !== S.specT && d > 2.4 ? 1 : 0; // someone right next to you (d runs from your eyes to their feet) needs no name over their head
