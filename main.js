@@ -893,13 +893,13 @@ function hostSnapshot() { S.net.broadcast({ t: 's', tm: +S.time.toFixed(1), ps: 
 const ZOWN = [null, 'blue', 'red', 'both'];
 
 // ---------------- screens ----------------
-const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings', 'modes', 'career', 'qr'];
+const SCREENS = ['menu', 'shop', 'lobby', 'pause', 'end', 'settings', 'modes', 'career', 'qr', 'layout'];
 let setFrom = ''; // which screen the settings were opened from, while they are open
 let modeFrom = ''; // which screen the mode list was opened from, while it is open
 let carOpen = false; // the Career screen is up (it opens from the main menu)
 let qrOpen = false; // the lobby's QR code is up
-function show(id) { if (id !== 'settings') setFrom = ''; if (id !== 'modes') modeFrom = ''; if (id !== 'career') carOpen = false; if (id !== 'qr') qrOpen = false; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
-function hideScreens() { setFrom = ''; modeFrom = ''; carOpen = false; qrOpen = false; for (const s of SCREENS) $(s).classList.add('hidden'); }
+function show(id) { if (id !== 'layout') endLayout(); if (id !== 'settings') setFrom = ''; if (id !== 'modes') modeFrom = ''; if (id !== 'career') carOpen = false; if (id !== 'qr') qrOpen = false; for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
+function hideScreens() { endLayout(); setFrom = ''; modeFrom = ''; carOpen = false; qrOpen = false; for (const s of SCREENS) $(s).classList.add('hidden'); }
 let toastT = 0;
 // challenge messages wait their turn so two finished at once both get read
 const chQ = []; let chBusy = false;
@@ -1014,7 +1014,7 @@ function goFullscreen() {
 function lockPointer() { if (!isTouch && S.mode === 'game') try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } }
 function enterGame() {
   endCele();
-  S.mode = 'game'; S.paused = false; S.ended = false; hideScreens(); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
+  S.mode = 'game'; S.paused = false; S.ended = false; hideScreens(); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch); applyLayout();
   $('talkBtn').classList.remove('hidden'); toggleTalk(false); $('nadeKey').classList.toggle('hidden', isTouch); updateNadeHud();
   if (S.me) vm.setTeam(TEAM[S.me.team], S.me.outfit.gun);
   for (const p of S.players) ensureAvatar(p);
@@ -1224,7 +1224,52 @@ function renderSettings() {
   $('gyroNote').classList.toggle('hidden', !gyro.note); $('gyroNote').textContent = gyro.note;
   renderToggles();
 }
-function applyControls() { document.body.classList.toggle('lefty', isTouch && settings.lefty); $('touch').style.setProperty('--bs', settings.bs); }
+function applyControls() { document.body.classList.toggle('lefty', isTouch && settings.lefty); $('touch').style.setProperty('--bs', settings.bs); applyLayout(); }
+// ---------------- moving the phone buttons ----------------
+// Each button's spot is kept as a share of the screen's width and height, one set for right handed and one for left handed,
+// so it lands in the same place when the phone turns or on a different sized screen.
+const LAY_IDS = ['fireBtn', 'aimBtn', 'jetBtn', 'crouchBtn', 'nadeBtn'];
+let layOpen = false, layFrom = '', layDrag = null;
+const layKey = () => (settings.lefty ? 'l' : 'r');
+function layLoad() { try { const o = JSON.parse(localStorage.getItem('pp_layout') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function layPlace(el, x, y) { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.right = el.style.bottom = 'auto'; }
+function applyLayout() {
+  const L = layLoad()[layKey()], ok = !!L && LAY_IDS.every(id => Array.isArray(L[id]) && L[id].length === 2 && L[id].every(Number.isFinite));
+  document.body.classList.toggle('customPad', ok);
+  for (const id of LAY_IDS) { const el = $(id); if (ok) layPlace(el, L[id][0] * innerWidth, L[id][1] * innerHeight); else el.style.left = el.style.top = el.style.right = el.style.bottom = ''; }
+  if (ok) for (const id of LAY_IDS) layClamp($(id)); // keep every button on a screen that got smaller
+}
+// where each button's middle is right now, from however it is placed
+const layCenters = () => Object.fromEntries(LAY_IDS.map(id => { const r = $(id).getBoundingClientRect(); return [id, [r.left + r.width / 2, r.top + r.height / 2]]; }));
+function layFreeze() { // switch the buttons to their own spots, right where they stand, before the first one moves
+  if (document.body.classList.contains('customPad')) return;
+  const C = layCenters(); document.body.classList.add('customPad'); for (const id of LAY_IDS) layPlace($(id), C[id][0], C[id][1]);
+}
+function layClamp(el, x, y) { // stay on the screen and clear of the pause button and the score at the top
+  const r = el.getBoundingClientRect(), hw = r.width / 2, hh = r.height / 2;
+  if (!r.width) return; // hidden right now: it is checked again when the buttons show
+  if (x == null) { x = r.left + hw; y = r.top + hh; }
+  layPlace(el, Math.max(hw + 6, Math.min(innerWidth - hw - 6, x)), Math.max(hh + 62, Math.min(innerHeight - hh - 6, y)));
+}
+function openLayout() { layFrom = setFrom; show('layout'); layOpen = true; document.body.classList.add('laying'); $('touch').classList.remove('out'); S.wasOut = false; applyLayout(); }
+function endLayout() { if (!layOpen) return; layOpen = false; layDrag = null; document.body.classList.remove('laying'); for (const id of LAY_IDS) $(id).classList.remove('dragging'); }
+function saveLayout() {
+  if (!document.body.classList.contains('customPad')) return;
+  const C = layCenters(), all = layLoad(); all[layKey()] = Object.fromEntries(LAY_IDS.map(id => [id, [+(C[id][0] / innerWidth).toFixed(4), +(C[id][1] / innerHeight).toFixed(4)]]));
+  localStorage.setItem('pp_layout', JSON.stringify(all));
+}
+function closeLayout() { if (!layOpen) return; saveLayout(); endLayout(); setFrom = layFrom; renderSettings(); show('settings'); padBackTo('layBtn'); }
+function resetLayout() { const all = layLoad(); delete all[layKey()]; localStorage.setItem('pp_layout', JSON.stringify(all)); applyLayout(); }
+for (const id of LAY_IDS) $(id).addEventListener('pointerdown', (e) => {
+  if (!layOpen || layDrag) return; e.preventDefault(); e.stopPropagation(); layFreeze();
+  const el = $(id), r = el.getBoundingClientRect(); try { el.setPointerCapture(e.pointerId); } catch (er) { /* fine without */ }
+  layDrag = { el, pid: e.pointerId, ox: e.clientX - (r.left + r.width / 2), oy: e.clientY - (r.top + r.height / 2) }; el.classList.add('dragging');
+});
+addEventListener('pointermove', (e) => { if (layDrag && e.pointerId === layDrag.pid) { e.preventDefault(); layClamp(layDrag.el, e.clientX - layDrag.ox, e.clientY - layDrag.oy); } });
+const layUp = (e) => { if (layDrag && e.pointerId === layDrag.pid) { layDrag.el.classList.remove('dragging'); layDrag = null; } };
+addEventListener('pointerup', layUp); addEventListener('pointercancel', layUp);
+addEventListener('resize', () => { if (!layOpen || !layDrag) applyLayout(); });
+$('layBtn').onclick = openLayout; $('layDone').onclick = closeLayout; $('layReset').onclick = resetLayout;
 for (const [id, key, fix] of [['sens', 'sens', 2], ['zsens', 'zsens', 2], ['fov', 'fov', 0], ['gsens', 'gsens', 2]]) $(id).oninput = (e) => {
   settings[key] = +(+e.target.value).toFixed(fix); localStorage.setItem('pp_' + key, settings[key]); if (key === 'fov') resize(); renderSettings();
 };
@@ -1397,7 +1442,7 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => { if (shop.drag && e.pointerId === shop.drag.id) shop.drag = null; });
 addEventListener('pointercancel', () => { shop.drag = null; });
-addEventListener('keydown', (e) => { if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); else if (e.code === 'Escape' && carOpen) closeCareer(); else if (e.code === 'Escape' && qrOpen) closeQr(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && layOpen) closeLayout(); else if (e.code === 'Escape' && shop.open) closeShop(); else if (e.code === 'Escape' && setFrom) closeSettings(); else if (e.code === 'Escape' && modeFrom) closeModes(); else if (e.code === 'Escape' && carOpen) closeCareer(); else if (e.code === 'Escape' && qrOpen) closeQr(); });
 function updateShop(dt) {
   if (!shop.open) return;
   const fit = previewFit(), key = encode(fit) + shop.team + settings.gk;
@@ -1456,7 +1501,8 @@ renderAccount(); account.init();
   try { if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.isPluginAvailable('App')) App = cap.registerPlugin('App'); } catch (e) { /* not in the app */ }
   if (App) {
     App.addListener('backButton', () => {
-      if (shop.open) closeShop();
+      if (layOpen) closeLayout();
+      else if (shop.open) closeShop();
       else if (setFrom) closeSettings();
       else if (modeFrom) closeModes();
       else if (carOpen) closeCareer();
@@ -1619,7 +1665,7 @@ addEventListener('touchend', onTouchEnd); addEventListener('touchcancel', onTouc
 // left trigger zooms, A flies, B crouches, X or RB throws the grenade, Y opens callouts, Start pauses.
 // Everywhere else the D-pad or left stick moves a highlight between the buttons, A presses, B goes back
 const pad = new Pad(); let padSel = null, padFire = false, padAim = false, talkSel = 0;
-const padFirst = { menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone', modes: 'modesDone', career: 'carDone', qr: 'qrDone' };
+const padFirst = { layout: 'layDone', menu: 'soloBtn', end: 'againBtn', pause: 'resumeBtn', lobby: 'startBtn', shop: 'shopClose', settings: 'setDone', modes: 'modesDone', career: 'carDone', qr: 'qrDone' };
 function padMark(el) {
   if (padSel === el) return; padSel?.classList.remove('padSel'); padSel = el;
   const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae !== el) ae.blur(); // done typing a name or code
@@ -1731,7 +1777,7 @@ function aimAssist() {
 function updateCamera(dt) {
   const P = S.me;
   if (S.mode === 'game' && S.phase === 'matchEnd' && S.cele && celeCamera(dt)) { S.specT = null; setSpec(''); return; }
-  const outNow = S.mode === 'game' && !!P && !P.alive; if (outNow !== S.wasOut) { S.wasOut = outNow; $('touch').classList.toggle('out', outNow); }
+  const outNow = S.mode === 'game' && !!P && !P.alive && !layOpen; if (outNow !== S.wasOut) { S.wasOut = outNow; $('touch').classList.toggle('out', outNow); }
   S.specT = null;
   if (S.mode === 'game' && P && P.alive) {
     S.eye += ((P.crouch ? 1.06 : 1.62) - S.eye) * Math.min(1, dt * 12);

@@ -191,7 +191,7 @@
         <label class="slider"><span>Zoomed look</span><input id="zsens" type="range" min="0.4" max="1.6" step="0.05" value="1"><em id="zsensV"></em></label>
         <label class="slider"><span>Field of view</span><input id="fov" type="range" min="80" max="110" step="1" value="96"><em id="fovV"></em></label>
         <div class="toggles"><button class="tgl" data-k="invert"><span class="tLong">Invert up and down</span><span class="tShort">Invert look</span><i></i></button><button class="tgl touchOnly" data-k="lefty" title="Fire on the left"><span>Left handed</span><i></i></button></div>
-        <div class="touchOnly botRow"><span>Buttons</span><div class="seg" id="btnSize"><button data-s="0.86">Small</button><button data-s="1">Normal</button><button data-s="1.14">Large</button></div></div>
+        <div class="touchOnly botRow"><span>Buttons</span><div class="seg" id="btnSize"><button data-s="0.86">Small</button><button data-s="1">Normal</button><button data-s="1.14">Large</button></div><button id="layBtn" class="layBtn" aria-label="Move buttons" title="Move buttons"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="M9 5.6L12 3l3 2.6M9 18.4L12 21l3-2.6M5.6 9L3 12l2.6 3M18.4 9L21 12l-2.6 3"/></svg></button></div>
         <div class="botRow hidden" id="gyroRow"><span>Gyro aim</span><div class="seg" id="gyroSel"><button data-g="off">Off</button><button data-g="zoom">Zoomed</button><button data-g="on">Always</button></div></div>
         <label class="slider hidden" id="gyroSpeed"><span>Gyro speed</span><input id="gsens" type="range" min="0.4" max="3" step="0.05" value="1.25"><em id="gsensV"></em></label>
         <p class="help hidden" id="gyroNote"></p>
@@ -206,6 +206,10 @@
       </div>
     </div>
   </div>
+</div>
+
+<div id="layout" class="screen hidden">
+  <div class="layBar"><p>Drag the buttons where you want them</p><button id="layReset" class="btn">Reset</button><button id="layDone" class="btn primary">Done</button></div>
 </div>
 
 <div id="end" class="screen hidden">
