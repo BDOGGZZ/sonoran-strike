@@ -62,6 +62,10 @@ Pick the time of day under **Time** in **Settings**:
 
 It changes right away and is remembered next time. It only changes the look, so friends online can each pick their own.
 
+## Music
+
+A relaxed, sunny loop plays on the menus, in the lobby, in the Outfits shop and on the results screen, and fades out when a match starts so you can hear the field. It is made on the fly in the browser like every other sound, so it adds nothing to download. Turn it off with **Music** in **Settings** (the **Sound** switch silences everything).
+
 ## Play with friends online
 
 1. One person taps **Host online game**. A four letter room code shows up.
@@ -85,7 +89,7 @@ Online play is free. Players connect straight to each other (peer to peer), and 
 
 ## Tech
 
-Plain JavaScript and [three.js](https://threejs.org), no build step and no server to pay for. Online play uses [PeerJS](https://peerjs.com) (WebRTC), and the lobby's QR code is drawn with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). The look is a comic book finish on smooth rounded models: ink outlines, printed halftone dots in the shadows, monochrome team colored players and pop up comic words when you tag someone. Real time shadows, a soft sky and synthesized sound. Low, Medium and High graphics settings, plus automatic resolution scaling, keep phones running smoothly.
+Plain JavaScript and [three.js](https://threejs.org), no build step and no server to pay for. Online play uses [PeerJS](https://peerjs.com) (WebRTC), and the lobby's QR code is drawn with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). The look is a comic book finish on smooth rounded models: ink outlines, printed halftone dots in the shadows, monochrome team colored players and pop up comic words when you tag someone. Real time shadows, a soft sky, and synthesized sound and music. Low, Medium and High graphics settings, plus automatic resolution scaling, keep phones running smoothly.
 
 The Android app is built by GitHub Actions with Capacitor (`.github/workflows/android.yml`).
 

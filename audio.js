@@ -112,6 +112,58 @@ export class Sfx {
     };
     setTimeout(chirp, 1500);
   }
+  // ---------- music for the menus: a relaxed, sunny loop made on the fly ----------
+  // four chords (F major 7, G, E minor 7, A minor 7) with a warm pad, soft plucked keys, a round bass and light drums;
+  // every other pass a simple melody comes in. It fades in on the menus and out when a match starts.
+  music(on) {
+    if (!this.ctx || !!on === !!this.musOn) return; this.musOn = !!on;
+    const c = this.ctx, t = c.currentTime;
+    if (!this.musG) {
+      this.musG = c.createGain(); this.musG.gain.value = 0;
+      const comp = c.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.25;
+      this.musBus = c.createGain(); this.musBus.gain.value = 1; this.musBus.connect(comp).connect(this.musG).connect(this.out);
+      // a little room: a soft echo on the keys and the melody
+      this.musFx = c.createGain(); this.musFx.gain.value = 0.22; const dl = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter();
+      dl.delayTime.value = 60 / this.BPM * 0.75; fb.gain.value = 0.28; lp.type = 'lowpass'; lp.frequency.value = 2400;
+      this.musFx.connect(dl).connect(lp).connect(fb).connect(dl); lp.connect(this.musBus);
+    }
+    this.musG.gain.cancelScheduledValues(t); this.musG.gain.setTargetAtTime(on ? 0.55 : 0, t, on ? 0.9 : 0.35);
+    if (on && !this.musTimer) { this.musStep = 0; this.musNext = t + 0.15; this.musTimer = setInterval(() => this.musTick(), 40); }
+    if (!on) { clearTimeout(this.musStop); this.musStop = setTimeout(() => { if (!this.musOn) { clearInterval(this.musTimer); this.musTimer = null; } }, 2500); }
+  }
+  get BPM() { return 92; }
+  musTick() {
+    const c = this.ctx, step = 60 / this.BPM / 4;
+    if (this.musNext < c.currentTime - 0.3) this.musNext = c.currentTime + 0.05; // after a stall (a hidden tab), pick up again instead of rushing to catch up
+    while (this.musNext < c.currentTime + 0.2) { this.musPlay(this.musStep, this.musNext, step); this.musNext += step; this.musStep++; }
+  }
+  musPlay(n, t, step) {
+    const CH = [[53, 57, 60, 64], [55, 59, 62, 64], [52, 55, 59, 62], [57, 60, 64, 67]], BASS = [41, 43, 40, 45];
+    const MEL = [[[0, 72, 4], [4, 69, 2], [6, 72, 2], [8, 76, 6], [14, 74, 2]], [[0, 74, 4], [4, 71, 2], [6, 74, 2], [8, 79, 6], [14, 76, 2]],
+      [[0, 76, 4], [4, 74, 2], [6, 71, 2], [8, 74, 4], [12, 72, 4]], [[0, 72, 6], [8, 69, 4], [12, 67, 2], [14, 69, 2]]];
+    const s = n % 16, bar = Math.floor(n / 16), b = bar % 4, pass = Math.floor(bar / 4), ch = CH[b], bus = this.musBus;
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const tone = (m, at, dur, type, peak, dest, a = 0.006) => { // one note with a quick rise and a smooth fall
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type; o.frequency.value = hz(m);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + a); g.gain.exponentialRampToValueAtTime(0.0001, at + a + dur);
+      o.connect(g); for (const d of dest) g.connect(d); o.start(at); o.stop(at + a + dur + 0.05);
+    };
+    if (s === 0) { // the pad: the whole chord for the bar, two slightly detuned voices through a soft filter
+      const f = this.ctx.createBiquadFilter(), g = this.ctx.createGain(), len = step * 16; f.type = 'lowpass'; f.frequency.value = 1150; f.connect(g).connect(bus);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.5); g.gain.setValueAtTime(0.05, t + len - 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.5);
+      for (const m of ch) for (const det of [-6, 6]) { const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = det; o.connect(f); o.start(t); o.stop(t + len + 0.6); }
+    }
+    // the bass: root notes with a little bounce
+    const bs = { 0: [0, 5], 7: [0, 1.5], 8: [0, 4], 14: [12, 1.5] }[s]; if (bs) { tone(BASS[b] + bs[0], t, step * bs[1], 'sine', 0.2, [bus], 0.01); tone(BASS[b] + bs[0] + 12, t, step * bs[1] * 0.7, 'triangle', 0.04, [bus], 0.01); } // (the upper voice lets phone speakers carry it)
+    // the keys: a gentle arpeggio up and down the chord, an octave up, in eighths
+    if (s % 2 === 0) { const ord = [0, 1, 2, 3, 2, 1, 2, 3][s / 2]; tone(ch[ord] + 12, t, step * 2.4, 'triangle', s % 4 === 0 ? 0.05 : 0.035, [bus, this.musFx]); tone(ch[ord] + 24, t, step * 1.1, 'sine', 0.014, [bus, this.musFx], 0.003); } // with a soft bell on top
+    // drums: a soft kick, a light snare on two and four, and closed hats
+    if (s === 0 || s === 8 || (s === 10 && b === 3)) { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); this.env(g, t, 0.003, 0.32, 0.22); o.connect(g).connect(bus); o.start(t); o.stop(t + 0.3); }
+    if (s === 4 || s === 12) { this.noiseHit(t, 'bandpass', 1900, 0.8, 0.09, 0.11, bus); this.noiseHit(t, 'highpass', 5000, 0.7, 0.07, 0.07, bus); }
+    if (s % 2 === 0 && pass > 0) this.noiseHit(t, 'highpass', 7600, 0.8, s % 4 === 2 ? 0.07 : 0.035, 0.035, bus); // the hats come in after the first pass
+    // the melody, every other pass
+    if (pass % 2 === 1) for (const [ms, m, len] of MEL[b]) if (ms === s) { tone(m, t, step * len * 0.9, 'sine', 0.09, [bus, this.musFx], 0.015); tone(m + 12, t, step * len * 0.5, 'triangle', 0.022, [bus, this.musFx], 0.015); }
+  }
   // a cricket: a quick run of soft, high pulses, panned a little to one side so a few of them sound spread around the park
   crickets() {
     const t0 = this.ctx.currentTime, f = 4200 + Math.random() * 900, n = 3 + Math.floor(Math.random() * 4), gap = 0.055 + Math.random() * 0.02;

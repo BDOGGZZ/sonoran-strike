@@ -43,7 +43,7 @@ const settings = {
   sens: +(localStorage.getItem('pp_sens') || 1),
   zsens: +(localStorage.getItem('pp_zsens') || 1), fov: +(localStorage.getItem('pp_fov') || 96), // look speed while zoomed in (times normal), and how wide you see (degrees across)
   invert: localStorage.getItem('pp_invert') === '1', lefty: localStorage.getItem('pp_lefty') === '1', bs: +(localStorage.getItem('pp_bs') || 1), // phone buttons: left handed, and their size
-  sound: localStorage.getItem('pp_sound') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', look: ['day', 'sunset', 'night'].includes(localStorage.getItem('pp_look')) ? localStorage.getItem('pp_look') : localStorage.getItem('pp_sunset') === '1' ? 'sunset' : 'day', // time of day (the old sunset switch carries over)
+  sound: localStorage.getItem('pp_sound') !== '0', music: localStorage.getItem('pp_music') !== '0', vibe: localStorage.getItem('pp_vibe') !== '0', look: ['day', 'sunset', 'night'].includes(localStorage.getItem('pp_look')) ? localStorage.getItem('pp_look') : localStorage.getItem('pp_sunset') === '1' ? 'sunset' : 'day', // time of day (the old sunset switch carries over)
   bots: ['easy', 'normal', 'hard'].includes(localStorage.getItem('pp_bots')) ? localStorage.getItem('pp_bots') : 'normal',
   name: localStorage.getItem('pp_name') || '',
   gk: gunKind(localStorage.getItem('pp_gun')), // the marker type you carry: standard, rapid or long barrel
@@ -1875,6 +1875,8 @@ function frame() {
   const gdt = S.mode === 'game' ? dt * slowScale(dt) : dt; // game time, slowed for a moment when a round is decided
   adaptResolution(raw);
   padFrame(dt);
+  // music on the menus, in the lobby and the shop, and on the results once the celebration is over; never during play
+  sfx.music(settings.music && settings.sound && !document.hidden && (S.mode !== 'game' || (S.ended && (!S.cele || S.cele.shown))));
   park.update(T); tickFlames(T);
   if (S.mode === 'game') {
     const live = !(S.paused && !S.online);
@@ -1920,4 +1922,4 @@ shields.warm(true); renderer.compile(scene, camera); shields.warm(false); // the
 frame();
 requestAnimationFrame(() => $('loading').classList.add('done'));
 if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-window.__pp = { dyn, S, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, ch, nades, eliminate, endRound, start: () => $('soloBtn').click() };
+window.__pp = { dyn, S, sfx, scene, camera, renderer, park, paint, settings, vm, wallet, account, shop, ch, nades, eliminate, endRound, start: () => $('soloBtn').click() };
