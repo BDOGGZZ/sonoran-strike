@@ -1942,11 +1942,12 @@ function exhaust(P, dt, from, height) {
 const tagA = new THREE.Vector3(), tagB = new THREE.Vector3();
 function placeTag(P) {
   const L = P.avatar.label; L.position.copy(P.avatar.group.position);
-  const d = L.position.distanceTo(camera.position), k = THREE.MathUtils.clamp(d / 7, 1, 2.4); // keep it readable out to mid range
+  const hero = S.cele && S.phase === 'matchEnd' && P === S.cele.hero; // the winner's name stays big in the celebration shot
+  const d = L.position.distanceTo(camera.position), k = THREE.MathUtils.clamp(d / 7, hero ? 1 : 0.3, 2.4); // the same size on screen up close, still readable out to mid range
   L.scale.set(0.95 * k, 0.24 * k, 1); L.position.y += 1.94 + 0.12 * k; P.tagD = d;
   // teammates always show their name; an enemy's name only shows while you can actually see them,
   // so a tag floating over a bunker never gives away someone hiding behind it
-  let want = P.alive && P !== S.specT ? 1 : 0;
+  let want = P.alive && P !== S.specT && d > 2.4 ? 1 : 0; // someone right next to you (d runs from your eyes to their feet) needs no name over their head
   if (S.cele && S.phase === 'matchEnd') want = P === S.cele.hero ? 1 : 0; // the celebration: only the winner's name
   const mine = S.me ? S.me.team : null;
   if (want && S.mode === 'game' && mine && P.team !== mine && !(killCamOn() && S.killCam.K === P)) { // whoever just tagged you always shows
