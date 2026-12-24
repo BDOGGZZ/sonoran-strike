@@ -326,6 +326,7 @@ function matchEndLocal(w) {
   $('againBtn').classList.toggle('hidden', S.online && !S.host);
   $('menuBtn').textContent = S.online ? 'Leave' : 'Main menu';
   renderBoard($('endBoard')); showRecord(best);
+  $('shareBtn').classList.toggle('hidden', !S.me);
   $('endShopBtn').classList.toggle('hidden', S.online); // spend what you just won (solo games; online, the host's lobby comes next)
   $('feed').textContent = ''; $('sub').textContent = ''; setSpec('');
   startCele(w, won);
@@ -483,7 +484,7 @@ function pracResults(R, best) {
   $('endCoins').classList.toggle('hidden', !S.matchCoins); $('endCoins').querySelector('em').textContent = '+' + (S.matchCoins || 0) + ' coins';
   $('endXpTxt').textContent = S.matchXp ? '+' + S.matchXp + ' XP' : ''; $('endXp').classList.toggle('hidden', !S.matchXp); renderLevel();
   $('againBtn').textContent = 'Go again'; $('againBtn').classList.remove('hidden'); $('menuBtn').textContent = 'Main menu'; $('endShopBtn').classList.remove('hidden');
-  $('feed').textContent = ''; $('sub').textContent = ''; setSpec(''); $('touch').classList.add('hidden');
+  $('feed').textContent = ''; $('sub').textContent = ''; setSpec(''); $('touch').classList.add('hidden'); $('shareBtn').classList.remove('hidden');
   show('end');
 }
 // back at your own end, at the spot furthest from the other team (and never on top of a teammate)
@@ -1394,14 +1395,30 @@ function renderQrWho() { const names = S.players.filter(p => !p.isBot).map(p => 
 function closeQr() { qrOpen = false; if (S.mode === 'lobby') { show('lobby'); renderLobby(); padBackTo('qrBtn'); } }
 $('qrBtn').onclick = () => openQr();
 $('qrDone').onclick = () => closeQr();
+// the phone's own share sheet (in the Android app or a browser that has one); true if it was shown, even if cancelled
+async function shareSheet(text, url, dialogTitle) {
+  const cap = window.Capacitor; let NativeShare = null;
+  try { if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.isPluginAvailable('Share')) NativeShare = cap.registerPlugin('Share'); } catch (e) { /* not in the app */ }
+  if (NativeShare) { try { await NativeShare.share({ title: 'Paintball Park', text, url, dialogTitle }); return true; } catch (e) { if (/cancel/i.test(String(e && e.message))) return true; } }
+  if (navigator.share) { try { await navigator.share({ title: 'Paintball Park', text, url }); return true; } catch (e) { if (e && e.name === 'AbortError') return true; } }
+  return false;
+}
 $('inviteBtn').onclick = async () => {
   if (!S.net || !S.net.code) return; const code = S.net.code.toUpperCase(), url = inviteUrl(code);
-  const text = 'Play paintball with me in Paintball Park. Room code ' + code + '.';
-  const cap = window.Capacitor; let NativeShare = null; // the Android app uses the phone's own share sheet
-  try { if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.isPluginAvailable('Share')) NativeShare = cap.registerPlugin('Share'); } catch (e) { /* not in the app */ }
-  if (NativeShare) { try { await NativeShare.share({ title: 'Paintball Park', text, url, dialogTitle: 'Invite friends' }); return; } catch (e) { if (/cancel/i.test(String(e && e.message))) return; } }
-  if (navigator.share) { try { await navigator.share({ title: 'Paintball Park', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (await shareSheet('Play paintball with me in Paintball Park. Room code ' + code + '.', url, 'Invite friends')) return;
   toast(await copyText(url) ? 'Invite link copied. Send it to your friends.' : 'Room code ' + code + ': friends type it and tap Join.');
+};
+// sharing how it went: your practice score, or the match result and your tags, with a link to the game
+function resultText() {
+  if (S.gm === 'practice' && S.prac) { const R = S.prac; return 'I scored ' + R.score + ' points in Target practice in Paintball Park' + (R.score > R.best ? ', a new best' : '') + '. Can you beat it?'; }
+  const me = S.me; if (!me) return '';
+  const w = S.scores.blue > S.scores.red ? 'blue' : 'red', won = me.team === w, tags = me.tags || 0;
+  return (won ? 'Won' : 'Played') + ' a paintball match in Paintball Park, Blue ' + S.scores.blue + ' to Red ' + S.scores.red + ', with ' + tags + (tags === 1 ? ' tag' : ' tags') + '. Come play with me.';
+}
+$('shareBtn').onclick = async () => {
+  const text = resultText(), url = PUBLIC_URL; if (!text) return;
+  if (await shareSheet(text, url, 'Share your result')) return;
+  toast(await copyText(text + ' ' + url) ? 'Copied. Paste it to your friends.' : 'Sharing is not available here.');
 };
 {
   const q = new URLSearchParams(location.search), jc = (q.get('join') || '').replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase();

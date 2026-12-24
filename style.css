@@ -158,6 +158,10 @@ h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; -webkit-text-stroke: 5p
 .boardPanel { width: min(700px, 100%); flex-direction: row; align-items: stretch; gap: 20px; }
 .boardSide { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; text-align: center; }
 .boardSide h2 { margin: 0; }
+.endHead { position: relative; display: flex; justify-content: center; align-items: center; }
+.shareBtn { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: rgba(255,255,255,0.1); color: #fff; cursor: pointer; }
+.shareBtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.shareBtn:active { background: rgba(255,255,255,0.22); }
 .boardBtns { width: 230px; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
 .board { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; margin-top: 4px; }
 .board .tm { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
